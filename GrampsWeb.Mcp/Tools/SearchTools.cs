@@ -41,7 +41,8 @@ public static class SearchTools
             if (pagesize < 1) pagesize = 20;
             if (pagesize > 100) pagesize = 100;
 
-            // The profile gives each hit's summary line without a read per hit.
+            // The profile gives each hit's summary line without a read per hit; people and families are read
+            // again for names in GrampsNameFormat order, which this endpoint does not take.
             var queryString = $"/api/search/?query={Uri.EscapeDataString(query)}&page={page}&pagesize={pagesize}" +
                               $"&{SearchFormatter.ProfileQuery}";
 
@@ -181,7 +182,9 @@ public static class SearchTools
                 queryParams.Add($"sort={Uri.EscapeDataString(sort)}");
 
             // Match search formatting: names, vitals, event places and citation sources come from the profile.
-            if (type is "people" or "families" or "events" or "citations")
+            if (type is "people" or "families")
+                queryParams.Add(SearchFormatter.NamedProfileQuery);
+            else if (type is "events" or "citations")
                 queryParams.Add(SearchFormatter.ProfileQuery);
 
             var queryString = $"/api/{type}/?{string.Join("&", queryParams)}";

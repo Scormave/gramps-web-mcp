@@ -38,7 +38,7 @@ public static class PersonTools
             if (extended)
             {
                 var person = await client.GetOrNullIfNotFoundAsync<GrampsPersonExtended>(
-                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?extend=all&profile=families");
+                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?extend=all&profile=families&{GrampsNameFormat.Query}");
                 if (person == null)
                     return NotFoundHelper.NotFoundMessage("Person", handle);
                 await ExtendedEntityEnrichment.EnrichPersonExtendedAsync(person, client);
@@ -47,7 +47,7 @@ public static class PersonTools
             else
             {
                 var person = await client.GetOrNullIfNotFoundAsync<GrampsPerson>(
-                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?profile=self");
+                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?profile=self&{GrampsNameFormat.Query}");
                 return person == null
                     ? NotFoundHelper.NotFoundMessage("Person", handle)
                     : await PersonFormatter.FormatPersonFull(person, client);
@@ -174,7 +174,7 @@ public static class PersonTools
                 .Where(h => h != resolvedHandle1 && h != resolvedHandle2)
                 .Take(MaxNamedCommonAncestors);
             var ancestorPeople = await client.GetByHandlesAsync<GrampsPerson>(
-                "people", ancestorHandles, p => p.Handle, query: "profile=self");
+                "people", ancestorHandles, p => p.Handle, query: $"profile=self&{GrampsNameFormat.Query}");
             foreach (var (handle, person) in ancestorPeople)
             {
                 if (person.Profile is { } profile)
@@ -191,7 +191,7 @@ public static class PersonTools
     }
 
     private static Task<GrampsPerson?> GetPersonProfileAsync(GrampsApiClient client, string handle) =>
-        client.GetOrNullIfNotFoundAsync<GrampsPerson>($"/api/people/{Uri.EscapeDataString(handle)}?profile=self");
+        client.GetOrNullIfNotFoundAsync<GrampsPerson>($"/api/people/{Uri.EscapeDataString(handle)}?profile=self&{GrampsNameFormat.Query}");
 
     /// <summary>
     /// The checked request body of a new person for create_records, without the birth and death indexes, which

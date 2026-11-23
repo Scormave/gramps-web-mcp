@@ -30,7 +30,7 @@ public sealed class DuplicateCheckTests(GrampsWebFixture gramps)
 
         Assert.Equal("refused", McpSession.Header(refused, "action"));
         Assert.Equal("1", McpSession.Header(refused, "duplicates"));
-        AssertContains($"{stem}овъ Ивановъ, Ѳедоръ ({existing.GrampsId}) [handle: {existing.Handle}], b. 1880 — " +
+        AssertContains($"Ѳедоръ Ивановъ {stem}овъ ({existing.GrampsId}) [handle: {existing.Handle}], b. 1880 — " +
                         "same name, born 1 year apart", refused);
         AssertContains($"people[0] notDuplicateOf: [\"{existing.GrampsId}\"]", refused);
         Assert.Equal(before, await LatestTransactionAsync());
@@ -81,7 +81,7 @@ public sealed class DuplicateCheckTests(GrampsWebFixture gramps)
 
         Assert.Equal("refused", McpSession.Header(refused, "action"));
         AssertContains("Created none of the records: the tree may already have one of the new people.", refused);
-        AssertContains($"({son.GrampsId}) [handle: {son.Handle}], child of {surname}, Ivan ({father.GrampsId}) — " +
+        AssertContains($"({son.GrampsId}) [handle: {son.Handle}], child of Ivan {surname} ({father.GrampsId}) — " +
                         "same name and parents, no birth years to compare", refused);
         AssertContains($"people[0] (key petr) notDuplicateOf: [\"{son.GrampsId}\"]", refused);
         Assert.Equal(before, await LatestTransactionAsync());

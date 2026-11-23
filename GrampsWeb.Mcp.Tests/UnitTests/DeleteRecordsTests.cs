@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -62,7 +63,7 @@ public class DeleteRecordsTests
     public async Task Delete_WithForce_NamesTheRecordsWhoseLinksGo_AndReportsThem()
     {
         using var server = NoteServer(backlinks: """{"person": ["p1"]}""");
-        server.Get("/api/people/p1?profile=self",
+        server.Get($"/api/people/p1?profile=self&{GrampsNameFormat.Query}",
             """{"handle": "p1", "gramps_id": "I0001", "profile": {"handle": "p1", "name_display": "Smith, Anna"}}""");
         server.DeleteReply = _ => (HttpStatusCode.OK, """
             [{"_class": "Person", "handle": "p1", "type": "update", "old": {"handle": "p1", "gramps_id": "I0001"},

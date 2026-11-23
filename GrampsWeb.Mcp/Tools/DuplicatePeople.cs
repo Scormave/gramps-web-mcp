@@ -132,7 +132,7 @@ internal static partial class DuplicatePeople
             rules = Rules(SurnamePattern(stems.Take(1)));
         if (rules.Length > MaxEncodedRules)
             return null;
-        return $"/api/people/?rules={rules}&keys={SearchKeys}&profile=families&page=1&pagesize={PageSize}";
+        return $"/api/people/?rules={rules}&keys={SearchKeys}&profile=families&{GrampsNameFormat.Query}&page=1&pagesize={PageSize}";
     }
 
     private static string Rules(params string[] patterns) => Uri.EscapeDataString(JsonSerializer.Serialize(new
@@ -235,7 +235,7 @@ internal static partial class DuplicatePeople
         };
     }
 
-    /// <summary>"Petrov, Ivan (I0012) [handle: h], b. 1880, child of Petrov, Petr (I0010) and … — same name, …".</summary>
+    /// <summary>"Ivan Petrov (I0012) [handle: h], b. 1880, child of Petr Petrov (I0010) and … — same name, …".</summary>
     internal static string FormatCandidate(Candidate candidate)
     {
         var person = candidate.Person;

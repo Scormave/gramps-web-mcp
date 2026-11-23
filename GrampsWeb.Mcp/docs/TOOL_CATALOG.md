@@ -418,8 +418,8 @@ families, events, and associated people, and events, places, sources,
 citations, repositories, notes, and media name the objects in their
 `Referenced by` sections. This takes one batch per type; past 200 of one type,
 and for objects that cannot be read, the handle stays bare. A person card is
-headed by the name in the tree's display format, as lists and `search` show it
-(`Petrova, Anna Ivanovna`), and spells out the primary name as stored below.
+headed by the name as lists and `search` show it (`Anna Ivanovna Petrova`),
+and spells out the primary name as stored below.
 
 Validation errors name the problem and nothing is read: no identifiers, an
 empty one, more than 20, a handle or an ID in a custom format without
@@ -646,7 +646,7 @@ List either ancestors or descendants up to N generations with names, vital
 dates/places, and optional kinship labels. Ancestors follow parent-family links;
 descendants follow children on families where the person is a parent.
 
-The header names the root person: `Root: Petrov, Ivan, b. 1880 in Dublin
+The header names the root person: `Root: Ivan Petrov, b. 1880 in Dublin
 [I0012] [handle: …]`. Each row starts with `Gen N`, followed by the kinship
 label when enabled (such as `Gen 2 — Father's mother`), then the person summary
 ending in the Gramps ID and, on the next line, the handle. Vitals read
@@ -981,7 +981,7 @@ tags, events, citations and notes no record of the call links to, and the
 people in no new family:
 
 ```text
-Person: Petrov, Ivan — handle: 19a3c5e0f1d2b4a6c8e0 | gramps_id: I0412 | key: ivan
+Person: Ivan Petrov — handle: 19a3c5e0f1d2b4a6c8e0 | gramps_id: I0412 | key: ivan
 ```
 
 In a client that shows MCP Apps cards nothing is saved at once: the reply
@@ -1518,8 +1518,8 @@ The change history keeps it: undo_change can restore it later.
 ```text
 Merge Person I0107 into I0042?
 
-  • Keep I0042: Petrova, Anna Ivanovna
-  • Merge into it and delete I0107: Petrova, Anna
+  • Keep I0042: Anna Ivanovna Petrova
+  • Merge into it and delete I0107: Anna Petrova
 
 The kept person keeps their primary name, gender, birth and death; …
 

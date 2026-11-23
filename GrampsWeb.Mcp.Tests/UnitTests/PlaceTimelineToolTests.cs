@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -21,7 +22,7 @@ public class PlaceTimelineToolTests
                   "backlinks": { "event": ["e1", "e2", "e3", "gone"] } }
                 """,
             // "gone" was deleted; e3 now points to another place.
-            ["/api/events/?handles=e1,e2,e3,gone&profile=participants&page=1&pagesize=4"] = """
+            [$"/api/events/?handles=e1,e2,e3,gone&profile=participants&{GrampsNameFormat.Query}&page=1&pagesize=4"] = """
                 [
                   { "handle": "e2", "gramps_id": "E0002", "type": "Death", "place": "place-handle-0001",
                     "date": { "dateval": [0, 0, 1950, false] },
@@ -53,7 +54,7 @@ public class PlaceTimelineToolTests
         Assert.Equal(
             [
                 "/api/places/place-handle-0001?backlinks=true",
-                "/api/events/?handles=e1,e2,e3,gone&profile=participants&page=1&pagesize=4",
+                $"/api/events/?handles=e1,e2,e3,gone&profile=participants&{GrampsNameFormat.Query}&page=1&pagesize=4",
             ],
             handler.Requests);
     }
@@ -67,7 +68,7 @@ public class PlaceTimelineToolTests
                 { "handle": "place-handle-0001", "gramps_id": "P0001", "name": { "value": "Orkney" },
                   "backlinks": { "event": ["e-dec", "e-jan"] } }
                 """,
-            ["/api/events/?handles=e-dec,e-jan&profile=participants&page=1&pagesize=2"] = """
+            [$"/api/events/?handles=e-dec,e-jan&profile=participants&{GrampsNameFormat.Query}&page=1&pagesize=2"] = """
                 [
                   { "handle": "e-dec", "type": "Death", "place": "place-handle-0001",
                     "date": { "dateval": [5, 12, 960, false], "sortval": 2071999 } },

@@ -102,7 +102,7 @@ public static class SystemTools
     }
 
     /// <summary>
-    /// "Person I0004: Smith, John [handle: h]": the Gramps ID from the latest stored version, and the label of the
+    /// "Person I0004: John Smith [handle: h]": the Gramps ID from the latest stored version, and the label of the
     /// record as it reads now or, once deleted, as it was last stored.
     /// </summary>
     private static async Task<string> RecordLineAsync(string identifier, string className, string collection, string handle,

@@ -14,8 +14,6 @@ namespace GrampsWeb.Mcp.Tests.UnitTests;
 public class SearchEmbeddedObjectTests
 {
     [Theory]
-    [InlineData("person", "people", "\"profile\":{\"name_display\":\"Lovelace, Ada\",\"birth\":{\"date\":\"1815\"}}")]
-    [InlineData("family", "families", "\"type\":\"Married\",\"profile\":{\"father\":{\"name_display\":\"Smith, John\"},\"mother\":{}}")]
     [InlineData("event", "events", "\"type\":\"Birth\",\"date\":null,\"profile\":{\"place_name\":\"London\"}")]
     [InlineData("place", "places", "\"name\":{\"value\":\"London\"},\"place_type\":\"City\"")]
     [InlineData("source", "sources", "\"title\":\"Register\"")]
@@ -41,6 +39,33 @@ public class SearchEmbeddedObjectTests
             hit.Object = JsonSerializer.Deserialize<JsonElement>(body);
             Assert.Equal(expected, await SearchFormatter.FormatSearchResults([hit], client));
             Assert.DoesNotContain(handler.Paths, p => p.StartsWith($"/api/{collection}/h"));
+        }
+    }
+
+    [Theory]
+    [InlineData("person", "people", "\"profile\":{\"name_display\":\"Lovelace, Ada\",\"birth\":{\"date\":\"1815\"}}",
+        "\"profile\":{\"name_display\":\"Ada Lovelace\",\"birth\":{\"date\":\"1815\"}}", "Person: Ada Lovelace, b. 1815")]
+    [InlineData("family", "families", "\"type\":\"Married\",\"profile\":{\"father\":{\"name_display\":\"Smith, John\"},\"mother\":{}}",
+        "\"type\":\"Married\",\"profile\":{\"father\":{\"name_display\":\"John Smith\"},\"mother\":{}}", "Family: John Smith (Married)")]
+    public async Task PeopleAndFamiliesAreReadAgainForTheNameOrder(
+        string type, string collection, string embedded, string fetched, string expectedLine)
+    {
+        // /api/search/ formats names in the tree's default format and takes no name_format.
+        using var handler = new Handler("{\"handle\":\"h\"," + fetched + "}");
+        var client = Client(handler);
+
+        foreach (var spelling in new[] { type, collection })
+        {
+            handler.Paths.Clear();
+            var hit = new GrampsSearchHit
+            {
+                Handle = "h", ObjectType = spelling, GrampsId = "ID",
+                Object = JsonSerializer.Deserialize<JsonElement>("{\"handle\":\"h\"," + embedded + "}")
+            };
+            var result = await SearchFormatter.FormatSearchResults([hit], client);
+            Assert.Contains($"\n{expectedLine} — handle: h | gramps_id: ID\n", result.Replace("\r\n", "\n"));
+            Assert.Equal([$"/api/{collection}/h?profile=self&{GrampsNameFormat.Query}"],
+                handler.Paths.Where(p => !p.StartsWith("/api/types/")));
         }
     }
 
@@ -86,15 +111,15 @@ public class SearchEmbeddedObjectTests
     {
         using var handler = new Handler("""
             {"handle":"h","primary_name":{"first_name":"Ada"},
-             "profile":{"name_display":"Lovelace, Ada","birth":{"type":"Birth","date":"1815","place_name":"London"},"death":{}}}
+             "profile":{"name_display":"Ada Lovelace","birth":{"type":"Birth","date":"1815","place_name":"London"},"death":{}}}
             """);
         var result = await SearchFormatter.FormatSearchResults([new GrampsSearchHit
         {
             Handle = "h", ObjectType = "person", GrampsId = "I0001",
             Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"h","primary_name":{"first_name":"Ada"}}""")
         }], Client(handler));
-        Assert.Contains("\nPerson: Lovelace, Ada, b. 1815 in London — handle: h | gramps_id: I0001\n", result.Replace("\r\n", "\n"));
-        Assert.Equal(["/api/people/h?profile=self"], handler.Paths);
+        Assert.Contains("\nPerson: Ada Lovelace, b. 1815 in London — handle: h | gramps_id: I0001\n", result.Replace("\r\n", "\n"));
+        Assert.Equal([$"/api/people/h?profile=self&{GrampsNameFormat.Query}"], handler.Paths);
     }
 
     [Fact]
@@ -123,10 +148,10 @@ public class SearchEmbeddedObjectTests
         {
             Bodies =
             {
-                ["/api/people/?handles=p1,p2,gone&profile=self&page=1&pagesize=3"] = """
+                [$"/api/people/?handles=p1,p2,gone&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=3"] = """
                     [
-                      {"handle":"p2","profile":{"name_display":"Petrov, Ivan","birth":{},"death":{"type":"Death","date":"1950"}}},
-                      {"handle":"p1","profile":{"name_display":"Ivanov, Pyotr","birth":{"date":"1900","place_name":"Tver"},"death":{}}}
+                      {"handle":"p2","profile":{"name_display":"Ivan Petrov","birth":{},"death":{"type":"Death","date":"1950"}}},
+                      {"handle":"p1","profile":{"name_display":"Pyotr Ivanov","birth":{"date":"1900","place_name":"Tver"},"death":{}}}
                     ]
                     """,
                 ["/api/events/?handles=e1,e2&profile=self&page=1&pagesize=2"] = """
@@ -148,9 +173,9 @@ public class SearchEmbeddedObjectTests
 
         // Rows keep the order of the hits, not of the batch replies; "gone" was deleted after indexing.
         Assert.Contains(
-            "Person: Ivanov, Pyotr, b. 1900 in Tver — handle: p1\n" +
+            "Person: Pyotr Ivanov, b. 1900 in Tver — handle: p1\n" +
             "Event: Birth — 1900 — Tver — handle: e1\n" +
-            "Person: Petrov, Ivan, d. 1950 — handle: p2\n" +
+            "Person: Ivan Petrov, d. 1950 — handle: p2\n" +
             "Event: Death — handle: e2\n" +
             "person:  — handle: gone (error loading details)\n" +
             "Source: Register — handle: s1\n",
@@ -158,7 +183,7 @@ public class SearchEmbeddedObjectTests
         Assert.Equal(
             [
                 "/api/events/?handles=e1,e2&profile=self&page=1&pagesize=2",
-                "/api/people/?handles=p1,p2,gone&profile=self&page=1&pagesize=3",
+                $"/api/people/?handles=p1,p2,gone&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=3",
             ],
             handler.Paths.Where(p => !p.StartsWith("/api/types/")).Order(StringComparer.Ordinal));
     }
@@ -181,17 +206,16 @@ public class SearchEmbeddedObjectTests
     [Fact]
     public async Task FamilyPartnersComeFromTheProfile()
     {
-        using var handler = new Handler("{}");
+        using var handler = new Handler("""
+            {"handle":"h","father_handle":"father","mother_handle":"mother","type":"Married",
+             "profile":{"father":{"name_display":"John Smith"},"mother":{"name_display":"Jane Doe"}}}
+            """);
         var result = await SearchFormatter.FormatSearchResults([new GrampsSearchHit
         {
             Handle = "h", ObjectType = "family",
-            Object = JsonSerializer.Deserialize<JsonElement>("""
-                {"handle":"h","father_handle":"father","mother_handle":"mother","type":"Married",
-                 "profile":{"father":{"name_display":"Smith, John"},"mother":{"name_display":"Doe, Jane"}}}
-                """)
+            Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"h","father_handle":"father","mother_handle":"mother"}""")
         }], Client(handler));
-        Assert.Contains("Family: Smith, John and Doe, Jane (Married)", result);
-        Assert.DoesNotContain(handler.Paths, p => !p.StartsWith("/api/types/"));
+        Assert.Contains("Family: John Smith and Jane Doe (Married)", result);
     }
 
     [Theory]

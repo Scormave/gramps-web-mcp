@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -149,7 +150,7 @@ public class MergeRecordsTests
     public async Task Merge_OfFamilies_KeepsTheKeptFamilysParentsAndMergesTheOthers()
     {
         using var server = FamilyServer(keepFather: "a1", keepMother: "b1", duplicateFather: "a2", duplicateMother: "b1");
-        server.Get("/api/people/?handles=a1,a2&profile=self&page=1&pagesize=2",
+        server.Get($"/api/people/?handles=a1,a2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
             """[{"handle": "a1", "gramps_id": "I0001", "profile": {"handle": "a1", "name_display": "Smith, John"}},""" +
             """ {"handle": "a2", "gramps_id": "I0002", "profile": {"handle": "a2", "name_display": "Smith, Johann"}}]""");
         var user = new FakeConfirmation(ConfirmationAnswer.Confirmed);

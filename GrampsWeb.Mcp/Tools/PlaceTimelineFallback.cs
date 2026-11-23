@@ -37,7 +37,7 @@ internal static class PlaceTimelineFallback
 
         // The participants profile names the people and families in the same response.
         var events = await client.GetByHandlesAsync<GrampsEvent>(
-            "events", eventHandles, e => e.Handle, query: "profile=participants");
+            "events", eventHandles, e => e.Handle, query: "profile=participants&" + GrampsNameFormat.Query);
 
         var matched = new List<GrampsEvent>();
         var matchedPlace = 0;

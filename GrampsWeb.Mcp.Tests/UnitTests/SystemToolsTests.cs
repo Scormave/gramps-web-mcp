@@ -158,13 +158,13 @@ public class SystemToolsTests
             return Task.FromResult(path switch
             {
                 "/api/bookmarks/" => JsonResponse(bookmarks),
-                "/api/people/?handles=p1,p2&profile=self&page=1&pagesize=2" => JsonResponse("""
+                $"/api/people/?handles=p1,p2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2" => JsonResponse("""
                     [
                       {"handle": "p1", "gramps_id": "I0001", "profile": {"handle": "p1", "name_display": "Smith, John"}},
                       {"handle": "p2", "gramps_id": "I0002", "profile": {"handle": "p2", "name_display": "Brown, Mary"}}
                     ]
                     """),
-                "/api/families/f1?profile=self" => JsonResponse("""
+                $"/api/families/f1?profile=self&{GrampsNameFormat.Query}" => JsonResponse("""
                     {"handle": "f1", "gramps_id": "F0001",
                      "profile": {"father": {"name_display": "Smith, John"}, "mother": {"name_display": "Brown, Mary"}}}
                     """),

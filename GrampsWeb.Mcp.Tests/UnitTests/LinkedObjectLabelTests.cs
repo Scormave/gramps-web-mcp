@@ -21,7 +21,7 @@ public class LinkedObjectLabelTests
         {
             ["/api/tags/t1"] = """{"handle":"t1","name":"To check"}""",
             // p2 is gone: its handle stays bare.
-            ["/api/people/?handles=p1,p2&profile=self&page=1&pagesize=2"] = """
+            [$"/api/people/?handles=p1,p2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2"] = """
                 [{"handle":"p1","profile":{"name_display":"Ivanov, Pyotr",
                   "birth":{"type":"Birth","date":"1880","place_name":"Tver"}}}]
                 """,
@@ -51,7 +51,7 @@ public class LinkedObjectLabelTests
         Assert.Equal(
             [
                 "/api/events/e1?profile=self",
-                "/api/people/?handles=p1,p2&profile=self&page=1&pagesize=2",
+                $"/api/people/?handles=p1,p2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
                 "/api/tags/t1",
             ],
             handler.Requests.Order(StringComparer.Ordinal));
@@ -116,7 +116,7 @@ public class LinkedObjectLabelTests
             // The Birth header line reads the event on its own.
             ["/api/events/e1"] = """{"handle":"e1","type":"Birth","date":{"modifier":0,"dateval":[1,8,1856,false]}}""",
             ["/api/tags/t1"] = """{"handle":"t1","name":"To check"}""",
-            ["/api/families/?handles=f1,f2&profile=self&page=1&pagesize=2"] = """
+            [$"/api/families/?handles=f1,f2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2"] = """
                 [{"handle":"f1","profile":{"father":{"name_display":"Ivanov, Ivan"},"mother":{"name_display":"Ivanova, Maria"}}},
                  {"handle":"f2","profile":{"mother":{"name_display":"Petrova, Anna"}}}]
                 """,
@@ -130,7 +130,7 @@ public class LinkedObjectLabelTests
                 {"handle":"c1","page":"12","confidence":2,"profile":{"source":{"title":"Metrical book"}}}
                 """,
             // p3 is gone: the association keeps its generic wording.
-            ["/api/people/?handles=p2,p3&profile=self&page=1&pagesize=2"] = """
+            [$"/api/people/?handles=p2,p3&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2"] = """
                 [{"handle":"p2","profile":{"name_display":"Sidorov, Fyodor"}}]
                 """,
         });
@@ -170,10 +170,10 @@ public class LinkedObjectLabelTests
                 "/api/citations/c1?profile=self",
                 "/api/events/?handles=e1,e2&profile=self&page=1&pagesize=2",
                 "/api/events/e1",
-                "/api/families/?handles=f1,f2&profile=self&page=1&pagesize=2",
+                $"/api/families/?handles=f1,f2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
                 "/api/media/m1",
                 "/api/notes/n1",
-                "/api/people/?handles=p2,p3&profile=self&page=1&pagesize=2",
+                $"/api/people/?handles=p2,p3&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
                 "/api/tags/t1",
             ],
             handler.Requests.Distinct().Order(StringComparer.Ordinal));

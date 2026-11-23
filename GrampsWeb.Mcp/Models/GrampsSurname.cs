@@ -24,4 +24,10 @@ public class GrampsSurname
 
     [JsonPropertyName("primary")]
     public bool Primary { get; set; } = true;
+
+    /// <summary>Whether an origin is a patronymic or matronymic, by name or Gramps' number (5, 6).</summary>
+    internal static bool IsParentName(string? originType, bool patronymicOnly = false) =>
+        originType?.Trim() is { } origin
+        && (origin.Equals("Patronymic", StringComparison.OrdinalIgnoreCase) || origin == "5"
+            || !patronymicOnly && (origin.Equals("Matronymic", StringComparison.OrdinalIgnoreCase) || origin == "6"));
 }

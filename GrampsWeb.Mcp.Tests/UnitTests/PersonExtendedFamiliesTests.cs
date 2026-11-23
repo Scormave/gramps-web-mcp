@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -79,7 +80,7 @@ public class PersonExtendedFamiliesTests
         var result = (await PersonTools.ReadPersonAsync("anna-h", extended: true, client: CreateClient(handler)))
             .Replace("\r\n", "\n");
 
-        Assert.Equal(["/api/people/anna-h?extend=all&profile=families"], handler.PersonRequests);
+        Assert.Equal([$"/api/people/anna-h?extend=all&profile=families&{GrampsNameFormat.Query}"], handler.PersonRequests);
         Assert.Contains("""
               Parent families (as child) (2):
               • F0001 [handle: parents-h]
@@ -128,15 +129,21 @@ public class PersonExtendedFamiliesTests
     }
 
     [Theory]
-    [InlineData(false, "/api/people/anna-h?profile=self", "PERSON: ")]
-    [InlineData(true, "/api/people/anna-h?extend=all&profile=families", "Person (extended): ")]
-    public async Task ReadPerson_Header_Uses_The_Tree_Name_Display_Format(bool extended, string request, string header)
+    [InlineData(false, $"/api/people/anna-h?profile=self&{GrampsNameFormat.Query}", "PERSON: ")]
+    [InlineData(true, $"/api/people/anna-h?extend=all&profile=families&{GrampsNameFormat.Query}", "Person (extended): ")]
+    public async Task ReadPerson_Header_Uses_The_Profile_Name(bool extended, string request, string header)
     {
         var handler = new PersonHandler("""
             {
               "handle": "anna-h", "gramps_id": "I0002", "gender": 0,
-              "primary_name": { "first_name": "Anna Ivanovna", "surname_list": [{ "surname": "Petrova", "primary": true }] },
-              "profile": { "handle": "anna-h", "gramps_id": "I0002", "name_display": "Petrova, Anna Ivanovna" }
+              "primary_name": {
+                "first_name": "Anna", "call": "Anya",
+                "surname_list": [
+                  { "surname": "Petrova", "primary": true },
+                  { "surname": "Ivanovna", "origintype": "Patronymic", "primary": false }
+                ]
+              },
+              "profile": { "handle": "anna-h", "gramps_id": "I0002", "name_display": "Anna Ivanovna Petrova" }
             }
             """);
 
@@ -144,9 +151,9 @@ public class PersonExtendedFamiliesTests
             .Replace("\r\n", "\n");
 
         Assert.Equal([request], handler.PersonRequests);
-        Assert.StartsWith($"{header}Petrova, Anna Ivanovna [handle: anna-h] (gramps_id: I0002)\n", result);
-        // The primary name line spells the name out as stored, like the alternate names.
-        Assert.Contains("]: Anna Ivanovna Petrova\n", result);
+        Assert.StartsWith($"{header}Anna Ivanovna Petrova [handle: anna-h] (gramps_id: I0002)\n", result);
+        // The primary name line spells the name out as stored, in the same order, with the call name.
+        Assert.Contains("]: Anna Ivanovna Petrova (Anya)\n", result);
     }
 
     private static GrampsApiClient CreateClient(HttpMessageHandler handler)

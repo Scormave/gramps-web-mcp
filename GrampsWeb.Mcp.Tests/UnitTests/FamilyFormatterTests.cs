@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -50,7 +51,7 @@ public class FamilyFormatterTests
 
         var result = (await FamilyTools.ReadFamilyAsync("fam-h", client: CreateClient(handler))).Replace("\r\n", "\n");
 
-        Assert.Equal(["/api/families/fam-h?profile=self,events"], handler.FamilyRequests);
+        Assert.Equal([$"/api/families/fam-h?profile=self,events&{GrampsNameFormat.Query}"], handler.FamilyRequests);
         Assert.Contains("Father: Petrov, Ivan (I0001) [handle: father-h], b. 1880 in Dublin, burial 1950\n", result);
         Assert.DoesNotContain("Mother:", result);
         Assert.Contains("Marriage: 1905-06-01 in Cork\n", result);

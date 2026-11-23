@@ -164,6 +164,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   one keeps that one's, unless the name sends `citation_list` or
   `note_list`; `[]` removes them. Before, the new name replaced the
   stored one whole, and its citations and notes were lost
+- Names read the same everywhere, given name first and a patronymic or
+  matronymic before the surname: `Ivan Petrovich Petrov`, `Maria Garcia
+  Lopez`. The names Gramps Web formats, in `search` and `list_records`
+  rows, card headers, families, trees, timelines and the labels of
+  linked records, were in the tree's default format (`Petrov
+  Petrovich, Ivan` unless the tree is set up otherwise), and names
+  built from stored ones put a patronymic after the surname. Reads
+  that carry names now send `name_format`; `search` reads its people
+  and families again by handle, since `/api/search/` does not take it
 
 ### Fixed
 

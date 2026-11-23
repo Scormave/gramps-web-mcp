@@ -167,6 +167,7 @@ public static class TimelineTools
 
         if (includeUndated)
             queryParams.Add("discard_empty=false");
-        return queryParams.Count > 0 ? "?" + string.Join("&", queryParams) : "";
+        queryParams.Add(GrampsNameFormat.Query);
+        return "?" + string.Join("&", queryParams);
     }
 }

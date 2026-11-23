@@ -268,7 +268,7 @@ public class RecordHistoryTests
         {
             ["/api/people/?gramps_id=I0004&pagesize=1"] = """[{"handle": "p1", "gramps_id": "I0004"}]""",
             [HistoryPath] = History(),
-            ["/api/people/p1?profile=self"] = """{"handle": "p1", "gramps_id": "I0004", "profile": {"handle": "p1", "name_display": "Smith, John"}}""",
+            [$"/api/people/p1?profile=self&{GrampsNameFormat.Query}"] = """{"handle": "p1", "gramps_id": "I0004", "profile": {"handle": "p1", "name_display": "Smith, John"}}""",
             ["/api/events/e1?profile=self"] = """
                 {"handle": "e1", "gramps_id": "E0001", "type": "Birth", "description": "",
                  "date": {"dateval": [0, 0, 0, false], "text": ""}, "profile": {"type": "Birth", "date": "1890"}}

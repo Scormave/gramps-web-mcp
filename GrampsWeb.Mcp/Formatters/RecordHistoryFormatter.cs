@@ -138,7 +138,7 @@ public static class RecordHistoryFormatter
     /// <see cref="MaxFieldLinesPerChange"/> lines for the fields it changed: <c>field: before → after</c> for an
     /// update, the values it was added with for an add, and the values it held for a delete.
     /// </summary>
-    /// <param name="record">The record line, such as <c>Person I0004: Smith, John [handle: h]</c>.</param>
+    /// <param name="record">The record line, such as <c>Person I0004: John Smith [handle: h]</c>.</param>
     /// <param name="diffs">The differences of each change, in the order of <paramref name="changes"/>.</param>
     /// <param name="labels">Labels of linked records by handle, from <see cref="LinkedObjectLabels"/>.</param>
     /// <param name="typeLabels">Type names by category, from <see cref="GrampsDefaultTypeLabels"/>.</param>

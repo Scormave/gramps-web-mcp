@@ -32,7 +32,10 @@ public class GrampsTimelinePersonProfile
 
     private string? _nameDisplay;
 
-    /// <summary>Name in the tree's display format, cleaned by <see cref="GrampsNameDisplay.Clean"/>.</summary>
+    /// <summary>
+    /// The name as Gramps Web formats it: in <see cref="Formatters.GrampsNameFormat"/> order when read with its
+    /// query, otherwise in the tree's default format; cleaned by <see cref="GrampsNameDisplay.Clean"/>.
+    /// </summary>
     [JsonPropertyName("name_display")]
     public string? NameDisplay { get => _nameDisplay; set => _nameDisplay = GrampsNameDisplay.Clean(value); }
 

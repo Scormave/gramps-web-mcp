@@ -1,5 +1,6 @@
 using System.Text.Json;
 using GrampsWeb.Mcp.Client;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Models;
 
 namespace GrampsWeb.Mcp.Tools;
@@ -11,10 +12,10 @@ namespace GrampsWeb.Mcp.Tools;
 /// </summary>
 internal static class PersonTreeTraversal
 {
-    private const string RowQuery = "profile=self";
+    private const string RowQuery = "profile=self&" + GrampsNameFormat.Query;
 
     // Backlinks find parent families missing from parent_family_list, for people whose parents are walked next.
-    private const string RowQueryWithBacklinks = "profile=self&backlinks=true";
+    private const string RowQueryWithBacklinks = RowQuery + "&backlinks=true";
 
     public static async Task<PersonTree?> CollectAncestorsAsync(
         GrampsApiClient client,

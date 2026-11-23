@@ -58,7 +58,7 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
         var son = Record(result, "petr");
         var family = Record(result, "family");
         var storedFamily = await Session.CallAsync("get_records", new { identifiers = new[] { family.GrampsId } });
-        Assert.Contains($"Father: {surname}, Ivan ({father.GrampsId})", storedFamily);
+        Assert.Contains($"Father: Ivan {surname} ({father.GrampsId})", storedFamily);
         Assert.Contains($"({mother.GrampsId})", storedFamily);
         Assert.Contains("Marriage: about 1884", storedFamily);
         Assert.Contains("Children (1):", storedFamily);

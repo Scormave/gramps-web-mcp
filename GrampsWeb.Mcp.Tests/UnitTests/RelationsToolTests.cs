@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -41,7 +42,7 @@ public class RelationsToolTests
                 ]
                 """,
             // One batch for every common ancestor; the server skips the missing gone-h.
-            ["/api/people/?handles=gf-h,gm-h,gone-h&profile=self&page=1&pagesize=3"] = """
+            [$"/api/people/?handles=gf-h,gm-h,gone-h&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=3"] = """
                 [
                   { "handle": "gf-h", "profile": { "handle": "gf-h", "gramps_id": "I0010", "name_display": "Ivanov, Pyotr",
                     "birth": { "date": "1890" }, "death": {} } },
@@ -159,7 +160,7 @@ public class RelationsToolTests
         Assert.StartsWith("Person not found: boris-handle-0001", result);
     }
 
-    private static string Person(string handle) => $"/api/people/{handle}?profile=self";
+    private static string Person(string handle) => $"/api/people/{handle}?profile=self&{GrampsNameFormat.Query}";
 
     private static GrampsApiClient CreateClient(HttpMessageHandler handler)
     {

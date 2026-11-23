@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using GrampsWeb.Mcp.Config;
 using GrampsWeb.Mcp.Exceptions;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Hosting;
 using GrampsWeb.Mcp.Input;
 using Microsoft.AspNetCore.Builder;
@@ -123,7 +124,7 @@ public class McpToolArgumentTests
         [McpServerTool(Name = "name_probe", ReadOnly = true)]
         [Description("Echoes a name.")]
         public static string NameProbe(FlexibleGrampsName? name = null, PersonRecord[]? people = null) =>
-            $"name {(name ?? people?[0].PrimaryName)?.Name.ToDisplayString()}";
+            $"name {((name ?? people?[0].PrimaryName)?.Name is { } n ? GrampsValueFormatter.FormatName(n) : "")}";
 
         [McpServerTool(Name = "update_probe")]
         [Description("Echoes an update.")]

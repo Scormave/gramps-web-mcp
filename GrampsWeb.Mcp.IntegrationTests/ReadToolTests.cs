@@ -17,7 +17,7 @@ public sealed class ReadToolTests(GrampsWebFixture gramps)
         var found = await Session.CallAsync("search", new { query = surname });
 
         Assert.Contains("Total: 1", found);
-        Assert.Contains($"Person: {surname}, Ivan — handle: {person.Handle} | gramps_id: {person.GrampsId}", found);
+        Assert.Contains($"Person: Ivan {surname} — handle: {person.Handle} | gramps_id: {person.GrampsId}", found);
     }
 
     [IntegrationFact]

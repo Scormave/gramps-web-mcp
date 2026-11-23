@@ -143,8 +143,8 @@ public static class PersonFormatter
     }
 
     /// <summary>
-    /// The name in the tree's display format from <see cref="GrampsPerson.Profile"/>, as lists and search show
-    /// it (<c>Ivanov, Pyotr</c>); <paramref name="fallback"/> when the person was read without a profile.
+    /// The name from <see cref="GrampsPerson.Profile"/>, as lists and search show it (<c>Pyotr Ivanov</c>);
+    /// <paramref name="fallback"/> when the person was read without a profile.
     /// </summary>
     private static string HeaderName(GrampsPerson person, string fallback) =>
         string.IsNullOrWhiteSpace(person.Profile?.NameDisplay) ? fallback : person.Profile.NameDisplay.Trim();
@@ -386,7 +386,7 @@ public static class PersonFormatter
         return sb.ToString();
     }
 
-    /// <summary>"Ivanov, Pyotr, b. 1950 in Tver [I0002]" from the profile, or from the person's events without one.</summary>
+    /// <summary>"Pyotr Ivanov, b. 1950 in Tver [I0002]" from the profile, or from the person's events without one.</summary>
     private static async Task<string> FormatTreePersonAsync(GrampsPerson person, GrampsApiClient client) =>
         person.Profile is { } profile
             ? FormatProfileSummary(profile, person.GrampsId)
@@ -715,7 +715,7 @@ public static class PersonFormatter
     private static string FormatFamilyMember(GrampsPersonProfile? profile, string? handle) =>
         string.IsNullOrWhiteSpace(handle) ? "—" : FormatRelationPerson(profile, handle);
 
-    /// <summary>"Petrov, Ivan (I0001)" for the relationship sentence.</summary>
+    /// <summary>"Ivan Petrov (I0001)" for the relationship sentence.</summary>
     private static string ShortRelationName(GrampsPersonProfile? person, string handle)
     {
         var id = person?.GrampsId?.Trim();
@@ -724,14 +724,14 @@ public static class PersonFormatter
         return string.IsNullOrEmpty(id) ? $"[handle: {handle.Trim()}]" : id;
     }
 
-    /// <summary>"Petrov, Ivan (I0012) [handle: h], b. 1880 in Dublin, d. 1950".</summary>
+    /// <summary>"Ivan Petrov (I0012) [handle: h], b. 1880 in Dublin, d. 1950".</summary>
     internal static string FormatProfilePerson(GrampsPersonProfile person, string handle)
     {
         var id = string.IsNullOrWhiteSpace(person.GrampsId) ? "" : $" ({person.GrampsId.Trim()})";
         return string.Join(", ", [$"{person.NameDisplay!.Trim()}{id} [handle: {handle.Trim()}]", .. FormatProfileVitals(person)]);
     }
 
-    /// <summary>"Petrov, Ivan, b. 1880 in Dublin, d. 1950 [I0012]", the <see cref="FormatPersonSummary"/> layout.</summary>
+    /// <summary>"Ivan Petrov, b. 1880 in Dublin, d. 1950 [I0012]", the <see cref="FormatPersonSummary"/> layout.</summary>
     internal static string FormatProfileSummary(GrampsPersonProfile person, string? grampsId)
     {
         var name = string.IsNullOrWhiteSpace(person.NameDisplay) ? "Unknown" : person.NameDisplay.Trim();

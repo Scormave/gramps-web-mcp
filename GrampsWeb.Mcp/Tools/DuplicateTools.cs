@@ -95,7 +95,7 @@ public static class DuplicateTools
         for (var page = 1; people.Count < MaxPeople; page++)
         {
             var result = await client.GetPagedListAsync<GrampsPerson>(
-                $"/api/people/?keys={ScanKeys}&profile=self&page={page}&pagesize={PageSize}");
+                $"/api/people/?keys={ScanKeys}&profile=self&{GrampsNameFormat.Query}&page={page}&pagesize={PageSize}");
             var objects = result.Objects ?? [];
             total = Math.Max(total, result.Total);
             // An edit between two pages can shift a person onto the next one.

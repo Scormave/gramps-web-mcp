@@ -48,7 +48,7 @@ public static class FamilyTools
             {
                 // The profile names members and events in the same response.
                 var family = await client.GetOrNullIfNotFoundAsync<GrampsFamily>(
-                    $"/api/families/{Uri.EscapeDataString(resolvedHandle)}?profile=self,events");
+                    $"/api/families/{Uri.EscapeDataString(resolvedHandle)}?profile=self,events&{GrampsNameFormat.Query}");
                 return family == null
                     ? NotFoundHelper.NotFoundMessage("Family", handle)
                     : await FamilyFormatter.FormatFamilyFullAsync(family, client);

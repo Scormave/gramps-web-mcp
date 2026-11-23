@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Serialization;
@@ -241,7 +242,7 @@ public class DuplicatePeopleTests
         Assert.NotNull(path);
         Assert.StartsWith("/api/people/?rules=", path);
         Assert.EndsWith("&keys=handle,gramps_id,gender,primary_name,alternate_names,parent_family_list,profile" +
-                        "&profile=families&page=1&pagesize=100", path);
+                        $"&profile=families&{GrampsNameFormat.Query}&page=1&pagesize=100", path);
         var rules = Rules(path);
         Assert.Equal("and", rules["function"]!.GetValue<string>());
         Assert.Equal(["RegExpName", "RegExpName"], rules["rules"]!.AsArray().Select(r => r!["name"]!.GetValue<string>()));

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -26,8 +27,8 @@ public class PersonToolsHandleResolutionTests
 
         Assert.Contains("No ancestors found for I0002", result);
         Assert.Equal(1, handler.RequestCount("/api/people/?gramps_id=I0002&pagesize=1"));
-        Assert.Equal(1, handler.RequestCount("/api/people/person-handle-2?profile=self"));
-        Assert.Equal(0, handler.RequestCount("/api/people/I0002?profile=self"));
+        Assert.Equal(1, handler.RequestCount($"/api/people/person-handle-2?profile=self&{GrampsNameFormat.Query}"));
+        Assert.Equal(0, handler.RequestCount($"/api/people/I0002?profile=self&{GrampsNameFormat.Query}"));
     }
 
     [Fact]
@@ -100,7 +101,7 @@ public class PersonToolsHandleResolutionTests
                     """));
             }
 
-            if (request.Method == HttpMethod.Get && path == "/api/people/person-handle-2?profile=self")
+            if (request.Method == HttpMethod.Get && path == $"/api/people/person-handle-2?profile=self&{GrampsNameFormat.Query}")
             {
                 return Task.FromResult(JsonResponse("""
                     {

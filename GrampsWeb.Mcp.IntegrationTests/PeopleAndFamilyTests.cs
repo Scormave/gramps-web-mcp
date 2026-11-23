@@ -26,6 +26,11 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
         Assert.Contains("first:   Petr", stored);
         Assert.Contains($"surname: {surname} [primary]", stored);
         Assert.Contains("surname: Ivanovich [Patronymic]", stored);
+
+        // Gramps Web formats the header with name_format, the patronymic before the surname.
+        Assert.Contains($"Petr Ivanovich {surname} [handle: {person.Handle}]", stored);
+        var found = await Session.CallAsync("search", new { query = surname });
+        Assert.Contains($"Person: Petr Ivanovich {surname} — handle: {person.Handle}", found);
     }
 
     [IntegrationFact]
@@ -62,8 +67,8 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
         var family = await CreateFamilyAsync();
 
         var stored = await Session.CallAsync("get_records", new { identifiers = new[] { family.Family.GrampsId } });
-        Assert.Contains($"Father: {family.Surname}, Ivan ({family.Father.GrampsId})", stored);
-        Assert.Contains($"Mother: {family.MotherSurname}, Maria ({family.Mother.GrampsId})", stored);
+        Assert.Contains($"Father: Ivan {family.Surname} ({family.Father.GrampsId})", stored);
+        Assert.Contains($"Mother: Maria {family.MotherSurname} ({family.Mother.GrampsId})", stored);
         Assert.Contains("Relationship: Married", stored);
         Assert.Contains("Marriage: about 1884", stored);
         Assert.Contains("Children (2):", stored);
@@ -162,8 +167,8 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
 
         var ancestors = await Session.CallAsync("get_person_tree", new { person = family.Son.GrampsId, direction = "ancestors" });
         Assert.Contains("Total: 2", ancestors);
-        Assert.Contains($"Gen 1 — Father\n     {family.Surname}, Ivan [{family.Father.GrampsId}]", ancestors.ReplaceLineEndings("\n"));
-        Assert.Contains($"Gen 1 — Mother\n     {family.MotherSurname}, Maria [{family.Mother.GrampsId}]", ancestors.ReplaceLineEndings("\n"));
+        Assert.Contains($"Gen 1 — Father\n     Ivan {family.Surname} [{family.Father.GrampsId}]", ancestors.ReplaceLineEndings("\n"));
+        Assert.Contains($"Gen 1 — Mother\n     Maria {family.MotherSurname} [{family.Mother.GrampsId}]", ancestors.ReplaceLineEndings("\n"));
 
         var descendants = await Session.CallAsync("get_person_tree", new { person = family.Father.GrampsId, direction = "descendants" });
         Assert.Contains("Total: 2", descendants);

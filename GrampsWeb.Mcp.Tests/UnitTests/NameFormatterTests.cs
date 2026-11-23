@@ -176,32 +176,88 @@ public class NameFormatterTests
     }
 
     [Fact]
-    public void FormatName_AllSurnameTypesKeepListOrder()
+    public void FormatName_PatronymicBeforePrimarySurname()
     {
         var name = new GrampsName
         {
             Type = "Birth Name",
             FirstName = "Петр",
-            SurnameList = new[]
-            {
-                new GrampsSurname
-                {
-                    Surname = "Соколов",
-                    OriginType = "Inherited",
-                    Primary = true
-                },
-                new GrampsSurname
-                {
-                    Surname = "Иванович",
-                    OriginType = "Patronymic",
-                    Primary = false
-                }
-            }
+            SurnameList =
+            [
+                new GrampsSurname { Surname = "Образцов", OriginType = "Inherited", Primary = true },
+                new GrampsSurname { Surname = "Иванович", OriginType = "Patronymic", Primary = false }
+            ]
         };
 
-        var result = GrampsValueFormatter.FormatName(name);
+        Assert.Equal("Петр Иванович Образцов", GrampsValueFormatter.FormatName(name));
+    }
 
-        Assert.Equal("Петр Соколов Иванович", result);
+    [Fact]
+    public void FormatName_PatronymicAlone()
+    {
+        var name = new GrampsName
+        {
+            FirstName = "Jon",
+            SurnameList = [new GrampsSurname { Surname = "Petursson", OriginType = "Patronymic", Primary = true }]
+        };
+
+        Assert.Equal("Jon Petursson", GrampsValueFormatter.FormatName(name));
+    }
+
+    [Fact]
+    public void FormatName_PrimaryPatronymicWithASurname_ShowsEachOnce()
+    {
+        // Gramps' "%y %m %o" shows a patronymic marked primary twice, as %y and as %m.
+        var name = new GrampsName
+        {
+            FirstName = "Ivan",
+            SurnameList =
+            [
+                new GrampsSurname { Surname = "Petrov", OriginType = "Inherited", Primary = false },
+                new GrampsSurname { Surname = "Petrovich", OriginType = "Patronymic", Primary = true }
+            ]
+        };
+
+        Assert.Equal("Ivan Petrovich Petrov", GrampsValueFormatter.FormatName(name));
+    }
+
+    [Fact]
+    public void FormatName_MatronymicBeforePrimarySurname()
+    {
+        var name = new GrampsName
+        {
+            FirstName = "Anna",
+            SurnameList =
+            [
+                new GrampsSurname { Surname = "Brown", OriginType = "2", Primary = true },
+                new GrampsSurname { Surname = "Marysdottir", OriginType = "6", Primary = false }
+            ]
+        };
+
+        Assert.Equal("Anna Marysdottir Brown", GrampsValueFormatter.FormatName(name));
+    }
+
+    [Fact]
+    public void FormatName_SecondPatronymic_KeepsListOrderAfterThePrimarySurname()
+    {
+        var name = new GrampsName
+        {
+            FirstName = "Ivan",
+            SurnameList =
+            [
+                new GrampsSurname { Surname = "Petrov", OriginType = "Inherited", Primary = true },
+                new GrampsSurname { Surname = "Petrovich", OriginType = "Patronymic", Primary = false },
+                new GrampsSurname { Surname = "Ivanovich", OriginType = "5", Primary = false }
+            ]
+        };
+
+        Assert.Equal("Ivan Petrovich Petrov Ivanovich", GrampsValueFormatter.FormatName(name));
+    }
+
+    [Fact]
+    public void NameFormatQuery_IsTheEncodedCodes()
+    {
+        Assert.Equal(GrampsNameFormat.Query, "name_format=" + Uri.EscapeDataString(GrampsNameFormat.Codes));
     }
 
     [Fact]

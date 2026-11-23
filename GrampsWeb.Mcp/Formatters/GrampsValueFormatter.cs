@@ -118,6 +118,10 @@ public static class GrampsValueFormatter
 
     private static string NameOf(string[] names, int code) => code > 0 && code < names.Length ? names[code] : "";
 
+    /// <summary>
+    /// The name in <see cref="GrampsNameFormat"/> order: title, given name, patronymic or matronymic, primary
+    /// surname, the other surnames in list order, suffix, then the call name and nicknames in parentheses.
+    /// </summary>
     public static string FormatName(GrampsName? name)
     {
         if (name == null)
@@ -131,21 +135,9 @@ public static class GrampsValueFormatter
         if (!string.IsNullOrEmpty(name.FirstName))
             parts.Add(name.FirstName);
 
-        if (name.SurnameList != null && name.SurnameList.Length > 0)
-        {
-            var surnameParts = new List<string>();
-            foreach (var surname in name.SurnameList)
-            {
-                var formatted = FormatSurnameSegment(surname);
-                if (string.IsNullOrEmpty(formatted))
-                    continue;
-
-                surnameParts.Add(formatted);
-            }
-
-            if (surnameParts.Count > 0)
-                parts.Add(string.Join(" ", surnameParts));
-        }
+        parts.AddRange(SurnamesInDisplayOrder(name.SurnameList)
+            .Select(FormatSurnameSegment)
+            .Where(formatted => formatted.Length > 0));
 
         if (!string.IsNullOrEmpty(name.Suffix))
             parts.Add(name.Suffix);
@@ -162,6 +154,25 @@ public static class GrampsValueFormatter
             parts.Add($"({string.Join(", ", notes)})");
 
         return string.Join(" ", parts).Trim();
+    }
+
+    /// <summary>
+    /// The first patronymic or matronymic, the primary surname, then the rest in list order, as Gramps'
+    /// <c>%y %m %o</c>. Each surname comes once, also when the patronymic is the primary surname, and a
+    /// second patronymic stays in, where <c>%o</c> leaves it out.
+    /// </summary>
+    private static IEnumerable<GrampsSurname> SurnamesInDisplayOrder(GrampsSurname[]? surnames)
+    {
+        if (surnames is not { Length: > 0 })
+            return [];
+
+        var parentName = Array.FindIndex(surnames, s => GrampsSurname.IsParentName(s.OriginType));
+        var primary = Array.FindIndex(surnames, s => s.Primary);
+        return new[] { parentName, primary }
+            .Concat(Enumerable.Range(0, surnames.Length))
+            .Where(i => i >= 0)
+            .Distinct()
+            .Select(i => surnames[i]);
     }
 
     private static string FormatSurnameSegment(GrampsSurname surname)

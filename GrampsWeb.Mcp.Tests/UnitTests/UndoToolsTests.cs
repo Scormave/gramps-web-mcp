@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -198,7 +199,7 @@ public class UndoToolsTests
     public async Task Undo_RefusesToDeleteARecordOthersNowLink()
     {
         using var handler = AddNoteEditPersonServer(noteBacklinks: """{"person": ["p1", "p9"]}""");
-        handler.Get("/api/people/?handles=p1,p9&profile=self&page=1&pagesize=2",
+        handler.Get($"/api/people/?handles=p1,p9&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
             """[{"handle": "p9", "gramps_id": "I0009", "profile": {"handle": "p9", "name_display": "Smith, Anna"}}]""");
 
         var result = await Undo(handler);
