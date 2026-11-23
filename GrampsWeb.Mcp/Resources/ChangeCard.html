@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gramps change</title>
+<!--
+  The change card (MCP Apps, io.modelcontextprotocol/ui). It shows the change a tool prepared, such as the
+  records create_records would save, and makes or drops it through confirm_change with the token from the
+  result's _meta: directly where the host lets the card call tools, otherwise through a chat message the
+  assistant answers with confirm_change. Self-contained: the host's default CSP allows inline script and
+  style and no network.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --c-bg: var(--color-background-primary, transparent);
+    --c-solid: var(--color-background-primary, Canvas);
+    --c-panel: var(--color-background-secondary, light-dark(#f5f4ef, #262624));
+    --c-text: var(--color-text-primary, CanvasText);
+    --c-muted: var(--color-text-secondary, light-dark(#6b6a66, #a3a29d));
+    --c-border: var(--color-border-primary, light-dark(rgba(31, 30, 29, .15), rgba(236, 235, 231, .15)));
+    --c-new-bg: var(--color-background-info, light-dark(#e6f0fb, #1d3349));
+    --c-new-text: var(--color-text-info, light-dark(#1d5fa8, #8cbcf0));
+    --c-ok: var(--color-text-success, light-dark(#2f7a3b, #7fcf8b));
+    --c-danger: var(--color-text-danger, light-dark(#b3261e, #f2a29c));
+    --c-button: var(--color-background-inverse, CanvasText);
+    --c-on-button: var(--color-text-inverse, Canvas);
+    --c-ring: var(--color-ring-primary, light-dark(#1d5fa8, #8cbcf0));
+    --radius: var(--border-radius-md, 8px);
+    --radius-sm: var(--border-radius-sm, 6px);
+    --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    --size: var(--font-text-sm-size, 14px);
+    --line: var(--font-text-sm-line-height, 1.45);
+    --size-xs: var(--font-text-xs-size, 12px);
+    --semibold: var(--font-weight-semibold, 600);
+  }
+  html, body { margin: 0; padding: 0; background: var(--c-bg); }
+  body { color: var(--c-text); font: var(--size)/var(--line) var(--font); }
+  #app { box-sizing: border-box; padding: 12px 16px 0; }
+  header h2 { margin: 0; font-size: 1em; font-weight: var(--semibold); }
+  header p { margin: 4px 0 0; color: var(--c-muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--c-muted); font-size: var(--size-xs); }
+  .legend .chip { margin: 0; }
+  section { margin-top: 14px; }
+  section h3 { margin: 0 0 6px; font-size: var(--size-xs); font-weight: var(--semibold); color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; }
+  article { background: var(--c-panel); border: 1px solid var(--c-border); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 6px; }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .name { font-weight: var(--semibold); overflow-wrap: anywhere; }
+  .gid { font-family: var(--mono); font-size: var(--size-xs); color: var(--c-ok); }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0 0; }
+  .row { display: contents; }
+  dt { color: var(--c-muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .chip { display: inline-block; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+  .chip.new { background: var(--c-new-bg); color: var(--c-new-text); border-color: transparent; }
+  .chip .role { color: var(--c-muted); }
+  .chip.new .role { color: inherit; opacity: .8; }
+  footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 8px; padding: 10px 0 12px; background: var(--c-solid); border-top: 1px solid var(--c-border); }
+  #status { flex: 1 1 220px; min-width: 0; color: var(--c-muted); }
+  #status.ok { color: var(--c-ok); }
+  #status.error { color: var(--c-danger); }
+  .buttons { display: flex; gap: 8px; margin-left: auto; }
+  button { font: inherit; padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--c-border); background: transparent; color: var(--c-text); cursor: pointer; }
+  button.primary { background: var(--c-button); color: var(--c-on-button); border-color: transparent; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--c-muted); }
+  pre { margin: 6px 0 0; padding: 8px; max-height: 240px; overflow: auto; background: var(--c-panel); border-radius: var(--radius-sm); font: var(--size-xs)/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  @media (max-width: 360px) {
+    dl { grid-template-columns: minmax(0, 1fr); }
+    dt { margin-top: 4px; }
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h2 id="heading"></h2>
+    <p id="intro" hidden></p>
+    <div id="legend" class="legend" hidden></div>
+  </header>
+  <div id="records"></div>
+  <footer>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div class="buttons" id="buttons" hidden>
+      <button type="button" id="cancel"></button>
+      <button type="button" id="save" class="primary"></button>
+    </div>
+  </footer>
+</main>
+<script>
+(() => {
+  "use strict";
+
+  const STRINGS = {
+    en: {
+      heading: "New records for the tree",
+      intro: "Nothing is in the tree yet. Check the records and press Save, or Cancel if something is wrong.",
+      legendNew: "new, saved together", legendOld: "already in the tree",
+      preparing: "Preparing the records…",
+      save: "Save", cancel: "Cancel", saving: "Saving…", cancelling: "Cancelling…",
+      saved: n => `Saved ${n} ${plural("en", n, { one: "record", other: "records" })}.`,
+      cancelled: "Cancelled: nothing was written to the tree.",
+      gone: "These records are no longer waiting: they were already saved or cancelled, more than 30 minutes " +
+        "have passed, or the server restarted. Nothing was written to the tree now.",
+      toolCancelled: "The call was cancelled: nothing was written to the tree.",
+      noChange: "Nothing to confirm: the server replied without a change waiting here. The assistant has its reply.",
+      noToken: "The server sent no token with this change, so the card cannot confirm it. Nothing was written " +
+        "to the tree. Ask the assistant to try again.",
+      noTools: "This app lets the card neither save nor send a message to the chat. Ask the assistant: the " +
+        "server administrator can set GRAMPS_CONFIRMATION=off to save without a card.",
+      sent: "Sent to the chat: the assistant saves the records with confirm_change.",
+      failed: "Failed: ", reply: "Server reply",
+      chatSaved: n => `Saved ${n} ${plural("en", n, { one: "record", other: "records" })} from the card.`,
+      chatSave: (n, token) =>
+        `Save the ${n} ${plural("en", n, { one: "record", other: "records" })} from the card ` +
+        `(confirm_change, token: ${token})`,
+      groups: { Person: "People", Family: "Families", Event: "Events", Citation: "Citations", Source: "Sources",
+        Repository: "Repositories", Place: "Places", Note: "Notes", Tag: "Tags" },
+      single: { Person: "Person", Family: "Family", Event: "Event", Citation: "Citation", Source: "Source",
+        Repository: "Repository", Place: "Place", Note: "Note", Tag: "Tag" },
+      fields: { gender: "Gender", events: "Events", associations: "Associations", attributes: "Attributes",
+        citations: "Citations", notes: "Notes", media: "Media", relationship: "Relationship", father: "Father",
+        mother: "Mother", children: "Children", date: "Date", place: "Place", description: "Description",
+        source: "Source", page: "Volume/page", confidence: "Confidence", author: "Author", pubinfo: "Publication",
+        abbrev: "Abbreviation", repositories: "Repositories", type: "Type", enclosedBy: "Enclosed by",
+        code: "Code", coordinates: "Coordinates", text: "Text", tags: "Tags", color: "Color",
+        priority: "Priority" },
+      values: {}
+    },
+    ru: {
+      heading: "Новые записи для дерева",
+      intro: "В дереве их ещё нет. Проверьте записи и нажмите «Сохранить» или «Отмена», если что-то не так.",
+      legendNew: "новая, сохранится вместе", legendOld: "уже есть в дереве",
+      preparing: "Готовлю записи…",
+      save: "Сохранить", cancel: "Отмена", saving: "Сохраняю…", cancelling: "Отменяю…",
+      saved: n => `Сохранено: ${n} ${plural("ru", n, { one: "запись", few: "записи", many: "записей", other: "записи" })}.`,
+      cancelled: "Отменено: в дерево ничего не записано.",
+      gone: "Эти записи больше не ждут сохранения: их уже сохранили или отменили, прошло больше 30 минут " +
+        "или сервер перезапускался. Сейчас в дерево ничего не записано.",
+      toolCancelled: "Вызов отменён: в дерево ничего не записано.",
+      noChange: "Подтверждать нечего: сервер ответил без изменения, которое ждёт здесь. Его ответ у ассистента.",
+      noToken: "Сервер не прислал токен для этого изменения, и карточка не может его подтвердить. В дерево " +
+        "ничего не записано. Попросите ассистента повторить.",
+      noTools: "Это приложение не даёт карточке ни сохранять, ни писать в чат. Скажите ассистенту: администратор " +
+        "сервера может поставить GRAMPS_CONFIRMATION=off, тогда записи сохраняются без карточки.",
+      sent: "Отправлено в чат: ассистент сохранит записи через confirm_change.",
+      failed: "Не получилось: ", reply: "Ответ сервера",
+      chatSaved: n => `Записи из карточки сохранены: ${n}.`,
+      chatSave: (n, token) =>
+        `Сохрани ${n} ${plural("ru", n, { one: "запись", few: "записи", many: "записей", other: "записи" })} ` +
+        `из карточки (confirm_change, token: ${token})`,
+      groups: { Person: "Люди", Family: "Семьи", Event: "События", Citation: "Цитаты", Source: "Источники",
+        Repository: "Хранилища", Place: "Места", Note: "Заметки", Tag: "Метки" },
+      single: { Person: "Человек", Family: "Семья", Event: "Событие", Citation: "Цитата", Source: "Источник",
+        Repository: "Хранилище", Place: "Место", Note: "Заметка", Tag: "Метка" },
+      fields: { gender: "Пол", events: "События", associations: "Связи", attributes: "Атрибуты",
+        citations: "Цитаты", notes: "Заметки", media: "Медиа", relationship: "Отношения", father: "Отец",
+        mother: "Мать", children: "Дети", date: "Дата", place: "Место", description: "Описание",
+        source: "Источник", page: "Том/страница", confidence: "Достоверность", author: "Автор",
+        pubinfo: "Публикация", abbrev: "Сокращение", repositories: "Хранилища", type: "Тип",
+        enclosedBy: "Входит в", code: "Код", coordinates: "Координаты", text: "Текст", tags: "Метки",
+        color: "Цвет", priority: "Приоритет" },
+      values: {
+        gender: { Female: "женский", Male: "мужской", Unknown: "неизвестен" },
+        confidence: { "Very Low": "очень низкая", Low: "низкая", Normal: "обычная", High: "высокая",
+          "Very High": "очень высокая" },
+        relationship: { Married: "в браке", Unmarried: "не в браке", "Civil Union": "гражданский союз",
+          Unknown: "неизвестно" }
+      }
+    }
+  };
+
+  function plural(lang, n, forms) {
+    try {
+      return forms[new Intl.PluralRules(lang).select(n)] || forms.other;
+    } catch {
+      return forms.other;
+    }
+  }
+
+  const $ = id => document.getElementById(id);
+  const app = $("app"), recordsBox = $("records"), statusBox = $("status"), buttons = $("buttons");
+  const saveButton = $("save"), cancelButton = $("cancel");
+
+  let lang = pickLanguage(navigator.language);
+  let t = STRINGS[lang];
+  let hostContext = {};
+  let hostCapabilities = null;
+  const TOKEN_META = "gramps-web-mcp/token";
+  let card = null;          // structuredContent of a pending change: {status, kind, count, records, message}
+  let token = null;         // the change's token from the result's _meta, for confirm_change
+  let outcome = null;       // {status, ids} once saved, cancelled, gone or sent to the chat
+  let busy = false;
+  let status = { key: "preparing", kind: "", extra: "" };
+  const shown = new Map();  // record index -> its .head element
+
+  function pickLanguage(locale) {
+    return typeof locale === "string" && locale.toLowerCase().startsWith("ru") ? "ru" : "en";
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  // --- JSON-RPC over postMessage --------------------------------------------------------------
+
+  let nextId = 1;
+  const waiting = new Map();
+
+  function post(message) {
+    window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+  }
+
+  function request(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      waiting.set(id, { resolve, reject });
+      post({ id, method, params });
+    });
+  }
+
+  function notify(method, params) {
+    post({ method, params });
+  }
+
+  function log(level, data) {
+    if (hostCapabilities && hostCapabilities.logging)
+      notify("notifications/message", { level, logger: "gramps-change-card", data });
+  }
+
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent) return;
+    const message = event.data;
+    if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+
+    if (message.method === undefined) {
+      const pending = waiting.get(message.id);
+      if (!pending) return;
+      waiting.delete(message.id);
+      if (message.error) {
+        const error = new Error(message.error.message || "Error");
+        error.code = message.error.code;
+        pending.reject(error);
+      } else {
+        pending.resolve(message.result);
+      }
+      return;
+    }
+
+    if (message.id !== undefined) {
+      if (message.method === "ui/resource-teardown" || message.method === "ping")
+        post({ id: message.id, result: {} });
+      else
+        post({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
+      return;
+    }
+
+    const params = message.params || {};
+    switch (message.method) {
+      case "ui/notifications/tool-result": onToolResult(params); break;
+      case "ui/notifications/tool-cancelled": onToolCancelled(); break;
+      case "ui/notifications/host-context-changed": applyHostContext(params); break;
+    }
+  });
+
+  // --- Host context -------------------------------------------------------------------------
+
+  function applyHostContext(changes) {
+    hostContext = Object.assign({}, hostContext, changes);
+    const root = document.documentElement;
+
+    if (hostContext.theme === "light" || hostContext.theme === "dark") {
+      root.style.colorScheme = hostContext.theme;
+      root.dataset.theme = hostContext.theme;
+    }
+
+    const styles = hostContext.styles || {};
+    if (styles.variables && typeof styles.variables === "object") {
+      for (const [name, value] of Object.entries(styles.variables)) {
+        if (name.startsWith("--") && typeof value === "string")
+          root.style.setProperty(name, value);
+      }
+    }
+    if (styles.css && typeof styles.css.fonts === "string") {
+      let fonts = $("host-fonts");
+      if (!fonts) {
+        fonts = el("style");
+        fonts.id = "host-fonts";
+        document.head.append(fonts);
+      }
+      fonts.textContent = styles.css.fonts;
+    }
+
+    const size = hostContext.containerDimensions || {};
+    const limit = typeof size.height === "number" ? size.height : size.maxHeight;
+    app.style.maxHeight = typeof limit === "number" ? limit + "px" : "";
+    app.style.overflowY = typeof limit === "number" ? "auto" : "";
+
+    const next = pickLanguage(hostContext.locale || navigator.language);
+    if (next !== lang) {
+      lang = next;
+      t = STRINGS[lang];
+    }
+    render();
+  }
+
+  // --- Size ---------------------------------------------------------------------------------
+
+  // Sent after each render and from ResizeObserver (text wrapping when the host resizes the card):
+  // neither waits for an animation frame, which may never run while the host keeps the card hidden.
+  let reported = { width: 0, height: 0 };
+
+  function reportSize() {
+    const box = app.getBoundingClientRect();
+    const width = Math.ceil(box.width), height = Math.ceil(box.height);
+    if (width === reported.width && height === reported.height) return;
+    reported = { width, height };
+    notify("ui/notifications/size-changed", { width, height });
+  }
+
+  new ResizeObserver(reportSize).observe(app);
+
+  // --- Tool results -------------------------------------------------------------------------
+
+  function textOf(result) {
+    return ((result && result.content) || [])
+      .filter(block => block && block.type === "text" && typeof block.text === "string")
+      .map(block => block.text)
+      .join("\n");
+  }
+
+  function onToolResult(result) {
+    const content = result.structuredContent;
+    if (result.isError) {
+      setStatus("", "error", textOf(result));
+      return;
+    }
+    if (!content || content.status !== "pending" || !Array.isArray(content.records)) {
+      setStatus("noChange", "", "", textOf(result));
+      return;
+    }
+    card = content;
+    const meta = result._meta || {};
+    token = typeof meta[TOKEN_META] === "string" ? meta[TOKEN_META] : null;
+    if (!token) {
+      setStatus("noToken", "error");
+      return;
+    }
+    outcome = remembered(token);
+    if (outcome) {
+      const kind = { saved: "ok", sent: "ok", cancelled: "", gone: "error" }[outcome.status];
+      setStatus(outcome.status, kind, outcome.status === "saved" ? card.count : "");
+    } else {
+      setStatus("", "");
+    }
+  }
+
+  function onToolCancelled() {
+    if (!card) setStatus("toolCancelled", "");
+  }
+
+  // Remembers the outcome of a change, so a card shown again (a reloaded chat) does not offer Save twice.
+  function storageKey(value) {
+    return "gramps-change:" + value;
+  }
+
+  function remembered(value) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey(value)) || "null");
+      return saved && ["saved", "sent", "cancelled", "gone"].includes(saved.status) ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function remember(value, result) {
+    try {
+      localStorage.setItem(storageKey(value), JSON.stringify(result));
+    } catch {
+      // Storage may be blocked in the sandbox; the server still refuses a token used twice.
+    }
+  }
+
+  // --- Save and cancel ----------------------------------------------------------------------
+
+  function canCallTools() {
+    return !!(hostCapabilities && hostCapabilities.serverTools);
+  }
+
+  async function finish(cancel) {
+    if (!card || !token || busy || outcome) return;
+    if (canCallTools()) await finishDirectly(cancel);
+    else await finishThroughChat(cancel);
+  }
+
+  // The host lets the card call tools: confirm_change makes or drops the change, and the assistant hears
+  // the outcome.
+  async function finishDirectly(cancel) {
+    busy = true;
+    setStatus(cancel ? "cancelling" : "saving", "");
+
+    let result;
+    try {
+      result = await request("tools/call", { name: "confirm_change", arguments: { token, cancel } });
+    } catch (error) {
+      busy = false;
+      log("error", "confirm_change failed: " + error.message);
+      setStatus("", "error", t.failed + error.message);
+      return;
+    }
+    busy = false;
+
+    const text = textOf(result);
+    const value = (result && result.structuredContent) || {};
+    const done = result && result.isError ? "error" : typeof value.status === "string" ? value.status : "error";
+    outcome = { status: done, ids: Array.isArray(value.grampsIds) ? value.grampsIds : [] };
+    if (done === "saved" || done === "cancelled" || done === "gone")
+      remember(token, outcome);
+
+    if (done === "saved") setStatus("saved", "ok", value.count || card.count);
+    else if (done === "cancelled") setStatus("cancelled", "");
+    else if (done === "gone") setStatus("gone", "error");
+    else setStatus("", "error", t.failed + text);
+
+    const pressed = cancel ? "Cancel" : "Save";
+    await updateModelContext(
+      `The user pressed ${pressed} in the card of ${card.tool || "the tool"}; confirm_change replied:\n\n${text}`);
+    if (done === "saved")
+      await sendMessage(t.chatSaved(value.count || card.count));
+  }
+
+  // The host does not let the card call tools. Save asks the assistant in the chat to call confirm_change
+  // with the token; Cancel only tells the assistant, and the token expires unused.
+  async function finishThroughChat(cancel) {
+    if (cancel) {
+      outcome = { status: "cancelled", ids: [] };
+      remember(token, outcome);
+      setStatus("cancelled", "");
+      await updateModelContext(
+        `The user pressed Cancel in the card of ${card.tool || "the tool"}, so nothing was written to the tree. ` +
+        "Do not make this change again unless the user asks.");
+      return;
+    }
+
+    busy = true;
+    setStatus("saving", "");
+    const sent = await sendMessage(t.chatSave(card.count, token));
+    busy = false;
+    if (!sent) {
+      setStatus("noTools", "error");
+      return;
+    }
+    outcome = { status: "sent", ids: [] };
+    remember(token, outcome);
+    setStatus("sent", "ok");
+  }
+
+  async function updateModelContext(text) {
+    try {
+      await request("ui/update-model-context", { content: [{ type: "text", text }] });
+    } catch (error) {
+      log("warning", "ui/update-model-context failed: " + error.message);
+    }
+  }
+
+  // True when the host took the message. Hosts built on the MCP Apps SDK take a list of content blocks;
+  // the specification shows one block.
+  async function sendMessage(text) {
+    try {
+      const result = await request("ui/message", { role: "user", content: [{ type: "text", text }] });
+      return !(result && result.isError);
+    } catch {
+      try {
+        const result = await request("ui/message", { role: "user", content: { type: "text", text } });
+        return !(result && result.isError);
+      } catch (error) {
+        log("warning", "ui/message failed: " + error.message);
+        return false;
+      }
+    }
+  }
+
+  saveButton.addEventListener("click", () => finish(false));
+  cancelButton.addEventListener("click", () => finish(true));
+
+  // --- Rendering ----------------------------------------------------------------------------
+
+  function setStatus(key, kind, extra, reply) {
+    status = { key, kind, extra: extra === undefined ? "" : extra, reply: reply || "" };
+    render();
+  }
+
+  function statusText() {
+    const value = t[status.key];
+    if (typeof value === "function") return value(status.extra);
+    if (typeof value === "string") return value;
+    return String(status.extra || "");
+  }
+
+  function fieldLabel(field) {
+    return t.fields[field] || field;
+  }
+
+  function valueLabel(field, text) {
+    const values = t.values[field];
+    return values && Object.prototype.hasOwnProperty.call(values, text) ? values[text] : text;
+  }
+
+  function chip(label, isNew, role) {
+    const node = el("span", isNew ? "chip new" : "chip", label || "—");
+    node.title = isNew ? t.legendNew : t.legendOld;
+    if (role) node.append(el("span", "role", " · " + role));
+    return node;
+  }
+
+  function renderRecord(record) {
+    const article = el("article");
+    const head = el("div", "head");
+    head.append(el("span", "name", record.title || t.single[record.class] || record.class));
+    article.append(head);
+    shown.set(record.index, head);
+
+    const details = Array.isArray(record.details) ? record.details : [];
+    if (details.length > 0) {
+      const list = el("dl");
+      for (const detail of details) {
+        const row = el("div", "row");
+        row.append(el("dt", null, fieldLabel(detail.field)));
+        const value = el("dd");
+        if (Array.isArray(detail.links)) {
+          for (const link of detail.links) value.append(chip(link.label, link.new === true, link.role));
+        } else {
+          value.textContent = valueLabel(detail.field, detail.text);
+        }
+        row.append(value);
+        list.append(row);
+      }
+      article.append(list);
+    }
+    return article;
+  }
+
+  function render() {
+    document.documentElement.lang = lang;
+    $("heading").textContent = t.heading;
+    saveButton.textContent = t.save;
+    cancelButton.textContent = t.cancel;
+
+    recordsBox.replaceChildren();
+    shown.clear();
+    const records = card && Array.isArray(card.records) ? card.records : [];
+
+    // The legend explains only the kinds of links the records have.
+    const links = records.flatMap(r => (Array.isArray(r.details) ? r.details : [])
+      .flatMap(d => (Array.isArray(d.links) ? d.links : [])));
+    const legend = $("legend");
+    legend.replaceChildren();
+    if (links.some(link => link.new === true)) legend.append(el("span", "chip new", t.legendNew));
+    if (links.some(link => link.new !== true)) legend.append(el("span", "chip", t.legendOld));
+    const groups = new Map();
+    for (const record of records) {
+      if (!groups.has(record.class)) groups.set(record.class, []);
+      groups.get(record.class).push(record);
+    }
+    for (const [type, members] of groups) {
+      const section = el("section");
+      section.append(el("h3", null, `${t.groups[type] || type} · ${members.length}`));
+      for (const record of members) section.append(renderRecord(record));
+      recordsBox.append(section);
+    }
+
+    const ids = outcome && outcome.status === "saved" ? outcome.ids : [];
+    for (const [index, head] of shown) {
+      if (typeof ids[index] === "string") head.append(el("span", "gid", ids[index]));
+    }
+
+    const open = !!card && !!token && !outcome && status.key !== "noTools";
+    $("intro").textContent = t.intro;
+    $("intro").hidden = !open;
+    legend.hidden = legend.childElementCount === 0 || !!outcome;
+    buttons.hidden = !open;
+    saveButton.disabled = cancelButton.disabled = busy;
+
+    statusBox.className = status.kind;
+    statusBox.replaceChildren(statusText());
+    if (status.reply) {
+      const more = el("details");
+      more.append(el("summary", null, t.reply), el("pre", null, status.reply));
+      statusBox.append(more);
+    }
+    reportSize();
+  }
+
+  // --- Start --------------------------------------------------------------------------------
+
+  render();
+  request("ui/initialize", {
+    appInfo: { name: "gramps-change-card", version: "1.0.0" },
+    clientInfo: { name: "gramps-change-card", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+    protocolVersion: "2026-01-26"
+  }).then(result => {
+    hostCapabilities = (result && result.hostCapabilities) || {};
+    applyHostContext((result && result.hostContext) || {});
+    notify("ui/notifications/initialized", {});
+  }, error => {
+    setStatus("", "error", t.failed + error.message);
+  });
+})();
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ using GrampsWeb.Mcp.Config;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
+using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -23,9 +24,10 @@ internal static class McpToolProfileExtensions
     internal const string RequiresUserInteractionMeta = "anthropic/requiresUserInteraction";
 
     /// <summary>
-    /// Registers every tool while publishing only tools enabled by the current configuration.
+    /// Registers every tool while publishing only tools enabled by the current configuration and client.
     /// Tools remain registered for compatibility, so direct calls to a hidden write, media-byte or
-    /// upload tool still return its normal safety or configuration error. Call arguments are checked
+    /// upload tool still return its normal safety or configuration error. Also registers the MCP Apps
+    /// change card (<see cref="McpApps"/>). Call arguments are checked
     /// against each tool's input schema by <see cref="ToolArgumentValidator"/>.
     /// With <c>GRAMPS_REQUIRE_USER_INTERACTION=false</c> the tools are published without
     /// <see cref="RequiresUserInteractionMeta"/>.
@@ -95,19 +97,55 @@ internal static class McpToolProfileExtensions
         builder.WithRequestFilters(filters => filters.AddListToolsFilter(next =>
             (request, cancellationToken) => FilterAvailableToolsAsync(next, request, cancellationToken, config)));
 
+        // The change card: read by MCP Apps hosts, left out of resources/list, which is for the assistant.
+        builder.WithResources([ChangeCard()]);
+        builder.WithRequestFilters(filters => filters.AddListResourcesFilter(next =>
+            async (request, cancellationToken) =>
+            {
+                var result = await next(request, cancellationToken);
+                result.Resources = result.Resources.Where(r => !IsAppResource(r.Uri)).ToList();
+                return result;
+            }));
+
         return builder;
     }
 
-    internal static ListToolsResult KeepAvailableTools(ListToolsResult result, GrampsConfig config)
+    /// <summary>
+    /// The tools published to a client: read-only tools only in read-only mode, get_media_image only with media
+    /// access, upload_media only with an upload source, and confirm_change only when the client shows MCP Apps
+    /// cards (<paramref name="cards"/>), to which the tools of <see cref="McpApps.CardTools"/> name the card.
+    /// </summary>
+    internal static ListToolsResult KeepAvailableTools(ListToolsResult result, GrampsConfig config, bool cards = false)
     {
         result.Tools = result.Tools
             .Where(tool => (!config.ReadOnly || tool.Annotations?.ReadOnlyHint == true)
                            && (config.MediaResourcesEnabled || !IsMediaByteTool(tool))
-                           && (config.MediaUploadEnabled || !IsMediaUploadTool(tool)))
+                           && (config.MediaUploadEnabled || !IsMediaUploadTool(tool))
+                           && (cards || tool.Name != McpApps.ConfirmTool))
             .Select(tool => WithAvailableUploadSources(tool, config))
+            .Select(tool => cards ? McpApps.WithCard(tool, RequiresUserInteractionMeta) : tool)
             .ToList();
         return result;
     }
+
+    internal static bool IsAppResource(string? uri) =>
+        uri?.StartsWith("ui://", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static McpServerResource ChangeCard() => McpServerResource.Create(
+        () => new TextResourceContents
+        {
+            Uri = McpApps.ChangeCardUri,
+            MimeType = McpApps.MimeType,
+            Text = McpApps.ChangeCardHtml
+        },
+        new McpServerResourceCreateOptions
+        {
+            Name = "change_card",
+            Title = "Change Card",
+            Description = "The card MCP Apps hosts show for create_records, where the user saves or cancels the change.",
+            UriTemplate = McpApps.ChangeCardUri,
+            MimeType = McpApps.MimeType
+        });
 
     /// <summary>
     /// upload_media and update_media with only the upload sources the configuration allows: file and its
@@ -174,6 +212,6 @@ internal static class McpToolProfileExtensions
         GrampsConfig config)
     {
         var result = await next(request, cancellationToken);
-        return KeepAvailableTools(result, config);
+        return KeepAvailableTools(result, config, McpApps.ShowsCards(config, McpApps.CapabilitiesOf(request)));
     }
 }

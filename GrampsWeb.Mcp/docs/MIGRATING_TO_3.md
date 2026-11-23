@@ -5,7 +5,7 @@ newer Gramps Web, renames the tools that read, list, merge and delete
 records and the arguments that name the record a tool acts on, replaces the
 nine single-record `create_*` tools with `create_records`, and makes
 `linkMode: "add"` the default of the `update_*` tools. The catalog shrinks
-from up to 35 tools to up to 26.
+from up to 35 tools to up to 27.
 
 Existing Gramps Web trees and records need no migration. Update Gramps Web if
 needed, update the MCP server, reconnect the MCP client so it refreshes

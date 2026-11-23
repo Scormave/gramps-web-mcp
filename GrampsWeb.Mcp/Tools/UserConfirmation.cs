@@ -127,7 +127,7 @@ internal static class UserConfirmation
         _ => "not_confirmed"
     };
 
-    private static string ModeName(ConfirmationMode mode) => mode switch
+    internal static string ModeName(ConfirmationMode mode) => mode switch
     {
         ConfirmationMode.Required => "required",
         ConfirmationMode.Off => "off",

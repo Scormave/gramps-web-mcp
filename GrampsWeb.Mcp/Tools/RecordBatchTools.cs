@@ -10,6 +10,7 @@ using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Requests;
 using GrampsWeb.Mcp.Serialization;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace GrampsWeb.Mcp.Tools;
@@ -72,9 +73,11 @@ public static class RecordBatchTools
         "notDuplicateOf on that person lets it through. Namesakes born up to five years apart, or without a year, are " +
         "listed after creating. A tag whose name another tag has stops the call with an error; other record types are " +
         "not checked, so search first. Up to 50 records per call; every record is checked before anything is saved, " +
-        "and an error names the record, e.g. people[1]. Returns each record's handle and Gramps ID. " +
+        "and an error names the record, e.g. people[1]. Returns each record's handle and Gramps ID. In clients that " +
+        "show MCP Apps cards nothing is saved at once: the user checks the records in a card and presses Save or " +
+        "Cancel, and the reply says how to go on. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
-    public static async Task<string> CreateRecords(
+    public static async Task<CallToolResult> CreateRecords(
         [Description("New tags, colored labels such as \"To check\" for grouping records: name, color, priority. Other " +
                      "records of the call carry them through tagHandles [\"#key\"]; existing records get them with " +
                      "update_* and linkMode \"add\". Look through list_records(objectType: \"tags\") first.")]
@@ -119,7 +122,8 @@ public static class RecordBatchTools
                      "eventRefs. Citations, notes and media here belong to the family itself, not to its members or " +
                      "events. Not checked for duplicates: look at the parents' families first.")]
         FamilyRecord[]? families = null,
-        GrampsApiClient client = null!)
+        GrampsApiClient client = null!,
+        RequestContext<CallToolRequestParams> context = null!)
     {
         try
         {
@@ -176,19 +180,21 @@ public static class RecordBatchTools
             }
 
             if (checks.Any(c => c.Result.Strong.Count > 0))
-                return DuplicatePeople.BatchRefusal(checks);
+                return Text(DuplicatePeople.BatchRefusal(checks));
 
-            string body;
-            try
-            {
-                body = await client.PostObjectsAsync(new JsonArray(entries.Select(e => (JsonNode)e.Json).ToArray()));
-            }
-            catch (GrampsApiException ex) when ((int)ex.StatusCode is >= 400 and < 500)
-            {
-                // One transaction: a refused call leaves the tree as it was.
-                throw new McpException($"Gramps Web refused the call and saved none of the records. {ex.Message}", ex);
-            }
-            return FormatResult(entries, used, ParseChanges(body), checks);
+            var batch = new Batch(entries, used, checks);
+            if (!McpApps.ShowsCards(context))
+                return Text((await SaveAsync(client, batch)).Text);
+
+            return ChangeCardTools.PendingResult(
+                new PendingChange(ToolName, "create", entries.Count, (c, _) => SavedResultAsync(c, batch),
+                    entries.Count == 1
+                        ? "The user pressed Cancel in the card, so the record was not saved. Do not create it again " +
+                          "unless the user asks."
+                        : $"The user pressed Cancel in the card, so none of the {entries.Count} records was saved. " +
+                          "Do not create them again unless the user asks."),
+                FormatPending(batch),
+                new JsonObject { ["records"] = await RecordCard.BuildAsync(client, entries) });
         }
         catch (Exception ex)
         {
@@ -196,8 +202,85 @@ public static class RecordBatchTools
         }
     }
 
+    private const string ToolName = "create_records";
+
+    /// <summary>The records of one call, checked and ready to save.</summary>
+    private sealed record Batch(List<Entry> Entries, HashSet<string> Used, List<DuplicatePeople.BatchCheck> Checks);
+
+    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
+
+    private static string Records(int count) => count == 1 ? "1 record" : $"{count} records";
+
+    /// <summary>Saves <paramref name="batch"/> in one transaction; returns the reply and the Gramps ID per entry.</summary>
+    private static async Task<(string Text, JsonArray GrampsIds)> SaveAsync(GrampsApiClient client, Batch batch)
+    {
+        string body;
+        try
+        {
+            // Copies, so the batch stays as it was if the call fails.
+            body = await client.PostObjectsAsync(
+                new JsonArray(batch.Entries.Select(e => e.Json.DeepClone()).ToArray()));
+        }
+        catch (GrampsApiException ex) when ((int)ex.StatusCode is >= 400 and < 500)
+        {
+            // One transaction: a refused call leaves the tree as it was.
+            throw new McpException($"Gramps Web refused the call and saved none of the records. {ex.Message}", ex);
+        }
+
+        var changes = ParseChanges(body);
+        var ids = new JsonArray(batch.Entries
+            .Select(e => (JsonNode?)(changes.TryGetValue(e.Handle, out var change)
+                ? StringValue(change.New?["gramps_id"]) : null))
+            .ToArray());
+        return (FormatResult(batch.Entries, batch.Used, changes, batch.Checks), ids);
+    }
+
+    /// <summary>The reply of confirm_change after the user saved the records in the card.</summary>
+    private static async Task<CallToolResult> SavedResultAsync(GrampsApiClient client, Batch batch)
+    {
+        var (text, ids) = await SaveAsync(client, batch);
+        return ChangeCardTools.Result(text, new JsonObject
+        {
+            ["status"] = "saved",
+            ["tool"] = ToolName,
+            ["count"] = batch.Entries.Count,
+            ["grampsIds"] = ids
+        });
+    }
+
+    private static string FormatPending(Batch batch)
+    {
+        var entries = batch.Entries;
+        var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("type: Transaction");
+        sb.AppendLine("action: pending");
+        sb.AppendLine($"records: {entries.Count}");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        var them = entries.Count == 1 ? "it" : "them";
+        sb.AppendLine($"Nothing is saved yet: the user sees {Records(entries.Count)} in a card with Save and " +
+                      $"Cancel. When the user presses Save, the card either saves {them} itself and reports the " +
+                      "Gramps IDs, or sends a message with a token; then call confirm_change with that token. Call " +
+                      "confirm_change only with the token from the user's message, never on your own. Do not create " +
+                      $"{them} again: if the user asks for changes, call create_records again with the whole " +
+                      "corrected set for a new card. If no card appears, tell the user; the server " +
+                      "administrator can set GRAMPS_CONFIRMATION=off to save without a card.");
+        sb.AppendLine();
+        foreach (var entry in entries)
+        {
+            var label = string.IsNullOrWhiteSpace(entry.Label) ? "(no title)" : entry.Label.Trim();
+            sb.AppendLine(entry.Key == null
+                ? $"{entry.Record.GrampsClass}: {label} — {entry.Path}"
+                : $"{entry.Record.GrampsClass}: {label} — {entry.Path} | key: {entry.Key}");
+        }
+
+        sb.Append(DuplicatePeople.BatchNotes(batch.Checks));
+        return sb.ToString();
+    }
+
     /// <summary>One record of the call, where it was given, and what is sent for it.</summary>
-    private sealed class Entry(BatchRecord record, string path, string? key)
+    internal sealed class Entry(BatchRecord record, string path, string? key)
     {
         public BatchRecord Record { get; } = record;
 
@@ -434,8 +517,8 @@ public static class RecordBatchTools
         sb.AppendLine($"records: {entries.Count}");
         sb.AppendLine("---");
         sb.AppendLine();
-        sb.AppendLine($"Created {entries.Count} records in one transaction: get_recent_changes lists it as " +
-                      "\"Add multiple objects\", and undo_change on it removes them all.");
+        sb.AppendLine($"Created {Records(entries.Count)} in one transaction: get_recent_changes lists it as " +
+                      $"\"Add multiple objects\", and undo_change on it removes {(entries.Count == 1 ? "it" : "them all")}.");
         sb.AppendLine();
 
         foreach (var entry in entries)

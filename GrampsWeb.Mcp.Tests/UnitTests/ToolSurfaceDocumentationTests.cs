@@ -111,7 +111,7 @@ public partial class ToolSurfaceDocumentationTests
 
     /// <summary>
     /// The tool count summary has one row per tool class with its R, C, U and D counts, and its total row adds them
-    /// up to the full catalog published with media access and upload enabled.
+    /// up to the full catalog published with media access and upload enabled to a client that shows MCP Apps cards.
     /// </summary>
     [Fact]
     public void Catalog_Summary_Table_Matches_Annotations()
@@ -132,7 +132,8 @@ public partial class ToolSurfaceDocumentationTests
         var expectedTotal = Counts(Tools);
         Assert.True(expectedTotal.SequenceEqual(Enumerable.Range(1, 5).Select(group => int.Parse(total.Groups[group].Value))),
             $"The summary total row in {CatalogPath} should read " + string.Join(" | ", expectedTotal));
-        Assert.Equal(Available(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: true)), expectedTotal[4]);
+        Assert.Equal(Available(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: true), cards: true),
+            expectedTotal[4]);
     }
 
     /// <summary>
@@ -304,10 +305,11 @@ public partial class ToolSurfaceDocumentationTests
         return [.. new[] { "R", "C", "U", "D" }.Select(letter => letters.Count(l => l == letter)), letters.Count];
     }
 
-    private static int Available(GrampsConfig config) => AvailableNames(config).Count;
+    private static int Available(GrampsConfig config, bool cards = false) => AvailableNames(config, cards).Count;
 
-    private static HashSet<string> AvailableNames(GrampsConfig config) =>
-        McpToolProfileExtensions.KeepAvailableTools(new ListToolsResult { Tools = Tools.Select(tool => tool.Tool).ToList() }, config)
+    private static HashSet<string> AvailableNames(GrampsConfig config, bool cards = false) =>
+        McpToolProfileExtensions.KeepAvailableTools(
+                new ListToolsResult { Tools = Tools.Select(tool => tool.Tool).ToList() }, config, cards)
             .Tools.Select(tool => tool.Name)
             .ToHashSet();
 
@@ -401,6 +403,6 @@ public partial class ToolSurfaceDocumentationTests
     [GeneratedRegex(@"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:guided |MCP )*prompts\b", RegexOptions.IgnoreCase)]
     private static partial Regex PromptCount();
 
-    [GeneratedRegex(@"\b(?:get|list|read|create|update|delete|undo)_[a-z]+(?:_[a-z]+)*\b")]
+    [GeneratedRegex(@"\b(?:get|list|read|create|update|delete|undo|confirm)_[a-z]+(?:_[a-z]+)*\b")]
     private static partial Regex ToolName();
 }

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Tools;
+using ModelContextProtocol.Protocol;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
 
@@ -19,14 +20,15 @@ internal static class CreateRecordsCall
     };
 
     /// <summary>Runs create_records with the record lists of <paramref name="json"/>, such as <c>{ "people": [...] }</c>.</summary>
-    public static Task<string> RunAsync(string json, GrampsApiClient client)
+    public static async Task<string> RunAsync(string json, GrampsApiClient client)
     {
         var arguments = JsonNode.Parse(json)!.AsObject();
         T[]? Records<T>(string name) => arguments[name]?.Deserialize<T[]>();
-        return RecordBatchTools.CreateRecords(
+        var result = await RecordBatchTools.CreateRecords(
             Records<TagRecord>("tags"), Records<RepositoryRecord>("repositories"), Records<PlaceRecord>("places"),
             Records<SourceRecord>("sources"), Records<NoteRecord>("notes"), Records<CitationRecord>("citations"),
             Records<EventRecord>("events"), Records<PersonRecord>("people"), Records<FamilyRecord>("families"), client);
+        return string.Join("\n", result.Content.OfType<TextContentBlock>().Select(block => block.Text));
     }
 
     /// <summary>

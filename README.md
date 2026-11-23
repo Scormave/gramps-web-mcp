@@ -32,7 +32,7 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
 
 ## Features
 
-- **Up to 26 MCP tools** — read, create, update, merge, and delete people,
+- **Up to 27 MCP tools** — read, create, update, merge, and delete people,
   families, events, places, sources, citations, notes, media, repositories,
   and tags
 - **Search and kinship** — full-text search, listings filtered by field values

@@ -1,6 +1,6 @@
 # MCP Tool Catalog
 
-Complete catalog of up to 26 MCP tools exposed by the server.
+Complete catalog of up to 27 MCP tools exposed by the server.
 Tools are grouped by Gramps entity type.  Each tool is a static method
 decorated with `[McpServerTool]`.
 
@@ -984,6 +984,11 @@ people in no new family:
 Person: Petrov, Ivan — handle: 19a3c5e0f1d2b4a6c8e0 | gramps_id: I0412 | key: ivan
 ```
 
+In a client that shows MCP Apps cards nothing is saved at once: the reply
+carries `action: pending`, the records appear in a
+[change card](#change-cards), and they are saved only when the user presses
+Save there.
+
 The parameters are lists of records, saved in the order below. Every record
 also takes `key`.
 
@@ -1408,6 +1413,32 @@ undo_change(transactionId: 412)
 | `dryRun` | `bool` | no | `false` | List the changes and conflicts without writing |
 | `force` | `bool` | no | `false` | Undo despite conflicts, only after a separate confirmation |
 
+## Change card (`ChangeCardTools.cs`) — 1 tool
+
+### U — `ConfirmChange`
+Make or drop a change that `create_records` showed the user in its
+[change card](#change-cards). The user presses Save or Cancel in the card;
+where the client lets cards call tools the card calls `confirm_change`
+itself, elsewhere it posts a chat message with the token and the model calls
+`confirm_change` with it. The token is 32 hex characters, works once and
+expires 30 minutes after the card; the server keeps at most 50 waiting
+changes and forgets them on restart.
+
+The reply is the reply of the tool that prepared the change: for
+`create_records`, `action: created` with the handles and Gramps IDs of the
+saved records. Its structured content carries `status` (`saved`,
+`cancelled` or `gone`), `tool`, `count`, the saved `grampsIds` and
+`message`, the reply text. An unknown, used or expired token returns
+`status: gone` and changes nothing.
+
+Published only to clients that show MCP Apps cards, unless
+`GRAMPS_CONFIRMATION=off`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `token` | `string` | yes | — | The token from the user's message |
+| `cancel` | `bool` | no | `false` | Drop the change instead of making it |
+
 ---
 
 ## Tool count summary
@@ -1433,12 +1464,14 @@ undo_change(transactionId: 412)
 | System | 2 | 0 | 0 | 0 | 2 |
 | Reference | 1 | 0 | 0 | 0 | 1 |
 | Undo | 0 | 0 | 1 | 0 | 1 |
-| **Total with media access and upload enabled** | **11** | **2** | **12** | **1** | **26** |
+| ChangeCard | 0 | 0 | 1 | 0 | 1 |
+| **Total with media access and upload enabled, to a client that shows MCP Apps cards** | **11** | **2** | **13** | **1** | **27** |
 
 With the default `GRAMPS_MEDIA_RESOURCES_ENABLED=false`, `get_media_image` and
 `upload_media` are hidden: the default catalog contains 24 tools in read/write
 mode. With media access enabled, `upload_media` also needs
-`GRAMPS_MEDIA_UPLOAD_DIRS` or `GRAMPS_MEDIA_UPLOAD_HOSTS`. Read-only mode publishes 11 tools
+`GRAMPS_MEDIA_UPLOAD_DIRS` or `GRAMPS_MEDIA_UPLOAD_HOSTS`. `confirm_change` is
+published only to clients that show MCP Apps cards. Read-only mode publishes 11 tools
 with media access enabled, or 10 with it disabled.
 
 ## Prerequisites for write tools
@@ -1527,3 +1560,23 @@ these tools out of unattended runs;
 [`GRAMPS_REQUIRE_USER_INTERACTION=false`](CONFIGURATION.md#confirming-deletes-merges-and-undos)
 leaves it out. The tool call lasts until the user answers; if the client
 cancels the call first, nothing changes.
+
+## Change cards
+
+A client that declares the MCP Apps extension (`io.modelcontextprotocol/ui`
+with `text/html;profile=mcp-app`) shows `create_records` as a card in the
+chat. The tool checks the records as usual but saves nothing: it replies
+with `action: pending` and the records, and the card lists them with the
+records they link to. Save makes the change through
+[`confirm_change`](#u--confirmchange); Cancel drops it and tells the model
+nothing was saved. The card calls `confirm_change` itself where the client
+lets cards call tools, and otherwise posts a chat message asking the model to
+call it with the change's token. The token is in the result's `_meta`, which
+the card reads and the model does not see.
+
+The card is a resource with a `ui://gramps/change-card/…` URI, read by the
+client and left out of `resources/list`. Listed to such a client,
+`create_records` names the card in its `_meta` and drops
+`anthropic/requiresUserInteraction`. `GRAMPS_CONFIRMATION=off` turns the
+cards off: `create_records` then saves at once, as in other clients, and
+`confirm_change` is not published.
