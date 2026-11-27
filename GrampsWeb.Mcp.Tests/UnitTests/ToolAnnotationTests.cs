@@ -146,7 +146,8 @@ public class ToolAnnotationTests
             .ToDictionary(tool => tool.Name);
         const string interaction = McpToolProfileExtensions.RequiresUserInteractionMeta;
 
-        Assert.Equal(["create_records"], McpApps.CardTools);
+        Assert.Equal(["create_records", "delete_records", "merge_records", "undo_change"],
+            McpApps.CardTools.Order(StringComparer.Ordinal));
         foreach (var name in McpApps.CardTools)
         {
             var meta = McpApps.WithCard(tools[name], interaction).Meta;
@@ -157,7 +158,7 @@ public class ToolAnnotationTests
         }
 
         Assert.Matches("^ui://gramps/change-card/[0-9a-f]{12}$", McpApps.ChangeCardUri);
-        foreach (var name in new[] { "confirm_change", "delete_records", "get_records" })
+        foreach (var name in new[] { "confirm_change", "update_person", "get_records" })
             Assert.Same(tools[name], McpApps.WithCard(tools[name], interaction));
     }
 }

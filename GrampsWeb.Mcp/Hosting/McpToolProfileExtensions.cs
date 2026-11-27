@@ -142,7 +142,8 @@ internal static class McpToolProfileExtensions
         {
             Name = "change_card",
             Title = "Change Card",
-            Description = "The card MCP Apps hosts show for create_records, where the user saves or cancels the change.",
+            Description = "The card MCP Apps hosts show for create_records, delete_records, merge_records and " +
+                          "undo_change, where the user confirms or cancels the change.",
             UriTemplate = McpApps.ChangeCardUri,
             MimeType = McpApps.MimeType
         });

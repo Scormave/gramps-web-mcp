@@ -5,6 +5,7 @@ using GrampsWeb.Mcp.Config;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using Xunit;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
@@ -124,7 +125,7 @@ public class ObjectToolsTests
         var tokens = new GrampsAuthTokenProvider(http, config, NullLogger<GrampsAuthTokenProvider>.Instance);
         var client = new GrampsApiClient(http, config, NullLogger<GrampsApiClient>.Instance, tokens);
 
-        var result = await ObjectTools.DeleteRecords([grampsId], client: client);
+        var result = Text(await ObjectTools.DeleteRecords([grampsId], client: client));
 
         Assert.Contains("action: deleted", result);
         Assert.Equal($$"""{"namespace":"{{collection}}","handles":["resolved-handle"]}""", handler.DeleteBody);
@@ -138,7 +139,7 @@ public class ObjectToolsTests
         using var handler = new DeletionHandler("tags", "never-looked-up");
         using var http = new HttpClient(handler);
 
-        var result = await ObjectTools.DeleteRecords(["resolved-handle"], "tag", client: Client(http));
+        var result = Text(await ObjectTools.DeleteRecords(["resolved-handle"], "tag", client: Client(http)));
 
         Assert.Contains("action: deleted", result);
         Assert.Equal("""{"namespace":"tags","handles":["resolved-handle"]}""", handler.DeleteBody);
@@ -152,7 +153,7 @@ public class ObjectToolsTests
         using var handler = new DeletionHandler("sources", "S_ABC");
         using var http = new HttpClient(handler);
 
-        var result = await ObjectTools.DeleteRecords(["S_ABC"], "source", client: Client(http));
+        var result = Text(await ObjectTools.DeleteRecords(["S_ABC"], "source", client: Client(http)));
 
         Assert.Contains("action: deleted", result);
         Assert.Equal("""{"namespace":"sources","handles":["resolved-handle"]}""", handler.DeleteBody);
@@ -267,4 +268,8 @@ public class ObjectToolsTests
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
+
+    private static string Text(CallToolResult result) =>
+        string.Join("\n", result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+
 }

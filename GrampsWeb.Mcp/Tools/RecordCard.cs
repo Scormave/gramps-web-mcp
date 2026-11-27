@@ -9,14 +9,26 @@ using Entry = GrampsWeb.Mcp.Tools.RecordBatchTools.Entry;
 namespace GrampsWeb.Mcp.Tools;
 
 /// <summary>
-/// What the create_records card shows: each record with its title and main fields, links named by the
-/// linked record (new records of the call, or existing ones read from the tree) instead of handles.
+/// What the change card shows of records: each record with its title and main fields, links named by the
+/// linked record (new records of the call, or existing ones read from the tree) instead of handles. The
+/// records of create_records are new; those of delete_records and merge_records are in the tree.
 /// </summary>
 internal static class RecordCard
 {
     /// <summary>The order records are shown in: the people and families the user checks first.</summary>
     private static readonly string[] ShownOrder =
-        ["Person", "Family", "Event", "Citation", "Source", "Repository", "Place", "Note", "Tag"];
+        ["Person", "Family", "Event", "Citation", "Source", "Repository", "Place", "Media", "Note", "Tag"];
+
+    /// <summary>A record in the tree that the card shows, such as one to delete or one of two to merge.</summary>
+    /// <param name="Collection">Its collection, such as <c>people</c>.</param>
+    /// <param name="Group">The card's section for it, such as <c>keep</c>; null groups it by class.</param>
+    /// <param name="Data">Its Gramps JSON when already read; otherwise it is read here.</param>
+    internal sealed record StoredItem(
+        string Collection,
+        string Handle,
+        string? GrampsId,
+        string? Group = null,
+        JsonElement? Data = null);
 
     private const int NotePreviewLength = 300;
     private const int NoteLinkLength = 40;
@@ -35,7 +47,7 @@ internal static class RecordCard
         var wanted = new List<(string Collection, IEnumerable<string>? Handles)>();
         foreach (var (entry, model, _) in records)
         {
-            await DetailsAsync(client, entry, model, (collection, handle) =>
+            await DetailsAsync(client, entry.Label, model, (collection, handle) =>
             {
                 if (!byHandle.ContainsKey(handle))
                     wanted.Add((collection, [handle]));
@@ -53,15 +65,104 @@ internal static class RecordCard
         foreach (var (entry, model, index) in records.OrderBy(r => Array.IndexOf(ShownOrder, r.Entry.Record.GrampsClass)))
         {
             var details = new JsonArray();
-            foreach (var detail in await DetailsAsync(client, entry, model, Link))
+            foreach (var detail in await DetailsAsync(client, entry.Label, model, Link))
                 details.Add(detail);
             shown.Add(new JsonObject
             {
                 ["index"] = index,
                 ["class"] = entry.Record.GrampsClass,
-                ["title"] = Title(entry, model, Link),
+                ["title"] = Title(entry.Label, model, Link),
                 ["key"] = entry.Key,
                 ["path"] = entry.Path,
+                ["details"] = details
+            });
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// <c>[{index, class, group, title, grampsId, details}]</c> for records already in the tree, in the order
+    /// given: <c>index</c> is the record's place in <paramref name="items"/>, and links are named by the linked
+    /// record and are never new. A record that cannot be read is shown by its title alone.
+    /// </summary>
+    public static async Task<JsonArray> BuildStoredAsync(GrampsApiClient client, IReadOnlyList<StoredItem> items)
+    {
+        var read = await Task.WhenAll(items
+            .Where(i => i.Data is null)
+            .GroupBy(i => i.Collection)
+            .Select(async group =>
+            {
+                try
+                {
+                    return await client.GetByHandlesAsync<JsonObject>(group.Key, group.Select(i => i.Handle),
+                        o => o["handle"] is JsonValue h && h.TryGetValue<string>(out var handle) ? handle : null);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return (IReadOnlyDictionary<string, JsonObject>)new Dictionary<string, JsonObject>();
+                }
+            }));
+        var fetched = read.SelectMany(r => r).GroupBy(r => r.Key).ToDictionary(g => g.Key, g => g.First().Value);
+
+        var records = items.Select((item, index) =>
+        {
+            var type = TypeOf(DeleteHelper.ClassOf(item.Collection));
+            object? model = null;
+            try
+            {
+                if (type != null && item.Data is { } data)
+                    model = data.Deserialize(type, GrampsJson.Options);
+                else if (type != null && fetched.TryGetValue(item.Handle, out var json))
+                    model = json.Deserialize(type, GrampsJson.Options);
+            }
+            catch (JsonException)
+            {
+                // Shown by its title alone.
+            }
+
+            return (Item: item, Index: index, Model: model);
+        }).ToList();
+
+        var wanted = items
+            .GroupBy(i => i.Collection)
+            .Select(g => (g.Key, (IEnumerable<string>?)g.Select(i => i.Handle).ToList()))
+            .ToList();
+        foreach (var (_, _, model) in records)
+        {
+            await DetailsAsync(client, (model as GrampsFamily)?.Relationship, model, (collection, handle) =>
+            {
+                wanted.Add((collection, [handle]));
+                return null!;
+            });
+        }
+
+        IReadOnlyDictionary<string, string> labels;
+        try
+        {
+            labels = await LinkedObjectLabels.LoadAsync(client, wanted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            labels = new Dictionary<string, string>();
+        }
+
+        JsonObject Link(string collection, string handle) =>
+            new() { ["label"] = labels.TryGetValue(handle, out var label) ? label : handle, ["new"] = false };
+
+        var shown = new JsonArray();
+        foreach (var (item, index, model) in records)
+        {
+            var details = new JsonArray();
+            foreach (var detail in await DetailsAsync(client, (model as GrampsFamily)?.Relationship, model, Link))
+                details.Add(detail);
+            shown.Add(new JsonObject
+            {
+                ["index"] = index,
+                ["class"] = DeleteHelper.ClassOf(item.Collection),
+                ["group"] = item.Group,
+                ["title"] = Title(labels.GetValueOrDefault(item.Handle), model, Link),
+                ["grampsId"] = item.GrampsId,
                 ["details"] = details
             });
         }
@@ -72,19 +173,7 @@ internal static class RecordCard
     /// <summary>The record's Gramps JSON read back as the model the tree's records are read into.</summary>
     private static object? Read(Entry entry)
     {
-        var type = entry.Record.GrampsClass switch
-        {
-            "Person" => typeof(GrampsPerson),
-            "Family" => typeof(GrampsFamily),
-            "Event" => typeof(GrampsEvent),
-            "Citation" => typeof(GrampsCitation),
-            "Source" => typeof(GrampsSource),
-            "Repository" => typeof(GrampsRepository),
-            "Place" => typeof(GrampsPlace),
-            "Note" => typeof(GrampsNote),
-            "Tag" => typeof(GrampsTag),
-            _ => null
-        };
+        var type = TypeOf(entry.Record.GrampsClass);
         try
         {
             return type == null ? null : entry.Json.Deserialize(type, GrampsJson.Options);
@@ -95,7 +184,23 @@ internal static class RecordCard
         }
     }
 
-    private static string Title(Entry entry, object? model, Func<string, string, JsonObject> link)
+    private static Type? TypeOf(string grampsClass) =>
+        grampsClass switch
+        {
+            "Person" => typeof(GrampsPerson),
+            "Family" => typeof(GrampsFamily),
+            "Event" => typeof(GrampsEvent),
+            "Citation" => typeof(GrampsCitation),
+            "Source" => typeof(GrampsSource),
+            "Repository" => typeof(GrampsRepository),
+            "Place" => typeof(GrampsPlace),
+            "Media" => typeof(GrampsMedia),
+            "Note" => typeof(GrampsNote),
+            "Tag" => typeof(GrampsTag),
+            _ => null
+        };
+
+    private static string Title(string? label, object? model, Func<string, string, JsonObject> link)
     {
         if (model is GrampsFamily family)
         {
@@ -107,7 +212,7 @@ internal static class RecordCard
                 return string.Join(" & ", partners);
         }
 
-        return string.IsNullOrWhiteSpace(entry.Label) ? "" : entry.Label.Trim();
+        return string.IsNullOrWhiteSpace(label) ? "" : label.Trim();
     }
 
     /// <summary>How a new record of the call is named where another record links to it.</summary>
@@ -123,8 +228,9 @@ internal static class RecordCard
         return extra == null ? label : label.Length == 0 ? extra : $"{label}, {extra}";
     }
 
-    private static async Task<List<JsonObject>> DetailsAsync(GrampsApiClient client, Entry entry, object? model,
-        Func<string, string, JsonObject> link)
+    /// <param name="relationship">A family's relationship type, as the card names it.</param>
+    private static async Task<List<JsonObject>> DetailsAsync(GrampsApiClient client, string? relationship,
+        object? model, Func<string, string, JsonObject> link)
     {
         var details = new List<JsonObject>();
 
@@ -167,7 +273,7 @@ internal static class RecordCard
                 Handles("tags", "tags", person.TagList);
                 break;
             case GrampsFamily family:
-                Text("relationship", entry.Label);
+                Text("relationship", relationship);
                 Handles("father", "people", [family.FatherHandle]);
                 Handles("mother", "people", [family.MotherHandle]);
                 Handles("children", "people", family.ChildRefList?.Select(c => c.Ref));
@@ -223,6 +329,15 @@ internal static class RecordCard
                 Handles("notes", "notes", place.NoteList);
                 Handles("media", "media", place.MediaList?.Select(m => m.Ref));
                 Handles("tags", "tags", place.TagList);
+                break;
+            case GrampsMedia media:
+                Text("description", media.Description);
+                Text("file", media.Path);
+                Text("date", media.Date == null ? null : Date(media.Date));
+                Attributes(media.AttributeList);
+                Handles("citations", "citations", media.CitationList);
+                Handles("notes", "notes", media.NoteList);
+                Handles("tags", "tags", media.TagList);
                 break;
             case GrampsNote note:
                 Text("text", Preview(note.Text, NotePreviewLength));

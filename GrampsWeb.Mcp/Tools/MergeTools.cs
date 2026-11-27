@@ -7,6 +7,7 @@ using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Models;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace GrampsWeb.Mcp.Tools;
@@ -54,9 +55,11 @@ public static class MergeTools
         "duplicate had with the same partner (mergeFamilies); merging two families merges their different fathers into " +
         "one person and their different mothers into one person. Gramps refuses to merge spouses or a parent with their " +
         "child, and tags cannot be merged. Clients that support it show the user a confirmation dialog first; action " +
-        "declined or cancelled means nothing changed. Returns action merged with the kept and deleted records and the " +
-        "transaction number: undo_change with it restores the duplicate.")]
-    public static Task<string> MergeRecords(
+        "declined or cancelled means nothing changed. In clients that show MCP Apps cards nothing is merged at once: " +
+        "the user checks both records in a card and presses Merge or Cancel, and the reply says how to go on. " +
+        "Returns action merged with the kept and deleted records and the transaction number: undo_change with it " +
+        "restores the duplicate.")]
+    public static async Task<CallToolResult> MergeRecords(
         [Description("Type of both records: " + ValidTypes + ".")]
         string objectType,
         [Description("The record that stays and keeps its own fields. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -71,9 +74,42 @@ public static class MergeTools
         string? motherHandle = null,
         GrampsApiClient client = null!,
         McpServer server = null!,
-        CancellationToken cancellationToken = default) =>
-        MergeRecordsAsync(objectType, keep, duplicate, mergeFamilies, fatherHandle, motherHandle, client,
-            UserConfirmation.For(server, "merge_records"), cancellationToken);
+        RequestContext<CallToolRequestParams> context = null!,
+        CancellationToken cancellationToken = default)
+    {
+        if (!McpApps.ShowsCards(context))
+        {
+            return Text(await MergeRecordsAsync(objectType, keep, duplicate, mergeFamilies, fatherHandle, motherHandle,
+                client, UserConfirmation.For(server, ToolName), cancellationToken));
+        }
+
+        try
+        {
+            var (early, merge) = await PrepareAsync(objectType, keep, duplicate, mergeFamilies, fatherHandle,
+                motherHandle, client);
+            if (merge is null)
+                return Text(early!);
+
+            var change = new PendingChange(ToolName, "merge", 2, async (c, _) =>
+            {
+                var outcome = await ApplyAsync(c, merge, recheck: true);
+                return ChangeCardTools.Result(outcome.Text,
+                    new JsonObject { ["status"] = outcome.Status, ["tool"] = ToolName, ["count"] = 2 });
+            }, "The user pressed Cancel in the card, so nothing was merged. Do not merge these records unless the " +
+               "user asks again.");
+            var labels = await LoadLabelsAsync(client, merge);
+            return ChangeCardTools.PendingResult(change, FormatPending(merge, labels), await CardContentAsync(client,
+                merge, labels));
+        }
+        catch (Exception ex)
+        {
+            throw McpToolErrors.ToMcpException(ex);
+        }
+    }
+
+    private const string ToolName = "merge_records";
+
+    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
 
     internal static async Task<string> MergeRecordsAsync(string objectType, string keepHandle, string duplicateHandle,
         bool mergeFamilies, string? fatherHandle, string? motherHandle, GrampsApiClient client,
@@ -81,96 +117,193 @@ public static class MergeTools
     {
         try
         {
-            var kind = Validate(objectType, keepHandle, duplicateHandle, fatherHandle, motherHandle);
-            client.EnsureWritable();
-
-            var keep = await HandleResolver.ResolveToHandleAsync(keepHandle.Trim(), client, kind.ApiPath);
-            var duplicate = await HandleResolver.ResolveToHandleAsync(duplicateHandle.Trim(), client, kind.ApiPath);
-            if (string.Equals(keep, duplicate, StringComparison.Ordinal))
-                throw McpToolErrors.ValidationError(
-                    "keep and duplicate name the same record; pass two different records.");
-
-            var pair = await ReadPairAsync(client, kind, keep, duplicate, keepHandle, duplicateHandle);
-            if (pair.Missing is not null)
-                return pair.Missing;
-            var (keepData, duplicateData) = (pair.Keep!.Value, pair.Duplicate!.Value);
-
-            if (kind.ApiPath == "people" && PersonRefusal(keepData, duplicateData) is { } refusal)
-                return ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate, "refused",
-                    $"Gramps refuses this merge: {refusal} Nothing was changed.");
-
-            var parents = kind.ApiPath == "families"
-                ? new FamilyParents(
-                    await ChooseParentAsync(client, "father", fatherHandle, ReadString(keepData, "father_handle"),
-                        ReadString(duplicateData, "father_handle")),
-                    await ChooseParentAsync(client, "mother", motherHandle, ReadString(keepData, "mother_handle"),
-                        ReadString(duplicateData, "mother_handle")))
-                : null;
+            var (early, merge) = await PrepareAsync(objectType, keepHandle, duplicateHandle, mergeFamilies,
+                fatherHandle, motherHandle, client);
+            if (merge is null)
+                return early!;
 
             confirmation ??= UserConfirmation.None;
             if (confirmation.Asks)
             {
                 // Asks before taking the update lease: the user may take minutes to answer, and this
                 // server's other update tools must not wait for them meanwhile.
-                var question = await FormatQuestionAsync(client, kind, keep, duplicate, keepData, duplicateData,
-                    mergeFamilies, parents);
+                var question = FormatQuestion(merge, await LoadLabelsAsync(client, merge));
                 var answer = await confirmation.AskAsync(question, cancellationToken);
                 if (answer != ConfirmationAnswer.Confirmed)
-                    return ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate,
+                    return ResponseEnvelope.MergeNotDone(merge.Kind.DisplayName, merge.Keep, merge.Duplicate,
                         UserConfirmation.ActionName(answer), UserConfirmation.Explain(answer));
             }
 
-            // Holds off this server's other update tools from the check until Gramps Web has the merge.
-            using (await client.BeginUpdateAsync())
-            {
-                if (confirmation.Asks)
-                {
-                    var current = await ReadPairAsync(client, kind, keep, duplicate, keepHandle, duplicateHandle);
-                    if (current.Missing is not null)
-                        return current.Missing;
-                    if (Digest(current.Keep!.Value, current.Duplicate!.Value) != Digest(keepData, duplicateData))
-                    {
-                        return ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate, "refused",
-                            "One of the two records changed while the user was deciding, so nothing was merged. " +
-                            "Read both again and ask the user before calling again.");
-                    }
-                }
-
-                try
-                {
-                    await client.PostActionAsync(
-                        $"/api/{kind.ApiPath}/{Uri.EscapeDataString(keep)}/merge/{Uri.EscapeDataString(duplicate)}",
-                        RequestBody(kind, mergeFamilies, parents));
-                }
-                catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
-                {
-                    return ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate, "refused",
-                        $"Gramps refuses this merge: {ServerMessage(ex.ResponseBody) ?? ex.Message} Nothing was changed.");
-                }
-                catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound
-                                                    && ServerMessage(ex.ResponseBody)?.Contains("handle not found",
-                                                        StringComparison.OrdinalIgnoreCase) == true)
-                {
-                    // "Phoenix handle not found" or "Titanic handle not found".
-                    return ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate, "refused",
-                        "One of the two records was deleted meanwhile, so nothing was merged. Read both again " +
-                        "before calling again.");
-                }
-                catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
-                {
-                    throw new InvalidOperationException(
-                        "Gramps Web refused the merge: it needs permission to edit and to delete records, which " +
-                        "this account lacks. Nothing was changed.", ex);
-                }
-            }
-
-            var transaction = await FindMergeTransactionAsync(client, duplicate);
-            return FormatMerged(kind, keep, duplicate, keepData, duplicateData, mergeFamilies, transaction);
+            return (await ApplyAsync(client, merge, recheck: confirmation.Asks)).Text;
         }
         catch (Exception ex)
         {
             throw McpToolErrors.ToMcpException(ex);
         }
+    }
+
+    /// <summary>A merge checked and ready to make once the user confirms it.</summary>
+    private sealed record Prepared(MergeKind Kind, string Keep, string Duplicate, string KeepIdentifier,
+        string DuplicateIdentifier, JsonElement KeepData, JsonElement DuplicateData, bool MergeFamilies,
+        FamilyParents? Parents)
+    {
+        /// <summary>The parents of two families that become one person.</summary>
+        public IReadOnlyList<Parent> MergedParents { get; } = new[] { Parents?.Father, Parents?.Mother }
+            .Where(p => p?.Kept is not null && p.Merged is not null)
+            .Select(p => p!)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Reads and checks both records: the reply when they cannot be merged (one missing, or people Gramps refuses
+    /// to merge), otherwise the merge to confirm. Invalid arguments throw.
+    /// </summary>
+    private static async Task<(string? Early, Prepared? Merge)> PrepareAsync(string objectType, string keepHandle,
+        string duplicateHandle, bool mergeFamilies, string? fatherHandle, string? motherHandle, GrampsApiClient client)
+    {
+        var kind = Validate(objectType, keepHandle, duplicateHandle, fatherHandle, motherHandle);
+        client.EnsureWritable();
+
+        var keep = await HandleResolver.ResolveToHandleAsync(keepHandle.Trim(), client, kind.ApiPath);
+        var duplicate = await HandleResolver.ResolveToHandleAsync(duplicateHandle.Trim(), client, kind.ApiPath);
+        if (string.Equals(keep, duplicate, StringComparison.Ordinal))
+            throw McpToolErrors.ValidationError(
+                "keep and duplicate name the same record; pass two different records.");
+
+        var pair = await ReadPairAsync(client, kind, keep, duplicate, keepHandle, duplicateHandle);
+        if (pair.Missing is not null)
+            return (pair.Missing, null);
+        var (keepData, duplicateData) = (pair.Keep!.Value, pair.Duplicate!.Value);
+
+        if (kind.ApiPath == "people" && PersonRefusal(keepData, duplicateData) is { } refusal)
+            return (ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate, "refused",
+                $"Gramps refuses this merge: {refusal} Nothing was changed."), null);
+
+        var parents = kind.ApiPath == "families"
+            ? new FamilyParents(
+                await ChooseParentAsync(client, "father", fatherHandle, ReadString(keepData, "father_handle"),
+                    ReadString(duplicateData, "father_handle")),
+                await ChooseParentAsync(client, "mother", motherHandle, ReadString(keepData, "mother_handle"),
+                    ReadString(duplicateData, "mother_handle")))
+            : null;
+        return (null, new Prepared(kind, keep, duplicate, keepHandle, duplicateHandle, keepData, duplicateData,
+            mergeFamilies, parents));
+    }
+
+    /// <summary>
+    /// Merges the records of <paramref name="merge"/>. With <paramref name="recheck"/> both are read again first,
+    /// and nothing is merged when either changed since <see cref="PrepareAsync"/>.
+    /// </summary>
+    private static async Task<ChangeOutcome> ApplyAsync(GrampsApiClient client, Prepared merge, bool recheck)
+    {
+        client.EnsureWritable();
+        var (kind, keep, duplicate) = (merge.Kind, merge.Keep, merge.Duplicate);
+        // Holds off this server's other update tools from the check until Gramps Web has the merge.
+        using (await client.BeginUpdateAsync())
+        {
+            if (recheck)
+            {
+                var current = await ReadPairAsync(client, kind, keep, duplicate, merge.KeepIdentifier,
+                    merge.DuplicateIdentifier);
+                if (current.Missing is not null)
+                    return new ChangeOutcome("refused", current.Missing);
+                if (Digest(current.Keep!.Value, current.Duplicate!.Value) != Digest(merge.KeepData, merge.DuplicateData))
+                {
+                    return new ChangeOutcome("refused", ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate,
+                        "refused", "One of the two records changed while the user was deciding, so nothing was " +
+                                   "merged. Read both again and ask the user before calling again."));
+                }
+            }
+
+            try
+            {
+                await client.PostActionAsync(
+                    $"/api/{kind.ApiPath}/{Uri.EscapeDataString(keep)}/merge/{Uri.EscapeDataString(duplicate)}",
+                    RequestBody(kind, merge.MergeFamilies, merge.Parents));
+            }
+            catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+            {
+                return new ChangeOutcome("refused", ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate,
+                    "refused",
+                    $"Gramps refuses this merge: {ServerMessage(ex.ResponseBody) ?? ex.Message} Nothing was changed."));
+            }
+            catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound
+                                                && ServerMessage(ex.ResponseBody)?.Contains("handle not found",
+                                                    StringComparison.OrdinalIgnoreCase) == true)
+            {
+                // "Phoenix handle not found" or "Titanic handle not found".
+                return new ChangeOutcome("refused", ResponseEnvelope.MergeNotDone(kind.DisplayName, keep, duplicate,
+                    "refused", "One of the two records was deleted meanwhile, so nothing was merged. Read both " +
+                               "again before calling again."));
+            }
+            catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
+            {
+                throw new InvalidOperationException(
+                    "Gramps Web refused the merge: it needs permission to edit and to delete records, which " +
+                    "this account lacks. Nothing was changed.", ex);
+            }
+        }
+
+        var transaction = await FindMergeTransactionAsync(client, duplicate);
+        return new ChangeOutcome("merged", FormatMerged(kind, keep, duplicate, merge.KeepData, merge.DuplicateData,
+            merge.MergeFamilies, transaction));
+    }
+
+    /// <summary>
+    /// What the card shows: both records with their fields, the parents that become one person, and for people
+    /// whether families with the same partner are merged too.
+    /// </summary>
+    private static async Task<JsonObject> CardContentAsync(GrampsApiClient client, Prepared merge,
+        IReadOnlyDictionary<string, string> labels)
+    {
+        var content = new JsonObject
+        {
+            ["objectType"] = merge.Kind.Type,
+            ["records"] = await RecordCard.BuildStoredAsync(client,
+            [
+                new RecordCard.StoredItem(merge.Kind.ApiPath, merge.Keep, ReadString(merge.KeepData, "gramps_id"),
+                    "keep", merge.KeepData),
+                new RecordCard.StoredItem(merge.Kind.ApiPath, merge.Duplicate,
+                    ReadString(merge.DuplicateData, "gramps_id"), "duplicate", merge.DuplicateData)
+            ]),
+            ["parents"] = new JsonArray(merge.MergedParents
+                .Select(p => (JsonNode)new JsonObject
+                {
+                    ["role"] = p.Role,
+                    ["kept"] = Label(p.Kept!, labels),
+                    ["merged"] = Label(p.Merged!, labels)
+                })
+                .ToArray())
+        };
+        if (merge.Kind.ApiPath == "people")
+            content["mergeFamilies"] = merge.MergeFamilies;
+        return content;
+    }
+
+    /// <summary>The reply while the records wait in the card: what to do next, then what the merge does.</summary>
+    private static string FormatPending(Prepared merge, IReadOnlyDictionary<string, string> labels)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine($"type: {merge.Kind.DisplayName}");
+        sb.AppendLine("action: pending");
+        sb.AppendLine($"handle: {merge.Keep}");
+        if (ReadString(merge.KeepData, "gramps_id") is { } keepId)
+            sb.AppendLine($"gramps_id: {keepId}");
+        sb.AppendLine($"duplicate_handle: {merge.Duplicate}");
+        if (ReadString(merge.DuplicateData, "gramps_id") is { } duplicateId)
+            sb.AppendLine($"duplicate_gramps_id: {duplicateId}");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        sb.AppendLine("Nothing is merged yet: the user sees both records in a card with Merge and Cancel. When the " +
+                      "user presses Merge, the card either merges them itself and reports the result, or sends a " +
+                      "message with a token; then call confirm_change with that token. Call confirm_change only " +
+                      "with the token from the user's message, never on your own. Do not call merge_records for " +
+                      "them again unless the user asks. If no card appears, tell the user; the server " +
+                      "administrator can set GRAMPS_CONFIRMATION=off to merge without a card.");
+        sb.AppendLine();
+        sb.Append(FormatQuestion(merge, labels));
+        return sb.ToString();
     }
 
     private static MergeKind Validate(string objectType, string keepHandle, string duplicateHandle,
@@ -279,26 +412,19 @@ public static class MergeTools
     /// "Merge Person I0042 into I0007?" with both records' labels, what the kept record keeps and gains, and for
     /// families the parents that become one person; plain text, as clients show the question as it is.
     /// </summary>
-    private static async Task<string> FormatQuestionAsync(GrampsApiClient client, MergeKind kind, string keep,
-        string duplicate, JsonElement keepData, JsonElement duplicateData, bool mergeFamilies, FamilyParents? parents)
+    private static string FormatQuestion(Prepared merge, IReadOnlyDictionary<string, string> labels)
     {
-        var mergedParents = new[] { parents?.Father, parents?.Mother }
-            .Where(p => p?.Kept is not null && p.Merged is not null)
-            .Select(p => p!)
-            .ToList();
-        var labels = await LoadLabelsAsync(client, kind, [keep, duplicate],
-            mergedParents.SelectMany(p => new[] { p.Kept!, p.Merged! }).ToList());
-
-        var keepId = ReadString(keepData, "gramps_id");
-        var duplicateId = ReadString(duplicateData, "gramps_id");
+        var (kind, keep, duplicate) = (merge.Kind, merge.Keep, merge.Duplicate);
+        var keepId = ReadString(merge.KeepData, "gramps_id");
+        var duplicateId = ReadString(merge.DuplicateData, "gramps_id");
         var sb = new StringBuilder($"Merge {kind.DisplayName} {duplicateId ?? $"[handle: {duplicate}]"} into ");
         sb.Append(keepId ?? $"[handle: {keep}]").AppendLine("?");
         sb.AppendLine();
         sb.AppendLine($"  • Keep {Named(keepId, keep, labels)}");
         sb.AppendLine($"  • Merge into it and delete {Named(duplicateId, duplicate, labels)}");
         sb.AppendLine();
-        sb.AppendLine(WhatSurvives(kind, mergeFamilies));
-        foreach (var parent in mergedParents)
+        sb.AppendLine(WhatSurvives(kind, merge.MergeFamilies));
+        foreach (var parent in merge.MergedParents)
         {
             sb.AppendLine($"The two {parent.Role}s become one person: {Label(parent.Kept!, labels)} stays, and " +
                           $"{Label(parent.Merged!, labels)} is merged into that person and deleted.");
@@ -315,14 +441,19 @@ public static class MergeTools
     private static string Label(string handle, IReadOnlyDictionary<string, string> labels) =>
         labels.TryGetValue(handle, out var label) ? label : $"[handle: {handle}]";
 
-    /// <summary>Labels of the two records and of the people named with them; without them the question still asks.</summary>
+    /// <summary>
+    /// Labels of the two records and of the parents merged with them; without them the question still asks.
+    /// </summary>
     private static async Task<IReadOnlyDictionary<string, string>> LoadLabelsAsync(GrampsApiClient client,
-        MergeKind kind, IReadOnlyList<string> records, IReadOnlyList<string> people)
+        Prepared merge)
     {
         try
         {
             return await LinkedObjectLabels.LoadAsync(client,
-                [(kind.ApiPath, records), ("people", people)]);
+            [
+                (merge.Kind.ApiPath, [merge.Keep, merge.Duplicate]),
+                ("people", merge.MergedParents.SelectMany(p => new[] { p.Kept!, p.Merged! }).ToList())
+            ]);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

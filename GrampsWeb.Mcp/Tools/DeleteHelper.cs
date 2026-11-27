@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Formatters;
+using ModelContextProtocol.Protocol;
 
 namespace GrampsWeb.Mcp.Tools;
 
@@ -46,10 +47,67 @@ internal static class DeleteHelper
     public static async Task<string> DeleteAsync(GrampsApiClient client, IReadOnlyList<Target> targets, bool force,
         IUserConfirmation confirmation, CancellationToken cancellationToken = default)
     {
+        var (early, delete) = await PrepareAsync(client, targets, force);
+        if (delete is null)
+            return early!;
+
+        if (confirmation.Asks)
+        {
+            var answer = await confirmation.AskAsync(FormatQuestion(delete), cancellationToken);
+            if (answer != ConfirmationAnswer.Confirmed)
+                return NotDone(targets.Count, UserConfirmation.ActionName(answer), UserConfirmation.Explain(answer));
+        }
+
+        return (await ApplyAsync(client, delete, recheck: confirmation.Asks)).Text;
+    }
+
+    /// <summary>
+    /// delete_records in a client that shows cards: the reply as text when nothing can be deleted, otherwise
+    /// the records in the change card, deleted only when the user presses Delete there. The records are read
+    /// again then, so records changed or relinked meanwhile are not deleted.
+    /// </summary>
+    public static async Task<CallToolResult> CardAsync(GrampsApiClient client, IReadOnlyList<Target> targets,
+        bool force, string toolName)
+    {
+        var (early, delete) = await PrepareAsync(client, targets, force);
+        if (delete is null)
+            return new CallToolResult { Content = [new TextContentBlock { Text = early! }] };
+
+        var count = targets.Count;
+        var cancelled = count == 1
+            ? "The user pressed Cancel in the card, so the record was not deleted. Do not delete it unless the " +
+              "user asks again."
+            : $"The user pressed Cancel in the card, so none of the {count} records was deleted. Do not delete " +
+              "them unless the user asks again.";
+        var change = new PendingChange(toolName, "delete", count, async (c, _) =>
+        {
+            var outcome = await ApplyAsync(c, delete, recheck: true);
+            return ChangeCardTools.Result(outcome.Text,
+                new JsonObject { ["status"] = outcome.Status, ["tool"] = toolName, ["count"] = count });
+        }, cancelled);
+        return ChangeCardTools.PendingResult(
+            change, FormatPending(delete), await CardContentAsync(client, delete, force));
+    }
+
+    /// <summary>A delete checked and ready to make once the user confirms it.</summary>
+    private sealed record Prepared(
+        IReadOnlyList<Target> Targets,
+        IReadOnlyDictionary<(string Collection, string Handle), Stored> Records,
+        IReadOnlyDictionary<string, string> Labels,
+        Effects Effects);
+
+    /// <summary>
+    /// Reads and checks <paramref name="targets"/>: the reply when nothing can be deleted (a record missing,
+    /// linked from outside the call without <paramref name="force"/>, or a place enclosing others), otherwise
+    /// the delete to confirm.
+    /// </summary>
+    private static async Task<(string? Early, Prepared? Delete)> PrepareAsync(GrampsApiClient client,
+        IReadOnlyList<Target> targets, bool force)
+    {
         client.EnsureWritable();
         var records = await ReadAsync(client, targets);
         if (targets.Where(t => !records.ContainsKey(Key(t))).ToList() is { Count: > 0 } missing)
-            return NotFound(targets, missing);
+            return (NotFound(targets, missing), null);
 
         var inCall = targets.Select(Key).ToHashSet();
         var outside = targets
@@ -63,27 +121,34 @@ internal static class DeleteHelper
             .Where(x => x.Places.Count > 0)
             .ToList();
         if (enclosing.Count > 0)
-            return await EnclosedPlacesRefusalAsync(client, targets, records, enclosing);
+            return (await EnclosedPlacesRefusalAsync(client, targets, records, enclosing), null);
 
         var effects = Effects.Of(outside);
         if (!force && outside.Count > 0)
-            return LinkedRefusal(targets, records, outside, effects);
+            return (LinkedRefusal(targets, records, outside, effects), null);
 
         var labels = await LoadLabelsAsync(client,
             targets.Select(Key).Concat(effects.Unlinked.Take(MaxBacklinksNamed)));
-        if (confirmation.Asks)
-        {
-            var question = FormatQuestion(targets, records, labels, effects);
-            var answer = await confirmation.AskAsync(question, cancellationToken);
-            if (answer != ConfirmationAnswer.Confirmed)
-                return NotDone(targets.Count, UserConfirmation.ActionName(answer), UserConfirmation.Explain(answer));
+        return (null, new Prepared(targets, records, labels, effects));
+    }
 
+    /// <summary>
+    /// Deletes the records of <paramref name="delete"/>, one transaction per type. With
+    /// <paramref name="recheck"/> they are read again first, and nothing is deleted when they or the records
+    /// linking to them changed since <see cref="PrepareAsync"/>.
+    /// </summary>
+    private static async Task<ChangeOutcome> ApplyAsync(GrampsApiClient client, Prepared delete, bool recheck)
+    {
+        client.EnsureWritable();
+        var (targets, records, labels, _) = delete;
+        if (recheck)
+        {
             var current = await ReadAsync(client, targets);
             if (targets.Any(t => !current.TryGetValue(Key(t), out var now) || now.Digest != records[Key(t)].Digest))
             {
-                return NotDone(targets.Count, "refused",
+                return new ChangeOutcome("refused", NotDone(targets.Count, "refused",
                     "The records or the records linking to them changed while the user was deciding, so nothing " +
-                    "was deleted. Read them again and ask the user before calling again.");
+                    "was deleted. Read them again and ask the user before calling again."));
             }
         }
 
@@ -103,7 +168,8 @@ internal static class DeleteHelper
             }
             catch (Exception ex) when (deleted.Count > 0)
             {
-                return PartiallyDeleted(targets, deleted, records, labels, group[0].Collection, ex);
+                return new ChangeOutcome("partially_deleted",
+                    PartiallyDeleted(targets, deleted, records, labels, group[0].Collection, ex));
             }
 
             transactions++;
@@ -111,7 +177,63 @@ internal static class DeleteHelper
             changes.AddRange(ParseChanges(body));
         }
 
-        return await DeletedAsync(client, targets, records, labels, changes, transactions);
+        return new ChangeOutcome("deleted", await DeletedAsync(client, targets, records, labels, changes, transactions));
+    }
+
+    /// <summary>
+    /// What the card shows: the records, with their fields, and what Gramps Web changes besides, as in
+    /// <see cref="FormatQuestion"/>.
+    /// </summary>
+    private static async Task<JsonObject> CardContentAsync(GrampsApiClient client, Prepared delete, bool force)
+    {
+        var (targets, records, labels, effects) = delete;
+        var items = targets
+            .Select(t => new RecordCard.StoredItem(t.Collection, t.Handle, records[Key(t)].GrampsId))
+            .ToList();
+        return new JsonObject
+        {
+            ["records"] = await RecordCard.BuildStoredAsync(client, items),
+            ["unlinked"] = new JsonArray(effects.Unlinked.Take(MaxBacklinksNamed)
+                .Select(l => (JsonNode)new JsonObject
+                {
+                    ["class"] = ClassOf(l.Collection),
+                    ["title"] = labels.GetValueOrDefault(l.Handle)
+                })
+                .ToArray()),
+            ["unlinkedCount"] = effects.Unlinked.Count,
+            ["citations"] = effects.CitationsOfSources,
+            ["emptyFamilies"] = effects.FamiliesOfPeople,
+            ["force"] = force
+        };
+    }
+
+    /// <summary>The reply while the records wait in the card: what to do next, then the records.</summary>
+    private static string FormatPending(Prepared delete)
+    {
+        var (targets, records, labels, effects) = delete;
+        var them = targets.Count == 1 ? "it" : "them";
+        var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("type: Transaction");
+        sb.AppendLine("action: pending");
+        sb.AppendLine($"records: {targets.Count}");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        sb.AppendLine($"Nothing is deleted yet: the user sees {Count(targets.Count, "record")} in a card with Delete " +
+                      $"and Cancel. When the user presses Delete, the card either deletes {them} itself and reports " +
+                      "what was deleted, or sends a message with a token; then call confirm_change with that token. " +
+                      "Call confirm_change only with the token from the user's message, never on your own. Do not " +
+                      $"call delete_records for {them} again unless the user asks. If no card appears, tell the " +
+                      "user; the server administrator can set GRAMPS_CONFIRMATION=off to delete without a card.");
+        sb.AppendLine();
+        foreach (var target in targets)
+        {
+            sb.AppendLine(Line(target.Collection, labels.GetValueOrDefault(target.Handle), target.Handle,
+                records[Key(target)].GrampsId));
+        }
+
+        AppendEffects(sb, targets.Count, labels, effects);
+        return sb.ToString().TrimEnd();
     }
 
     private static (string Collection, string Handle) Key(Target target) => (target.Collection, target.Handle);
@@ -250,10 +372,9 @@ internal static class DeleteHelper
     /// "Delete Note N0001: [General] A note?" for one record, or "Delete 3 records?" with a line per record,
     /// then what Gramps Web changes besides, in plain text: clients show the question as it is.
     /// </summary>
-    private static string FormatQuestion(IReadOnlyList<Target> targets,
-        IReadOnlyDictionary<(string, string), Stored> records, IReadOnlyDictionary<string, string> labels,
-        Effects effects)
+    private static string FormatQuestion(Prepared delete)
     {
+        var (targets, records, labels, effects) = delete;
         var sb = new StringBuilder();
         if (targets.Count == 1)
         {
@@ -271,7 +392,15 @@ internal static class DeleteHelper
             }
         }
 
-        var them = targets.Count == 1 ? "it" : "them";
+        AppendEffects(sb, targets.Count, labels, effects);
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>What Gramps Web changes besides deleting the records, and that undo_change restores them.</summary>
+    private static void AppendEffects(StringBuilder sb, int count, IReadOnlyDictionary<string, string> labels,
+        Effects effects)
+    {
+        var them = count == 1 ? "it" : "them";
         if (effects.Unlinked.Count > 0)
         {
             sb.AppendLine();
@@ -296,7 +425,6 @@ internal static class DeleteHelper
 
         sb.AppendLine();
         sb.Append($"The change history keeps {them}: undo_change can restore {them} later.");
-        return sb.ToString();
     }
 
     /// <summary>Labels by handle; without them the question still asks and the reply still lists handles.</summary>

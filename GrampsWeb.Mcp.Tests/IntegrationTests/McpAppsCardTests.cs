@@ -19,9 +19,10 @@ using Xunit;
 namespace GrampsWeb.Mcp.Tests.IntegrationTests;
 
 /// <summary>
-/// create_records over a stdio-like session, and over stateless HTTP, with the SDK's own client: a client that
-/// shows MCP Apps cards gets the records back in the change card and saves them only through confirm_change with the
-/// token the card reads from the result's <c>_meta</c>; other clients save at once.
+/// The change card over a stdio-like session, and over stateless HTTP, with the SDK's own client: a client that
+/// shows MCP Apps cards gets the change of create_records, delete_records, merge_records or undo_change back in the
+/// card, and it is made only through confirm_change with the token the card reads from the result's <c>_meta</c>;
+/// other clients get the change made at once.
 /// </summary>
 public class McpAppsCardTests
 {
@@ -259,7 +260,252 @@ public class McpAppsCardTests
         Assert.Contains("ui/initialize", html.Text);
     }
 
+    [Theory]
+    [InlineData("delete", "deleted", "action: deleted")]
+    [InlineData("merge", "merged", "action: merged")]
+    [InlineData("undo", "undone", "action: undone")]
+    public async Task CardClient_MakesTheChange_OnlyWhenTheCardConfirms(string kind, string status, string action)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var (tool, arguments, post) = Arrange(session.Gramps, kind);
+
+        var tools = await session.Client.ListToolsAsync(cancellationToken: session.Token);
+        var meta = Assert.Single(tools, t => t.Name == tool).ProtocolTool.Meta!;
+        Assert.StartsWith("ui://gramps/change-card/", meta["ui"]!["resourceUri"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Null(meta["anthropic/requiresUserInteraction"]);
+
+        var shown = await session.CallAsync(tool, arguments);
+        Assert.Empty(session.Gramps.Posts);
+        Assert.Contains("action: pending", shown.Text);
+        Assert.DoesNotContain("task:", shown.Text);
+        Assert.Matches("^[0-9a-f]{32}$", shown.Token);
+        var card = shown.Structured!.Value;
+        Assert.DoesNotContain(shown.Token!, card.GetRawText());
+        Assert.Equal("pending", card.GetProperty("status").GetString());
+        Assert.Equal(tool, card.GetProperty("tool").GetString());
+        Assert.Equal(kind, card.GetProperty("kind").GetString());
+        Assert.Equal(shown.Text, card.GetProperty("message").GetString());
+        var records = card.GetProperty("records").EnumerateArray().ToList();
+        Assert.All(records, r => Assert.Equal("Note", r.GetProperty("class").GetString()));
+        if (kind == "undo")
+        {
+            // Undoing names a record by its summary, and gives the Gramps ID only of a record it brings back.
+            var added = Assert.Single(records);
+            Assert.Equal("undoAdded", added.GetProperty("group").GetString());
+            Assert.Contains("Born in Tver", added.GetProperty("title").GetString());
+            Assert.Equal(5, card.GetProperty("transaction").GetProperty("id").GetInt32());
+        }
+        else
+        {
+            Assert.Equal(kind == "merge" ? ["N0001", "N0002"] : ["N0001"],
+                records.Select(r => r.GetProperty("grampsId").GetString()));
+            Assert.Contains("Born in Tver", records[0].GetRawText());
+        }
+
+        var made = await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
+        var outcome = made.Structured!.Value;
+        Assert.Equal(status, outcome.GetProperty("status").GetString());
+        Assert.Equal(tool, outcome.GetProperty("tool").GetString());
+        Assert.Equal(card.GetProperty("count").GetInt32(), outcome.GetProperty("count").GetInt32());
+        Assert.Contains(action, made.Text);
+        Assert.Equal(made.Text, outcome.GetProperty("message").GetString());
+        Assert.Null(made.Token);
+        Assert.Equal([post], session.Gramps.Posts);
+
+        var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
+        Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
+        Assert.Single(session.Gramps.Posts);
+    }
+
+    [Theory]
+    [InlineData("delete", "the record was not deleted")]
+    [InlineData("merge", "nothing was merged")]
+    [InlineData("undo", "transaction 5 was not undone")]
+    public async Task CardClient_ChangesNothing_WhenTheCardCancels(string kind, string reply)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var (tool, arguments, _) = Arrange(session.Gramps, kind);
+
+        var shown = await session.CallAsync(tool, arguments);
+        var cancelled = await session.CallAsync("confirm_change",
+            new JsonObject { ["token"] = shown.Token, ["cancel"] = true });
+
+        Assert.Equal("cancelled", cancelled.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal(tool, cancelled.Structured.Value.GetProperty("tool").GetString());
+        Assert.Contains(reply, cancelled.Text);
+        Assert.Empty(session.Gramps.Posts);
+    }
+
+    /// <summary>
+    /// A delete, merge or undo reads the records again when the card confirms it: when they changed while the card
+    /// was open, nothing is changed and the status is <c>refused</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("delete", "action: refused")]
+    [InlineData("merge", "action: refused")]
+    [InlineData("undo", "conflict")]
+    public async Task CardClient_RefusesTheChange_WhenTheRecordsChangedWhileTheCardWasOpen(string kind, string reply)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var (tool, arguments, _) = Arrange(session.Gramps, kind);
+
+        var shown = await session.CallAsync(tool, arguments);
+        ChangeMeanwhile(session.Gramps, kind);
+        var refused = await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
+
+        Assert.Equal("refused", refused.Structured!.Value.GetProperty("status").GetString());
+        Assert.Contains(reply, refused.Text);
+        Assert.Empty(session.Gramps.Posts);
+    }
+
+    /// <summary>
+    /// Gramps Web may undo in the background: when it answers 202 without a task to follow, the undo is
+    /// <c>running</c>, not done.
+    /// </summary>
+    [Fact]
+    public async Task CardClient_ReportsAnUndoStillRunning()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var (tool, arguments, post) = Arrange(session.Gramps, "undo");
+        session.Gramps.Route($"POST {post}", "{}", HttpStatusCode.Accepted);
+
+        var shown = await session.CallAsync(tool, arguments);
+        var running = await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
+
+        Assert.Equal("running", running.Structured!.Value.GetProperty("status").GetString());
+        Assert.Contains("action: pending", running.Text);
+        Assert.Equal([post], session.Gramps.Posts);
+    }
+
+    [Fact]
+    public async Task UndoDryRun_RepliesAtOnce_WithoutACard()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var (tool, arguments, _) = Arrange(session.Gramps, "undo");
+        arguments["dryRun"] = true;
+
+        var checkedOnly = await session.CallAsync(tool, arguments);
+
+        Assert.Contains("action: checked", checkedOnly.Text);
+        Assert.Null(checkedOnly.Structured);
+        Assert.Null(checkedOnly.Token);
+        Assert.Empty(session.Gramps.Posts);
+    }
+
+    /// <summary>A delete that cannot be made comes back as text at once, with no card to confirm.</summary>
+    [Fact]
+    public async Task CardClient_GetsARefusalAsText_WhenNothingCanBeDeleted()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+
+        var missing = await session.CallAsync("delete_records",
+            new JsonObject { ["identifiers"] = new JsonArray("n9"), ["objectType"] = "note" });
+
+        Assert.Null(missing.Structured);
+        Assert.Null(missing.Token);
+        Assert.Empty(session.Gramps.Posts);
+    }
+
+    [Theory]
+    [InlineData("delete", false, ConfirmationMode.WhenSupported)]
+    [InlineData("delete", true, ConfirmationMode.Off)]
+    [InlineData("merge", false, ConfirmationMode.WhenSupported)]
+    [InlineData("merge", true, ConfirmationMode.Off)]
+    [InlineData("undo", false, ConfirmationMode.WhenSupported)]
+    [InlineData("undo", true, ConfirmationMode.Off)]
+    public async Task WithoutCards_TheToolChangesTheTreeAtOnce(string kind, bool cards, ConfirmationMode mode)
+    {
+        await using var session = await Session.StartAsync(mode, cards);
+        var (tool, arguments, post) = Arrange(session.Gramps, kind);
+
+        var tools = await session.Client.ListToolsAsync(cancellationToken: session.Token);
+        Assert.Null(Assert.Single(tools, t => t.Name == tool).ProtocolTool.Meta?["ui"]);
+
+        var made = await session.CallAsync(tool, arguments);
+        Assert.Null(made.Structured);
+        Assert.Null(made.Token);
+        Assert.DoesNotContain("action: pending", made.Text);
+        Assert.Equal([post], session.Gramps.Posts);
+    }
+
     private sealed record ToolCall(string Text, JsonElement? Structured, string? Token);
+
+    /// <summary>
+    /// Sets up the records <paramref name="kind"/> changes on <paramref name="gramps"/>: deleting note N0001
+    /// (<c>delete</c>), merging note N0002 into N0001 (<c>merge</c>), or undoing transaction 5, which added note
+    /// N0001 (<c>undo</c>). Returns the tool call and the path of the POST that makes the change.
+    /// </summary>
+    private static (string Tool, JsonObject Arguments, string Post) Arrange(RecordsServer gramps, string kind)
+    {
+        gramps.Route("GET /api/notes/n1", Note("n1", "N0001", "Born in Tver"));
+        switch (kind)
+        {
+            case "delete":
+                gramps.Route("GET /api/notes/?gramps_id=N0001&pagesize=1", """[{"handle": "n1"}]""");
+                gramps.Route("GET /api/notes/n1?keys=handle,gramps_id,change,backlinks&backlinks=true",
+                    """{"handle": "n1", "gramps_id": "N0001", "change": 1, "backlinks": {}}""");
+                gramps.Route("POST /api/objects/delete-by-handle/",
+                    """[{"_class": "Note", "handle": "n1", "type": "delete", "old": {}, "new": null}]""");
+                return ("delete_records", new JsonObject { ["identifiers"] = new JsonArray("N0001") },
+                    "/api/objects/delete-by-handle/");
+            case "merge":
+                gramps.Route("GET /api/notes/n2", Note("n2", "N0002", "Born at Tver"));
+                gramps.Route("POST /api/notes/n1/merge/n2", "{}");
+                gramps.Route("GET /api/transactions/history/?page=1&pagesize=10&sort=-id",
+                    """[{"id": 41, "description": "Merge Notes", "changes": [""" +
+                    """{"obj_class": "Note", "trans_type": 2, "obj_handle": "n2"},""" +
+                    """{"obj_class": "Note", "trans_type": 1, "obj_handle": "n1"}]}]""");
+                return ("merge_records",
+                    new JsonObject { ["objectType"] = "note", ["keep"] = "n1", ["duplicate"] = "n2" },
+                    "/api/notes/n1/merge/n2");
+            case "undo":
+                gramps.Route("GET /api/transactions/history/5?old=true",
+                    """
+                    {
+                      "id": 5, "description": "Add Note", "undo": false, "timestamp": 1759242125.5,
+                      "changes": [{"id": 1, "obj_class": "Note", "trans_type": 0, "obj_handle": "n1",
+                                   "ref_handle": null, "old_data": null}]
+                    }
+                    """);
+                gramps.Route("GET /api/transactions/history/5/undo",
+                    """{"transaction_id": 5, "can_undo_without_force": true, "total_changes": 1, "conflicts_count": 0, "conflicts": []}""");
+                gramps.Route("GET /api/notes/n1?keys=handle,backlinks&backlinks=true", """{"handle": "n1", "backlinks": {}}""");
+                gramps.Route("POST /api/transactions/history/5/undo", "[]");
+                gramps.Route("GET /api/transactions/history/?page=1&pagesize=10&sort=-id",
+                    """[{"id": 6, "description": "Undo transaction 5: Add Note", "changes": []}]""");
+                return ("undo_change", new JsonObject { ["transactionId"] = 5 }, "/api/transactions/history/5/undo");
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+        }
+    }
+
+    /// <summary>
+    /// Changes the records of <paramref name="kind"/> on <paramref name="gramps"/>, as another user would.
+    /// </summary>
+    private static void ChangeMeanwhile(RecordsServer gramps, string kind)
+    {
+        switch (kind)
+        {
+            case "delete":
+                gramps.Route("GET /api/notes/n1?keys=handle,gramps_id,change,backlinks&backlinks=true",
+                    """{"handle": "n1", "gramps_id": "N0001", "change": 2, "backlinks": {}}""");
+                break;
+            case "merge":
+                gramps.Route("GET /api/notes/n2", Note("n2", "N0002", "Born at Tver", change: 2));
+                break;
+            case "undo":
+                gramps.Route("GET /api/transactions/history/5/undo",
+                    """
+                    {"transaction_id": 5, "can_undo_without_force": false, "total_changes": 1, "conflicts_count": 1,
+                     "conflicts": [{"change_index": 0, "object_class": "Note", "handle": "n1", "conflict_type": "object_changed",
+                                    "description": "Object has been modified since this transaction"}]}
+                    """);
+                break;
+        }
+    }
+
+    private static string Note(string handle, string grampsId, string text, long change = 1) =>
+        $$$"""{"handle": "{{{handle}}}", "gramps_id": "{{{grampsId}}}", "change": {{{change}}}, "type": "General", "text": {"string": "{{{text}}}"}}""";
 
     /// <summary>The server with a fake Gramps Web, and the SDK client connected to it.</summary>
     private sealed class Session : IAsyncDisposable
@@ -358,14 +604,25 @@ public class McpAppsCardTests
         }
     }
 
-    /// <summary>Gramps Web that answers a POST to /api/objects/ with an "add" change and the next Gramps ID per object.</summary>
+    /// <summary>
+    /// Gramps Web that answers a POST to /api/objects/ with an "add" change and the next Gramps ID per object, and
+    /// other requests from the routes a test sets: "GET path?query" or "POST path", 404 when there is none.
+    /// </summary>
     private sealed class RecordsServer : HttpMessageHandler
     {
         private static readonly Dictionary<string, string> Prefixes = new() { ["Source"] = "S", ["Citation"] = "C" };
 
         private readonly ConcurrentQueue<string> _posts = new();
+        private readonly ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> _routes = new(StringComparer.Ordinal);
 
+        /// <summary>The paths of the POSTs that change the tree, without their query.</summary>
         public IReadOnlyList<string> Posts => [.. _posts];
+
+        /// <summary>
+        /// Answers <paramref name="request"/>, such as "GET /api/notes/n1", with <paramref name="body"/>.
+        /// </summary>
+        public void Route(string request, string body, HttpStatusCode status = HttpStatusCode.OK) =>
+            _routes[request] = (status, body);
 
         /// <summary>Answer the POST with 400, as Gramps Web does when it refuses the objects.</summary>
         public bool RefuseSaving { get; set; }
@@ -373,9 +630,10 @@ public class McpAppsCardTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.PathAndQuery;
+            if (request.Method == HttpMethod.Post && path != "/api/token/")
+                _posts.Enqueue(request.RequestUri.AbsolutePath);
             if (request.Method == HttpMethod.Post && path == "/api/objects/")
             {
-                _posts.Enqueue(path);
                 if (RefuseSaving)
                 {
                     return Json("""{"error": {"code": 400, "message": "Bad request"}}""", HttpStatusCode.BadRequest);
@@ -398,15 +656,16 @@ public class McpAppsCardTests
                 return Json(changes.ToJsonString(), HttpStatusCode.Created);
             }
 
+            var key = request.Method == HttpMethod.Post ? $"POST {request.RequestUri.AbsolutePath}" : $"{request.Method} {path}";
+            if (_routes.TryGetValue(key, out var route))
+                return Json(route.Body, route.Status);
+
             return path switch
             {
                 "/api/token/" => Json("""{"access_token":"token","refresh_token":"refresh","expires_in":900}"""),
                 "/api/types/default/" => Json("""{"source_media_types": ["Unknown", "Book"], "note_types": ["General"]}"""),
                 "/api/types/custom/" => Json("{}"),
-                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
-                {
-                    Content = new StringContent("""{"error": {"code": 404, "message": "Not found"}}""", Encoding.UTF8, "application/json")
-                }
+                _ => Json($$$"""{"error": {"code": 404, "message": "Not found: {{{key}}}"}}""", HttpStatusCode.NotFound)
             };
         }
 

@@ -11,10 +11,10 @@ using ModelContextProtocol.Server;
 namespace GrampsWeb.Mcp.Tools;
 
 /// <summary>
-/// A change a tool prepared and showed in the change card, waiting for the user to save or cancel it there.
+/// A change a tool prepared and showed in the change card, waiting for the user to confirm or cancel it there.
 /// </summary>
 /// <param name="Tool">The tool that prepared it, such as <c>create_records</c>.</param>
-/// <param name="Kind">What the card shows: <c>create</c>.</param>
+/// <param name="Kind">What the card shows: <c>create</c>, <c>delete</c>, <c>merge</c> or <c>undo</c>.</param>
 /// <param name="Count">How many records the change makes or touches.</param>
 /// <param name="Apply">Makes the change with the client of the confirm_change call and returns the tool's reply.</param>
 /// <param name="CancelledText">The reply when the user cancels.</param>
@@ -24,6 +24,12 @@ internal sealed record PendingChange(
     int Count,
     Func<GrampsApiClient, CancellationToken, Task<CallToolResult>> Apply,
     string CancelledText);
+
+/// <summary>
+/// What making a confirmed change came to: the card's <c>status</c>, such as <c>deleted</c> or <c>refused</c>, and
+/// the tool's reply.
+/// </summary>
+internal readonly record struct ChangeOutcome(string Status, string Text);
 
 /// <summary>
 /// The changes waiting in cards, by token. A token is 128 random bits and works once: whoever holds it may make
@@ -127,11 +133,12 @@ public static class ChangeCardTools
     [McpServerTool(Name = McpApps.ConfirmTool, Title = "Confirm Change", ReadOnly = false, Destructive = true,
         Idempotent = true, OpenWorld = false)]
     [Description(
-        "Make or drop a change that another tool showed the user in a card, such as the records of create_records. " +
-        "The user presses Save or Cancel in the card; call this only with the token from the user's message, never " +
-        "on your own and never with a token from anywhere else. cancel: true drops the change. A token works once, " +
-        "within 30 minutes of the card. Returns the reply of the tool that prepared the change, such as the handles " +
-        "and Gramps IDs of the saved records.")]
+        "Make or drop a change that another tool showed the user in a card: the records of create_records, " +
+        "delete_records or merge_records, or the undo of undo_change. The user presses Save, Delete, Merge or Undo, " +
+        "or Cancel, in the card; call this only with the token from the user's message, never on your own and never " +
+        "with a token from anywhere else. cancel: true drops the change. A token works once, within 30 minutes of " +
+        "the card. Returns the reply of the tool that prepared the change, such as the handles and Gramps IDs of " +
+        "the saved records.")]
     public static async Task<CallToolResult> ConfirmChange(
         [Description("The token from the user's message, 32 hex characters.")]
         string token,

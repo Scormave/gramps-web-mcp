@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using GrampsWeb.Mcp.Client;
@@ -9,6 +10,7 @@ using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Serialization;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace GrampsWeb.Mcp.Tools;
@@ -49,8 +51,10 @@ public static partial class UndoTools
         "that other records now link to, or an earlier version linking a record that no longer exists. Undo the later " +
         "transactions first, newest first, or pass force=true after a separate confirmation. Clients that support it " +
         "also show the user a confirmation dialog before undoing; action declined or cancelled means the user said no. " +
-        "Returns action undone, checked, refused or pending, the records affected and the undo's own transaction number.")]
-    public static Task<string> UndoChange(
+        "In clients that show MCP Apps cards nothing is undone at once, except for dryRun: the user checks the " +
+        "changes in a card and presses Undo or Cancel, and the reply says how to go on. Returns action undone, " +
+        "checked, refused or pending, the records affected and the undo's own transaction number.")]
+    public static async Task<CallToolResult> UndoChange(
         [Description("The transaction to undo: the number shown as [transaction: N] by get_recent_changes.")]
         int transactionId,
         [Description("true only lists what the undo would change and its conflicts, writing nothing (default false).")]
@@ -59,9 +63,45 @@ public static partial class UndoTools
         bool force = false,
         GrampsApiClient client = null!,
         McpServer server = null!,
-        CancellationToken cancellationToken = default) =>
-        UndoChangeAsync(transactionId, dryRun, force, client, PollInterval, WaitLimit,
-            UserConfirmation.For(server, "undo_change"), cancellationToken);
+        RequestContext<CallToolRequestParams> context = null!,
+        CancellationToken cancellationToken = default)
+    {
+        if (dryRun || !McpApps.ShowsCards(context))
+        {
+            return Text(await UndoChangeAsync(transactionId, dryRun, force, client, PollInterval, WaitLimit,
+                UserConfirmation.For(server, ToolName), cancellationToken));
+        }
+
+        try
+        {
+            Validate(transactionId);
+            client.EnsureWritable();
+            var (early, plan) = await CheckAsync(client, transactionId, dryRun: false, force);
+            if (early is not null)
+                return Text(early);
+
+            var change = new PendingChange(ToolName, "undo", plan!.Changes.Count, async (c, _) =>
+            {
+                var outcome = await ApplyAsync(c, transactionId, force, plan, PollInterval, WaitLimit);
+                return ChangeCardTools.Result(outcome.Text, new JsonObject
+                {
+                    ["status"] = outcome.Status,
+                    ["tool"] = ToolName,
+                    ["count"] = plan.Changes.Count
+                });
+            }, $"The user pressed Cancel in the card, so transaction {transactionId} was not undone. Do not undo it " +
+               "unless the user asks again.");
+            return ChangeCardTools.PendingResult(change, FormatAwaiting(plan, force), CardContent(plan, force));
+        }
+        catch (Exception ex)
+        {
+            throw McpToolErrors.ToMcpException(ex);
+        }
+    }
+
+    private const string ToolName = "undo_change";
+
+    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
 
     internal static async Task<string> UndoChangeAsync(
         int transactionId, bool dryRun, bool force, GrampsApiClient client, TimeSpan pollInterval, TimeSpan waitLimit,
@@ -69,14 +109,14 @@ public static partial class UndoTools
     {
         try
         {
-            if (transactionId <= 0)
-                throw McpToolErrors.ValidationError(
-                    "transactionId must be a transaction number from get_recent_changes ([transaction: N]).");
-            if (!dryRun)
-                client.EnsureWritable();
+            Validate(transactionId);
+            // A dry run always replies from the check.
+            if (dryRun)
+                return (await CheckAsync(client, transactionId, dryRun, force)).Reply!;
+            client.EnsureWritable();
 
             Plan? confirmed = null;
-            if (!dryRun && (confirmation ?? UserConfirmation.None).Asks)
+            if ((confirmation ?? UserConfirmation.None).Asks)
             {
                 // Asks before taking the update lease: the user may take minutes to answer, and this
                 // server's other update tools must not wait for them meanwhile.
@@ -89,56 +129,121 @@ public static partial class UndoTools
                 confirmed = asked;
             }
 
-            Plan plan;
-            (HttpStatusCode Status, string Body) reply;
-            var message = "";
-            // Holds off this server's other update tools from the check until Gramps Web has the undo.
-            using (dryRun ? null : await client.BeginUpdateAsync())
-            {
-                var (early, current) = await CheckAsync(client, transactionId, dryRun, force);
-                if (early is not null)
-                    return early;
-                plan = current!;
-                if (confirmed is not null && Digest(plan) != Digest(confirmed))
-                    return FormatChangedWhileDeciding(plan);
-
-                message = UndoMessage(plan.Transaction);
-                var path = $"/api/transactions/history/{transactionId}/undo?message={Uri.EscapeDataString(message)}" +
-                           (force ? "&force=true" : "");
-                try
-                {
-                    reply = await client.PostActionAsync(path);
-                }
-                catch (GrampsApiException ex) when (IsObjectChanged(ex.ResponseBody))
-                {
-                    return FormatChangedMeanwhile(plan);
-                }
-            }
-
-            if (reply.Status == HttpStatusCode.Accepted)
-            {
-                var taskId = ReadTaskId(reply.Body);
-                if (taskId is null)
-                    return FormatPending(plan, null, message);
-                var (state, error) = await WaitForTaskAsync(client, taskId, pollInterval, waitLimit);
-                if (state == TaskState.Pending)
-                    return FormatPending(plan, taskId, message);
-                if (state == TaskState.Failed)
-                {
-                    if (IsObjectChanged(error))
-                        return FormatChangedMeanwhile(plan);
-                    throw new InvalidOperationException(
-                        $"Gramps Web could not undo transaction {transactionId}: {error ?? "the background task failed"}. Nothing was changed.");
-                }
-            }
-
-            var undoTransaction = await FindUndoTransactionAsync(client, plan, message);
-            return FormatUndone(plan, force, undoTransaction);
+            return (await ApplyAsync(client, transactionId, force, confirmed, pollInterval, waitLimit)).Text;
         }
         catch (Exception ex)
         {
             throw McpToolErrors.ToMcpException(ex);
         }
+    }
+
+    private static void Validate(int transactionId)
+    {
+        if (transactionId <= 0)
+            throw McpToolErrors.ValidationError(
+                "transactionId must be a transaction number from get_recent_changes ([transaction: N]).");
+    }
+
+    /// <summary>
+    /// Undoes the transaction after checking it again under the update lease. Nothing is undone when a conflict
+    /// stops it without <paramref name="force"/>, or when the plan differs from <paramref name="confirmed"/>, the
+    /// one the user saw. Status <c>running</c> means Gramps Web is still undoing it in the background.
+    /// </summary>
+    private static async Task<ChangeOutcome> ApplyAsync(GrampsApiClient client, int transactionId, bool force,
+        Plan? confirmed, TimeSpan pollInterval, TimeSpan waitLimit)
+    {
+        client.EnsureWritable();
+        Plan plan;
+        (HttpStatusCode Status, string Body) reply;
+        string message;
+        // Holds off this server's other update tools from the check until Gramps Web has the undo.
+        using (await client.BeginUpdateAsync())
+        {
+            var (early, current) = await CheckAsync(client, transactionId, dryRun: false, force);
+            if (early is not null)
+                return new ChangeOutcome("refused", early);
+            plan = current!;
+            if (confirmed is not null && Digest(plan) != Digest(confirmed))
+                return new ChangeOutcome("refused", FormatChangedWhileDeciding(plan));
+
+            message = UndoMessage(plan.Transaction);
+            var path = $"/api/transactions/history/{transactionId}/undo?message={Uri.EscapeDataString(message)}" +
+                       (force ? "&force=true" : "");
+            try
+            {
+                reply = await client.PostActionAsync(path);
+            }
+            catch (GrampsApiException ex) when (IsObjectChanged(ex.ResponseBody))
+            {
+                return new ChangeOutcome("refused", FormatChangedMeanwhile(plan));
+            }
+        }
+
+        if (reply.Status == HttpStatusCode.Accepted)
+        {
+            var taskId = ReadTaskId(reply.Body);
+            if (taskId is null)
+                return new ChangeOutcome("running", FormatPending(plan, null, message));
+            var (state, error) = await WaitForTaskAsync(client, taskId, pollInterval, waitLimit);
+            if (state == TaskState.Pending)
+                return new ChangeOutcome("running", FormatPending(plan, taskId, message));
+            if (state == TaskState.Failed)
+            {
+                if (IsObjectChanged(error))
+                    return new ChangeOutcome("refused", FormatChangedMeanwhile(plan));
+                throw new InvalidOperationException(
+                    $"Gramps Web could not undo transaction {transactionId}: " +
+                    $"{error ?? "the background task failed"}. Nothing was changed.");
+            }
+        }
+
+        var undoTransaction = await FindUndoTransactionAsync(client, plan, message);
+        return new ChangeOutcome("undone", FormatUndone(plan, force, undoTransaction));
+    }
+
+    /// <summary>
+    /// What the card shows: the transaction, the records it changed grouped by what undoing does to them, and
+    /// with <paramref name="force"/> the conflicts overridden.
+    /// </summary>
+    private static JsonObject CardContent(Plan plan, bool force)
+    {
+        var shown = plan.Changes.Take(SystemFormatter.MaxChangesShownPerTransaction).ToList();
+        var transaction = new JsonObject { ["id"] = plan.Transaction.Id };
+        if (plan.Transaction.Description?.Trim() is { Length: > 0 } description)
+            transaction["description"] = description;
+        if ((plan.Transaction.Timestamp ?? plan.Transaction.Connection?.Timestamp) is { } timestamp)
+            transaction["timestamp"] = timestamp;
+        return new JsonObject
+        {
+            ["transaction"] = transaction,
+            ["records"] = new JsonArray(shown.Select((c, i) => (JsonNode)new JsonObject
+            {
+                ["index"] = i,
+                ["class"] = c.Class,
+                ["group"] = c.Kind switch { Added => "undoAdded", Updated => "undoUpdated", _ => "undoDeleted" },
+                ["title"] = plan.Names.Labels.GetValueOrDefault(c.Handle),
+                ["grampsId"] = plan.Names.GrampsIds.GetValueOrDefault(c.Handle)
+            }).ToArray()),
+            ["more"] = plan.Changes.Count - shown.Count,
+            ["conflicts"] = new JsonArray((force ? plan.Conflicts : [])
+                .Select(c => (JsonNode)JsonValue.Create(WithoutHandles(c))).ToArray()),
+            ["force"] = force
+        };
+    }
+
+    /// <summary>The reply while the undo waits in the card: what to do next, then what it does.</summary>
+    private static string FormatAwaiting(Plan plan, bool force)
+    {
+        var sb = new StringBuilder(Header(plan.Transaction.Id, "pending"));
+        sb.AppendLine($"Nothing is undone yet: the user sees what undoing {Summary(plan)} does in a card with Undo " +
+                      "and Cancel. When the user presses Undo, the card either undoes it itself and reports the " +
+                      "result, or sends a message with a token; then call confirm_change with that token. Call " +
+                      "confirm_change only with the token from the user's message, never on your own. Do not call " +
+                      "undo_change for it again unless the user asks. If no card appears, tell the user; the server " +
+                      "administrator can set GRAMPS_CONFIRMATION=off to undo without a card.");
+        sb.AppendLine();
+        sb.Append(FormatQuestion(plan, force));
+        return sb.ToString();
     }
 
     private sealed record Change(GrampsTransactionChange Source, string Class, string Collection, string Handle, int Kind);

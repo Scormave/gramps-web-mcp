@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using GrampsWeb.Mcp.Client;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace GrampsWeb.Mcp.Tools;
@@ -184,14 +185,16 @@ public static class ObjectTools
         "Gramps Web removes the links. Gramps Web also deletes the citations of a deleted source and a family left " +
         "without father, mother and children. A place that encloses places outside the call is never deleted, even " +
         "with force: change their enclosedBy with update_place first. Clients that support it show the user a " +
-        "confirmation dialog first; action: declined or cancelled means the user said no and nothing was deleted. " +
-        "Each record type is deleted in its own transaction, families first, then people, events, places, media, " +
-        "citations, sources, repositories, notes and tags; undo_change on each transaction from get_recent_changes, " +
+        "confirmation dialog first; action: declined or cancelled means the user said no and nothing was deleted. In " +
+        "clients that show MCP Apps cards nothing is deleted at once: the user checks the records in a card and " +
+        "presses Delete or Cancel, and the reply says how to go on. Each record type is deleted in its own " +
+        "transaction, families first, then people, events, places, media, citations, sources, repositories, notes " +
+        "and tags; undo_change on each transaction from get_recent_changes, " +
         "newest first, restores the records. Returns action: deleted with one line per record (type, label, handle, " +
         "Gramps ID), the records Gramps Web deleted along or removed links from, and the events, citations, notes " +
         "and media that only the deleted records linked to: Gramps Web keeps them, so ask the user whether to delete " +
         "them too. If a later type fails, action: partially_deleted lists what was and was not deleted.")]
-    public static async Task<string> DeleteRecords(
+    public static async Task<CallToolResult> DeleteRecords(
         [Description("Up to 50 Gramps IDs (e.g. I0001, F0002; the prefix of the default format gives the type) or " +
                      "handles, of any types; find them with search or list_records.")]
         string[] identifiers,
@@ -205,9 +208,29 @@ public static class ObjectTools
         bool force = false,
         GrampsApiClient client = null!,
         McpServer server = null!,
-        CancellationToken cancellationToken = default) =>
-        await DeleteRecordsAsync(identifiers, objectType, force, client,
-            UserConfirmation.For(server, "delete_records"), cancellationToken);
+        RequestContext<CallToolRequestParams> context = null!,
+        CancellationToken cancellationToken = default)
+    {
+        if (!McpApps.ShowsCards(context))
+        {
+            return Text(await DeleteRecordsAsync(identifiers, objectType, force, client,
+                UserConfirmation.For(server, DeleteToolName), cancellationToken));
+        }
+
+        try
+        {
+            var targets = await ResolveTargetsAsync(identifiers, objectType, client);
+            return await DeleteHelper.CardAsync(client, targets, force, DeleteToolName);
+        }
+        catch (Exception ex)
+        {
+            throw McpToolErrors.ToMcpException(ex);
+        }
+    }
+
+    private const string DeleteToolName = "delete_records";
+
+    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
 
     internal static async Task<string> DeleteRecordsAsync(IReadOnlyList<string>? identifiers, string? objectType,
         bool force, GrampsApiClient client, IUserConfirmation confirmation, CancellationToken cancellationToken = default)

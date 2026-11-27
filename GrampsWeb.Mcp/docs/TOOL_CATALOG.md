@@ -476,6 +476,13 @@ the records whose links to them go. A user who says no gets `action: declined`
 or `action: cancelled`, and nothing is deleted. Records changed or relinked
 while the user was deciding are not deleted (`action: refused`).
 
+In a client that shows MCP Apps cards there is no dialog and nothing is
+deleted at once: the reply carries `action: pending`, the records appear in a
+[change card](#change-cards) with the links that go and what Gramps Web
+deletes along, and they are deleted only when the user presses Delete there.
+Records changed or relinked while the card was open are not deleted
+(`action: refused`).
+
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `identifiers` | `string[]` | yes | — | 1–50 Gramps IDs, such as `I0001`, or handles, of any types |
@@ -576,6 +583,13 @@ When the client supports MCP elicitation, the user confirms the merge in a
 [dialog](#confirmation-dialogs) that names both records, says what the kept
 record keeps, and names the parents that become one person. A user who says no
 gets `action: declined` or `action: cancelled`, and nothing is merged.
+
+In a client that shows MCP Apps cards there is no dialog and nothing is merged
+at once: the reply carries `action: pending`, both records appear in a
+[change card](#change-cards) with what the kept record keeps and the parents
+that become one person, and they are merged only when the user presses Merge
+there. A record changed or deleted while the card was open is not merged
+(`action: refused`).
 
 The reply header carries `type`, `action: merged`, `handle` and `gramps_id` of
 the kept record, `duplicate_handle` and `duplicate_gramps_id`, and the merge's
@@ -1394,6 +1408,13 @@ When the client supports MCP elicitation, the user confirms the undo in a
 with `force=true`, the conflicts it overrides. Dry runs and refusals do not
 ask.
 
+In a client that shows MCP Apps cards there is no dialog and nothing is undone
+at once, except for `dryRun`: the reply carries `action: pending` without a
+`task`, a [change card](#change-cards) lists what the undo does to each record
+and, with `force=true`, the conflicts it overrides, and the undo runs only
+when the user presses Undo there. A record changed while the card was open
+refuses the undo (`action: refused`).
+
 The reply header carries `type: Transaction`, `action` (`undone`, `checked`
 for `dryRun`, `refused`, `pending`, `unchanged` for a transaction that
 changed only links, or `declined`, `cancelled` and `not_confirmed` when the
@@ -1416,20 +1437,25 @@ undo_change(transactionId: 412)
 ## Change card (`ChangeCardTools.cs`) — 1 tool
 
 ### U — `ConfirmChange`
-Make or drop a change that `create_records` showed the user in its
-[change card](#change-cards). The user presses Save or Cancel in the card;
-where the client lets cards call tools the card calls `confirm_change`
-itself, elsewhere it posts a chat message with the token and the model calls
-`confirm_change` with it. The token is 32 hex characters, works once and
-expires 30 minutes after the card; the server keeps at most 50 waiting
-changes and forgets them on restart.
+Make or drop a change that `create_records`, `delete_records`, `merge_records`
+or `undo_change` showed the user in a [change card](#change-cards). The user
+presses Save, Delete, Merge or Undo, or Cancel, in the card; where the client
+lets cards call tools the card calls `confirm_change` itself, elsewhere it
+posts a chat message with the token and the model calls `confirm_change` with
+it. The token is 32 hex characters, works once and expires 30 minutes after
+the card; the server keeps at most 50 waiting changes and forgets them on
+restart.
 
 The reply is the reply of the tool that prepared the change: for
 `create_records`, `action: created` with the handles and Gramps IDs of the
-saved records. Its structured content carries `status` (`saved`,
-`cancelled` or `gone`), `tool`, `count`, the saved `grampsIds` and
-`message`, the reply text. An unknown, used or expired token returns
-`status: gone` and changes nothing.
+saved records; for the others, `action: deleted`, `merged` or `undone`, or
+`refused` when a record changed while the card was open. Its structured
+content carries `status`, `tool`, `count`, for `create_records` the saved
+`grampsIds`, and `message`, the reply text. `status` is `saved`, `deleted`,
+`merged` or `undone` when the change was made, `refused` when it was not,
+`partially_deleted` when a delete stopped part way, `running` while Gramps Web
+still undoes in the background, and `cancelled` after Cancel. An unknown, used
+or expired token returns `status: gone` and changes nothing.
 
 Published only to clients that show MCP Apps cards, unless
 `GRAMPS_CONFIRMATION=off`.
@@ -1506,8 +1532,9 @@ transaction restores the duplicate.
 ## Confirmation dialogs
 
 `delete_records`, `merge_records` and `undo_change` ask the user, not the
-model, before they change the tree, through MCP elicitation. The client shows
-the question with a single checkbox, `confirm`, unticked by default:
+model, before they change the tree, through MCP elicitation; a client that
+shows MCP Apps cards gets a [change card](#change-cards) instead. The client
+shows the question with a single checkbox, `confirm`, unticked by default:
 
 ```text
 Delete Note N0012: [General] Born in Tver?
@@ -1555,8 +1582,9 @@ each answer. Stateless Streamable HTTP (`MCP_STATELESS=true`, the default for
 and with `required` it refuses every delete, merge and undo; set
 `MCP_STATELESS=false` to confirm over HTTP. All three tools also carry the
 `anthropic/requiresUserInteraction` tool meta, whatever `GRAMPS_CONFIRMATION`
-says, so clients that honor it ask for their own permission first and keep
-these tools out of unattended runs;
+says, except when listed to a client that shows change cards, so clients that
+honor it ask for their own permission first and keep these tools out of
+unattended runs;
 [`GRAMPS_REQUIRE_USER_INTERACTION=false`](CONFIGURATION.md#confirming-deletes-merges-and-undos)
 leaves it out. The tool call lasts until the user answers; if the client
 cancels the call first, nothing changes.
@@ -1564,19 +1592,27 @@ cancels the call first, nothing changes.
 ## Change cards
 
 A client that declares the MCP Apps extension (`io.modelcontextprotocol/ui`
-with `text/html;profile=mcp-app`) shows `create_records` as a card in the
-chat. The tool checks the records as usual but saves nothing: it replies
-with `action: pending` and the records, and the card lists them with the
-records they link to. Save makes the change through
-[`confirm_change`](#u--confirmchange); Cancel drops it and tells the model
-nothing was saved. The card calls `confirm_change` itself where the client
-lets cards call tools, and otherwise posts a chat message asking the model to
-call it with the change's token. The token is in the result's `_meta`, which
-the card reads and the model does not see.
+with `text/html;profile=mcp-app`) shows `create_records`, `delete_records`,
+`merge_records` and `undo_change` as a card in the chat. Each tool checks its
+arguments as usual but changes nothing: it replies with `action: pending`, and
+the card shows the change: the new records with the records they link to, the
+records to delete with the links that go, the record to keep and the
+duplicate, or what an undo does to each record. The card's button (Save,
+Delete, Merge or Undo) makes the change through
+[`confirm_change`](#u--confirmchange), which for a delete, merge or undo reads
+the records again first and refuses if they changed meanwhile; Cancel drops it
+and tells the model nothing changed. The card calls `confirm_change` itself
+where the client lets cards call tools, and otherwise posts a chat message
+asking the model to call it with the change's token. The token is in the
+result's `_meta`, which the card reads and the model does not see.
 
 The card is a resource with a `ui://gramps/change-card/…` URI, read by the
-client and left out of `resources/list`. Listed to such a client,
-`create_records` names the card in its `_meta` and drops
-`anthropic/requiresUserInteraction`. `GRAMPS_CONFIRMATION=off` turns the
-cards off: `create_records` then saves at once, as in other clients, and
-`confirm_change` is not published.
+client and left out of `resources/list`. Listed to such a client, the four
+tools name the card in their `_meta` and drop
+`anthropic/requiresUserInteraction`; `delete_records`, `merge_records` and
+`undo_change` show the card instead of the
+[confirmation dialog](#confirmation-dialogs), and `undo_change` with `dryRun`
+replies at once without a card. `GRAMPS_CONFIRMATION=off` turns the cards off:
+the tools then work as in other clients, `create_records` saving at once and
+the other three changing the tree without a dialog, and `confirm_change` is
+not published.

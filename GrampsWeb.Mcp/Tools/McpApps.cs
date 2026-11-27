@@ -17,7 +17,8 @@ namespace GrampsWeb.Mcp.Tools;
 /// MCP Apps (extension <c>io.modelcontextprotocol/ui</c>): a client that advertises it shows a tool's
 /// HTML card in the chat. The tools in <see cref="CardTools"/> then prepare their change and show it in
 /// a card, where the user confirms or cancels it; confirm_change makes the change. Other clients, and
-/// <c>GRAMPS_CONFIRMATION=off</c>, change the tree at once, as before.
+/// <c>GRAMPS_CONFIRMATION=off</c>, go on as before: create_records saves at once, and delete_records,
+/// merge_records and undo_change ask through elicitation where <see cref="UserConfirmation"/> does.
 /// </summary>
 internal static class McpApps
 {
@@ -39,7 +40,10 @@ internal static class McpApps
     /// <summary>The tools that show their change in the card before making it.</summary>
     internal static readonly IReadOnlySet<string> CardTools = new HashSet<string>(StringComparer.Ordinal)
     {
-        "create_records"
+        "create_records",
+        "delete_records",
+        "merge_records",
+        "undo_change"
     };
 
     /// <summary>The card's HTML, embedded in the assembly.</summary>
@@ -123,7 +127,7 @@ internal static class McpApps
             logger.LogInformation(
                 "Client {Client} {Support} MCP Apps; {Tools} {Behaviour} (GRAMPS_CONFIRMATION={Mode})",
                 client, supported ? "supports" : "does not support", string.Join(", ", CardTools.Order()),
-                shows ? "show the change in a card to confirm or cancel" : "change the tree at once",
+                shows ? "show the change in a card to confirm or cancel" : "show no card",
                 UserConfirmation.ModeName(mode));
         }
 
