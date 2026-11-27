@@ -185,6 +185,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
 
+## [2.11.4] - 2026-11-23
+
+### Changed
+
+- `file` in `create_media` and `update_media` is no longer experimental:
+  attaching a file in ChatGPT on the web is confirmed to work
+  ([#30](https://github.com/Scormave/gramps-web-mcp/issues/30)).
+
+### Fixed
+
+- Files attached in ChatGPT were refused whenever ChatGPT served them
+  from a storage host not yet listed
+  ([#30](https://github.com/Scormave/gramps-web-mcp/issues/30),
+  reported by @ws-mkulas): it uses regional Azure storage hosts, such as
+  `oaisdmntprnortheu.blob.core.windows.net` and
+  `oaisdmntprdenmarkeast.blob.core.windows.net`, that change from one
+  file to the next, and `GRAMPS_MEDIA_UPLOAD_HOSTS` took only whole host
+  names. An entry may now hold one `*` in its first label, such as
+  `oaisdmntpr*.blob.core.windows.net`: the `*` stands for any characters
+  within that label, never a dot, and the rest of the entry must still
+  name a domain with a dot, so `oaisdmntpr*.net` is refused. For
+  ChatGPT, set it to
+  `oaiusercontent.com,oaisdmntpr*.blob.core.windows.net`.
+
 ## [2.11.3] - 2026-11-22
 
 ### Fixed
@@ -1635,7 +1659,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...HEAD
+[2.11.4]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...v2.11.4
 [2.11.3]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.2...v2.11.3
 [2.11.2]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.1...v2.11.2
 [2.11.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.0...v2.11.1
