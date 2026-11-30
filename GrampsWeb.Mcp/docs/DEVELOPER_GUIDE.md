@@ -390,12 +390,21 @@ Update tools follow this pattern:
    while the mutation gate is enabled (`GRAMPS_MUTATION_SERIALIZE=true` or a
    nonzero `GRAMPS_MUTATION_MIN_INTERVAL_MS`), it keeps other updates in this
    process from interleaving with the sequence
-2. `GrampsObjectPatch.LoadAsync` GETs the stored object as raw JSON
+2. `GrampsObjectPatch.LoadAsync` GETs the stored object as raw JSON together
+   with its ETag
 3. Change only the keys the agent passed: `Set` for values (null keeps the
    stored one), `SetOrRemove` for values an empty argument removes,
    `ApplyHandles` / `ApplyMediaHandles` / `ApplyRefs` for link lists (through
    `LinkUpdates.Apply`), `ReplaceAttributes` for attributes
-4. `SaveAsync` PUTs the patched object back (`PutMutationAsync`)
+4. `SaveAsync` PUTs the patched object back with the original strong ETag
+   in `If-Match`. HTTP 412 ends the attempt. With a pre-3.26 API or no
+   strong ETag, `PutMutationAsync` rereads the object inside the write gate
+   and checks its JSON against the original before sending the PUT.
+
+Gramps Web API 3.26 checks `If-Match` before opening its database transaction.
+Two overlapping PUTs can therefore pass the same precondition. Atomic
+conflict detection across clients requires a check inside the server's write
+transaction.
 
 Gramps Web replaces the whole object on `PUT`, so the body must carry every
 field the agent did not change, including the ones the typed models skip.

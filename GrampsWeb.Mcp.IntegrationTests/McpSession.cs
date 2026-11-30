@@ -48,7 +48,9 @@ public sealed class McpSession : IAsyncDisposable
     /// <param name="tokenHandler">
     /// Optional handler between the server and Gramps Web's token routes, to change what they answer.
     /// </param>
-    public static async Task<McpSession> StartAsync(GrampsConfig config, Func<DelegatingHandler>? tokenHandler = null)
+    /// <param name="apiHandler">Optional handler for Gramps Web API calls made by this server.</param>
+    public static async Task<McpSession> StartAsync(GrampsConfig config, Func<DelegatingHandler>? tokenHandler = null,
+        Func<DelegatingHandler>? apiHandler = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -56,6 +58,8 @@ public sealed class McpSession : IAsyncDisposable
 
         var tokenRequests = new TokenRequestLog();
         builder.Services.AddGrampsMcpCore(config);
+        if (apiHandler is not null)
+            builder.Services.AddHttpClient<GrampsApiClient>().AddHttpMessageHandler(apiHandler);
         var tokenClient = builder.Services.AddHttpClient(nameof(GrampsAuthTokenProvider))
             .AddHttpMessageHandler(() => new TokenRoutePacer(tokenRequests));
         if (tokenHandler is not null)

@@ -530,7 +530,7 @@ public class UndoToolsTests
     [InlineData("dev", null)]
     public void ParseVersion_ReadsMajorAndMinor(string version, string? expected)
     {
-        Assert.Equal(expected is null ? null : Version.Parse(expected), UndoTools.ParseVersion(version));
+        Assert.Equal(expected is null ? null : Version.Parse(expected), GrampsApiClientExtensions.ParseVersion(version));
     }
 
     [Fact]

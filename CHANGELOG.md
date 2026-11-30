@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Gramps IDs that differ only by case, such as `S_Abc` and `S_ABC`, now
   resolve to separate records. Previously, looking up one could cause a
   later read or update of the other to target the first record.
+- Record updates now send `If-Match` on Gramps Web API 3.26 and later.
+  If another client has already saved an edit, the stale update reports a
+  conflict. On older servers or without a strong ETag, the tool rechecks
+  the record immediately before writing.
 
 ## [2.11.4] - 2026-11-23
 

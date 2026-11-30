@@ -189,7 +189,8 @@ public class LinkOrderTests
 
         await FamilyTools.UpdateFamily("h-family-00000001", client: CreateClient(handler), sort: SortOf("\"Children|Citations|Media\""));
 
-        Assert.Equal(["/api/families/h-family-00000001", "/api/families/h-family-00000001"], handler.Requests);
+        const string familyPath = "/api/families/h-family-00000001";
+        Assert.Equal([familyPath, familyPath, familyPath], handler.Requests); // Load, recheck without an ETag, save.
     }
 
     [Theory]

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -8,6 +10,8 @@ using GrampsWeb.Mcp.Serialization;
 using Microsoft.Extensions.Logging;
 
 namespace GrampsWeb.Mcp.Client;
+
+internal readonly record struct GrampsJsonResponse(string Body, EntityTagHeaderValue? ETag);
 
 /// <summary>
 /// HTTP client for Gramps Web API with JWT authentication and automatic token refresh.
@@ -26,6 +30,7 @@ public class GrampsApiClient
     private readonly MutationGate _mutationGate;
     private readonly GrampsTypeVocabularies _typeVocabularies;
     private string? _accessToken;
+    private string? _serverVersion;
 
     /// <summary>
     /// Timeout for HTTP requests (30 seconds).
@@ -119,7 +124,9 @@ public class GrampsApiClient
         JsonSerializer.Deserialize<T>(body, GrampsJson.Options)
             ?? throw new InvalidOperationException($"Failed to deserialize response as {typeof(T).Name}");
 
-    private async Task<string> GetJsonBodyAsync(string path)
+    private async Task<string> GetJsonBodyAsync(string path) => (await GetJsonResponseAsync(path)).Body;
+
+    private async Task<GrampsJsonResponse> GetJsonResponseAsync(string path)
     {
         try
         {
@@ -132,12 +139,44 @@ public class GrampsApiClient
                 throw new GrampsApiException(response.StatusCode, body);
             }
 
-            return body;
+            return new GrampsJsonResponse(body, response.Headers.ETag);
         }
         catch (HttpRequestException ex)
         {
             throw new GrampsApiException(System.Net.HttpStatusCode.BadGateway, ex.Message);
         }
+    }
+
+    /// <summary>Reads the API version once per client. Failed lookups can be retried.</summary>
+    internal async Task<string?> ReadServerVersionAsync()
+    {
+        if (_serverVersion is not null)
+            return _serverVersion;
+
+        try
+        {
+            var metadata = await GetAsync<JsonElement>("/api/metadata/");
+            return _serverVersion = metadata.ValueKind == JsonValueKind.Object
+                   && metadata.TryGetProperty("gramps_webapi", out var api) && api.ValueKind == JsonValueKind.Object
+                   && api.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
+                ? version.GetString()
+                : null;
+        }
+        catch (GrampsApiException)
+        {
+            return null;
+        }
+    }
+
+    internal async Task<GrampsJsonResponse> GetObjectForUpdateAsync(string path)
+    {
+        var original = await GetJsonResponseAsync(path);
+        if (original.ETag is not { IsWeak: false } tag || tag.Tag == "*")
+            return original with { ETag = null };
+
+        // Before API 3.26, GET hashes the rendered JSON but PUT compares the internal Gramps object.
+        var version = GrampsApiClientExtensions.ParseVersion(await ReadServerVersionAsync());
+        return version is not null && version < new Version(3, 26) ? original with { ETag = null } : original;
     }
 
     /// <summary>
@@ -266,17 +305,38 @@ public class GrampsApiClient
     /// PUT to update an object. Throws <see cref="GrampsApiException"/> on any non-success status;
     /// on success returns without parsing the response body.
     /// </summary>
-    public async Task PutMutationAsync(string path, object body)
+    public Task PutMutationAsync(string path, object body) => PutMutationAsync(path, body, original: null);
+
+    internal async Task PutMutationAsync(string path, object body, GrampsJsonResponse? original)
     {
         EnsureWritable();
         var json = JsonSerializer.Serialize(body, GrampsJson.UpdateOptions);
 
+        HttpRequestMessage CreateRequest()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent(json) };
+            if (original?.ETag is { } tag)
+                request.Headers.IfMatch.Add(tag);
+            return request;
+        }
+
+        var conflict = $"Update conflict for {path}. Read the current record with get_object and review the edit before retrying.";
         try
         {
-            using var response = await SendAuthorizedAsync(
-                () => new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent(json) },
-                SendMutationAsync);
+            using var response = await SendAuthorizedAsync(CreateRequest, request => _mutationGate.RunAsync(async () =>
+            {
+                // Without a usable write validator, check for intervening edits after waiting for the write gate.
+                if (original is { ETag: null } snapshot)
+                {
+                    var current = await GetJsonBodyAsync(path);
+                    if (snapshot.Body != current && !JsonNode.DeepEquals(JsonNode.Parse(snapshot.Body), JsonNode.Parse(current)))
+                        throw new GrampsApiException(HttpStatusCode.Conflict, "", conflict);
+                }
+                return await SendWithLoggingAsync(request);
+            }));
             var responseBody = await response.Content.ReadAsStringAsync();
+            if (response.StatusCode == HttpStatusCode.PreconditionFailed && original?.ETag is not null)
+                throw new GrampsApiException(response.StatusCode, responseBody, $"HTTP 412. {conflict}");
             ThrowIfMutationFailed(response, responseBody);
         }
         catch (HttpRequestException ex)

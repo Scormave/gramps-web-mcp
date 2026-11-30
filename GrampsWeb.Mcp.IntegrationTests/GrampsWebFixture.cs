@@ -5,8 +5,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
-using GrampsWeb.Mcp.Tools;
 using Xunit;
 
 namespace GrampsWeb.Mcp.IntegrationTests;
@@ -48,7 +48,9 @@ public sealed class GrampsWebFixture : IAsyncLifetime
     /// <summary>
     /// Whether the container's Gramps Web takes the gql argument of the list endpoints, which API 3.26 removed.
     /// </summary>
-    public bool HasGql { get; private set; }
+    public bool HasGql => ApiVersion < new Version(3, 26);
+
+    public Version ApiVersion { get; private set; } = null!;
 
     /// <summary>The folder the shared server may upload media files from.</summary>
     public string UploadDir => _uploadDir?.FullName ?? throw NotStarted();
@@ -86,7 +88,7 @@ public sealed class GrampsWebFixture : IAsyncLifetime
         };
         await CreateOwnerAsync(http);
         var accessToken = await SignInAsync(http);
-        (TreeId, HasGql) = await ReadMetadataAsync(http, accessToken);
+        (TreeId, ApiVersion) = await ReadMetadataAsync(http, accessToken);
 
         _uploadDir = Directory.CreateTempSubdirectory("gramps-mcp-it-");
         Config = new GrampsConfig(
@@ -148,13 +150,14 @@ public sealed class GrampsWebFixture : IAsyncLifetime
         return tokens.GetProperty("access_token").GetString()!;
     }
 
-    private static async Task<(string TreeId, bool HasGql)> ReadMetadataAsync(HttpClient http, string accessToken)
+    private static async Task<(string TreeId, Version ApiVersion)> ReadMetadataAsync(HttpClient http, string accessToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/metadata/");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         var metadata = await ReadJsonAsync(await http.SendAsync(request));
-        var apiVersion = UndoTools.ParseVersion(metadata.GetProperty("gramps_webapi").GetProperty("version").GetString()!);
-        return (metadata.GetProperty("database").GetProperty("id").GetString()!, apiVersion < new Version(3, 26));
+        var apiVersion = GrampsApiClientExtensions.ParseVersion(metadata.GetProperty("gramps_webapi").GetProperty("version").GetString())
+            ?? throw new InvalidOperationException("Gramps Web returned an unreadable API version.");
+        return (metadata.GetProperty("database").GetProperty("id").GetString()!, apiVersion);
     }
 
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)

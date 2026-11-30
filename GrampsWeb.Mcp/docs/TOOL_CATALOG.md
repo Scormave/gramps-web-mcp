@@ -207,6 +207,13 @@ their entire read/modify/write sequence against each other. HTTP write throttlin
 still applies. This is not a transaction or a lock against external API clients,
 other server processes, creates, or deletes.
 
+On Gramps Web API 3.26 and later, updates to a record send its original ETag
+in `If-Match`. If Gramps Web reports a conflict (HTTP 412), read the record
+with `get_object` and review the edit before retrying. On older APIs or when
+the response lacks a strong ETag, the tool rereads the record before writing
+and stops if it has changed. An external edit can still land between that
+check and the write.
+
 ## Identifiers and errors
 
 Parameters that take a handle also accept a Gramps ID. Each such parameter

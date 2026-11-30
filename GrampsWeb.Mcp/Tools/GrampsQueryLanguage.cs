@@ -32,21 +32,8 @@ internal static class GrampsQueryLanguage
     /// </summary>
     public static async Task<bool> HasMatchesQueryAsync(GrampsApiClient client)
     {
-        JsonElement metadata;
-        try
-        {
-            metadata = await client.GetAsync<JsonElement>("/api/metadata/");
-        }
-        catch (GrampsApiException)
-        {
-            return true;
-        }
-
-        return !(metadata.ValueKind == JsonValueKind.Object
-                 && metadata.TryGetProperty("gramps_webapi", out var api) && api.ValueKind == JsonValueKind.Object
-                 && api.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
-                 && UndoTools.ParseVersion(version.GetString()!) is { } parsed
-                 && parsed < MatchesQuerySince);
+        var version = GrampsApiClientExtensions.ParseVersion(await client.ReadServerVersionAsync());
+        return version is null || version >= MatchesQuerySince;
     }
 
     /// <summary>The rules argument of a list endpoint: one MatchesQuery rule with <paramref name="expression"/>.</summary>

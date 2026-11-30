@@ -21,10 +21,12 @@ internal sealed class GrampsObjectPatch
     private static readonly string[] ResponseOnlyKeys = ["extended", "profile", "backlinks", "formatted"];
 
     private readonly string _path;
+    private readonly GrampsJsonResponse _original;
 
-    private GrampsObjectPatch(string path, JsonObject root)
+    private GrampsObjectPatch(string path, GrampsJsonResponse original, JsonObject root)
     {
         _path = path;
+        _original = original;
         Root = root;
     }
 
@@ -38,20 +40,27 @@ internal sealed class GrampsObjectPatch
     /// <summary>GETs the object at <paramref name="path"/>; <c>null</c> when Gramps answers 404.</summary>
     public static async Task<GrampsObjectPatch?> LoadAsync(GrampsApiClient client, string path)
     {
-        var element = await client.GetJsonOrNullIfNotFoundAsync(path);
-        if (element is null)
+        GrampsJsonResponse original;
+        try
+        {
+            original = await client.GetObjectForUpdateAsync(path);
+        }
+        catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
             return null;
-        if (JsonNode.Parse(element.Value.GetRawText()) is not JsonObject root)
+        }
+        var node = JsonNode.Parse(original.Body);
+        if (node is not JsonObject root)
             throw new GrampsApiException(HttpStatusCode.BadGateway,
-                $"Gramps returned {element.Value.ValueKind} instead of an object for {path}; nothing was changed.");
+                $"Gramps returned {node?.GetValueKind() ?? JsonValueKind.Null} instead of an object for {path}; nothing was changed.");
 
         foreach (var key in ResponseOnlyKeys)
             root.Remove(key);
-        return new GrampsObjectPatch(path, root);
+        return new GrampsObjectPatch(path, original, root);
     }
 
     /// <summary>PUTs the patched object back to the path it was loaded from.</summary>
-    public Task SaveAsync(GrampsApiClient client) => client.PutMutationAsync(_path, Root);
+    public Task SaveAsync(GrampsApiClient client) => client.PutMutationAsync(_path, Root, _original);
 
     /// <summary>Sets <paramref name="key"/> when <paramref name="value"/> is not null; null keeps the stored value.</summary>
     public void Set<T>(string key, T? value)

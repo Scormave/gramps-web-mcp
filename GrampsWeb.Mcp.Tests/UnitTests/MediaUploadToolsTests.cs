@@ -55,7 +55,9 @@ public class MediaUploadToolsTests : IDisposable
             .. ChecksumLookup,
             "POST /api/media/",
             "GET /api/media/h-new",
+            "GET /api/media/h-new", // Recheck before PUT when the server sends no ETag.
             "PUT /api/media/h-new",
+            "GET /api/people/h-person",
             "GET /api/people/h-person",
             "PUT /api/people/h-person",
         ], server.Requests);
@@ -196,6 +198,7 @@ public class MediaUploadToolsTests : IDisposable
             "GET /api/media/h-media-000000001",
             .. ChecksumLookup,
             "PUT /api/media/h-media-000000001/file",
+            "GET /api/media/h-media-000000001",
             "GET /api/media/h-media-000000001",
             "PUT /api/media/h-media-000000001",
         ], server.Requests);
