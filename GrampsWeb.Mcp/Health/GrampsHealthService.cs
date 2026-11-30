@@ -11,7 +11,8 @@ namespace GrampsWeb.Mcp.Health;
 /// Verifies that the configured Gramps Web API is reachable, accepts credentials and is not older than
 /// <see cref="GrampsServerVersion.Minimum"/>. The token comes from
 /// the shared <see cref="GrampsAuthTokenProvider"/>, so a check logs in only when the cached token is
-/// missing, expiring, or rejected; Gramps Web rate-limits its token route.
+/// missing, expiring, or rejected; Gramps Web rate-limits its token route. The metadata it reads seeds
+/// <see cref="GrampsMetadataCache"/>, so the first write with the same token needs no tree check request.
 /// </summary>
 public sealed class GrampsHealthService
 {
@@ -19,17 +20,20 @@ public sealed class GrampsHealthService
     private readonly GrampsConfig _config;
     private readonly GrampsAuthTokenProvider _tokenProvider;
     private readonly ILogger<GrampsHealthService> _logger;
+    private readonly GrampsMetadataCache? _metadataCache;
 
     public GrampsHealthService(
         HttpClient httpClient,
         GrampsConfig config,
         GrampsAuthTokenProvider tokenProvider,
-        ILogger<GrampsHealthService> logger)
+        ILogger<GrampsHealthService> logger,
+        GrampsMetadataCache? metadataCache = null)
     {
         _httpClient = httpClient;
         _config = config;
         _tokenProvider = tokenProvider;
         _logger = logger;
+        _metadataCache = metadataCache;
 
         _httpClient.BaseAddress = new Uri(_config.ApiUrl);
         _httpClient.Timeout = TimeSpan.FromSeconds(30);
@@ -39,22 +43,10 @@ public sealed class GrampsHealthService
     {
         try
         {
-            var metadata = await GetMetadataAsync(cancellationToken);
-            var treeName = TryGetString(metadata, "database", "name");
-            var treeDatabaseId = TryGetString(metadata, "database", "id");
-            var grampsVersion = TryGetString(metadata, "gramps", "version");
-            var apiVersion = GrampsServerVersion.ReadApiVersion(metadata);
-            var unsupported = GrampsServerVersion.UnsupportedMessage(apiVersion);
-
-            return new GrampsConnectivityStatus(
-                IsHealthy: unsupported is null,
-                ApiUrl: _config.ApiUrl,
-                ConfiguredTreeId: _config.TreeId,
-                TreeName: treeName,
-                TreeDatabaseId: treeDatabaseId,
-                GrampsVersion: grampsVersion,
-                ApiVersion: apiVersion,
-                Error: unsupported);
+            var (accessToken, body) = await GetMetadataAsync(cancellationToken);
+            var metadata = GrampsServerMetadata.Parse(body);
+            _metadataCache?.Set(accessToken, metadata);
+            return GrampsConnectivityStatus.FromMetadata(_config, metadata);
         }
         catch (Exception ex) when (ex is GrampsApiException or HttpRequestException or TaskCanceledException
                                        or JsonException or InvalidOperationException)
@@ -69,17 +61,17 @@ public sealed class GrampsHealthService
         }
     }
 
-    private async Task<JsonElement> GetMetadataAsync(CancellationToken cancellationToken)
+    /// <summary>The metadata body and the access token that read it.</summary>
+    private async Task<(string AccessToken, string Body)> GetMetadataAsync(CancellationToken cancellationToken)
     {
         var accessToken = await _tokenProvider.GetAccessTokenAsync();
-        var body = await ReadMetadataAsync(accessToken, cancellationToken);
-        // The server rejected the cached token, e.g. after its SECRET_KEY changed: replace it once.
-        body ??= await ReadMetadataAsync(
-                     await _tokenProvider.ReplaceRejectedAccessTokenAsync(accessToken), cancellationToken)
-                 ?? throw new InvalidOperationException("Failed to read metadata: the access token was rejected");
+        if (await ReadMetadataAsync(accessToken, cancellationToken) is { } body)
+            return (accessToken, body);
 
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.Clone();
+        // The server rejected the cached token, e.g. after its SECRET_KEY changed: replace it once.
+        accessToken = await _tokenProvider.ReplaceRejectedAccessTokenAsync(accessToken);
+        return (accessToken, await ReadMetadataAsync(accessToken, cancellationToken)
+                             ?? throw new InvalidOperationException("Failed to read metadata: the access token was rejected"));
     }
 
     /// <summary>
@@ -98,16 +90,5 @@ public sealed class GrampsHealthService
             throw new InvalidOperationException($"Failed to read metadata: {response.StatusCode}");
 
         return await response.Content.ReadAsStringAsync(cancellationToken);
-    }
-
-    private static string? TryGetString(JsonElement root, string objectProperty, string childProperty)
-    {
-        if (!root.TryGetProperty(objectProperty, out var obj) || obj.ValueKind != JsonValueKind.Object)
-            return null;
-
-        if (!obj.TryGetProperty(childProperty, out var value) || value.ValueKind != JsonValueKind.String)
-            return null;
-
-        return value.GetString();
     }
 }

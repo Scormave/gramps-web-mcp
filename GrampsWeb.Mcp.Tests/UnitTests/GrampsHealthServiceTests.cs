@@ -21,7 +21,7 @@ public class GrampsHealthServiceTests
 
         Assert.True(status.IsHealthy);
         Assert.Equal("https://gramps.example", status.ApiUrl);
-        Assert.Equal("configured-tree", status.ConfiguredTreeId);
+        Assert.Equal("5f850009", status.ConfiguredTreeId);
         Assert.Equal("Example Tree", status.TreeName);
         Assert.Equal("5f850009", status.TreeDatabaseId);
         Assert.Equal("6.0.0", status.GrampsVersion);
@@ -160,7 +160,7 @@ public class GrampsHealthServiceTests
         ApiUrl: "https://gramps.example",
         Username: "owner",
         Password: "secret",
-        TreeId: "configured-tree",
+        TreeId: "5f850009",
         RefreshToken: refreshToken);
 
     private static GrampsAuthTokenProvider CreateTokenProvider(RecordingHandler handler, GrampsConfig config) =>

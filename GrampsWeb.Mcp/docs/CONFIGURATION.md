@@ -16,7 +16,18 @@ one the extension's setup form starts with where that differs.
 | `GRAMPS_USERNAME` | API user name | — |
 | `GRAMPS_PASSWORD` | API password | — |
 | `GRAMPS_REFRESH_TOKEN` | Used instead of the user name and password; see [Refresh token instead of a password](#refresh-token-instead-of-a-password) | — |
-| `GRAMPS_TREE_ID` | Tree UUID on that server | — |
+| `GRAMPS_TREE_ID` | Tree ID of the intended tree: **Settings → System Information** in Gramps Web, or the exact `database.id` from `GET /api/metadata/` | — |
+
+- Before each write, the server checks the tree selected by the Gramps Web
+  credentials. A different or unverifiable ID blocks the write. On a mismatch
+  the tool reports both IDs and `GET /health` returns HTTP 503. Read tools
+  can still access the tree selected by the credentials.
+- The check reads `GET /api/metadata/` once per access token, which Gramps
+  Web replaces every 15 minutes by default. The health check and the API
+  version lookup share that response, so most writes send no extra
+  request.
+- On a mismatch, the startup log and the blocked write report the
+  `database.id` that the server returned.
 
 All outgoing requests to Gramps Web, including authentication, media downloads,
 and health checks, automatically identify this application with
@@ -48,6 +59,10 @@ the user or rotating the Gramps Web secret key invalidates it.
 | `GRAMPS_MUTATION_SERIALIZE` | Runs create/update/delete HTTP calls one at a time in this process, and protects the complete read/modify/write sequence of update tools against other such calls | `true` |
 | `GRAMPS_MUTATION_MIN_INTERVAL_MS` | Minimum pause between mutation HTTP calls, in milliseconds | `0` (the Claude Desktop extension: `250`) |
 
+- `GRAMPS_READ_ONLY` accepts `true` or `1` for read-only access and `false`
+  or `0` for read-write access. Letter case and surrounding whitespace are
+  ignored. An unset or blank value uses the server default (`false`). Any other
+  value stops the server at startup with a configuration error.
 - Write serialization and the optional interval protect typical Gramps Web
   SQLite trees from agent write bursts.
 - The write gate is **in-process only**. It does not coordinate across multiple
@@ -139,6 +154,9 @@ configuration error without downloading bytes. The same setting switches
 Prefer `get_media_image(mode: "thumbnail")` or `gramps://media/{handle}/thumbnail/{size}` for AI
 analysis. Full files can be large and sensitive, carry their original metadata,
 and are still subject to the size and private-record checks.
+
+Media reads have one 30-second deadline from the initial lookup through the
+last byte of the file. Cancelling the MCP request also stops the download.
 
 `GRAMPS_MEDIA_MAX_BYTES` limits what is returned to the client. To render a
 thumbnail, the server downloads the original from Gramps Web into memory, up to

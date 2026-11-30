@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using GrampsWeb.Mcp.Models;
 using Xunit;
 
 namespace GrampsWeb.Mcp.IntegrationTests;
@@ -80,6 +82,32 @@ public sealed class AuthenticationTests(GrampsWebFixture gramps)
 
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         Assert.Equal(["/api/token/", "/api/token/refresh/"], session.TokenRequests.Paths);
+    }
+
+    [IntegrationFact]
+    public async Task WritesRequireTheConfiguredTree()
+    {
+        var wrongId = Guid.NewGuid().ToString();
+        await using var wrongTree = await gramps.StartSessionAsync(gramps.Config with { TreeId = wrongId });
+        var api = gramps.Session.GrampsApi;
+        var before = await api.GetAsync<JsonElement[]>("/api/notes/?keys=handle");
+        var text = TestNames.Unique("TreeCheck");
+        var rejected = await wrongTree.CallToolAsync("create_records", new { notes = new[] { new { key = "note", text } } });
+        var after = await api.GetAsync<JsonElement[]>("/api/notes/?keys=handle");
+        Assert.Equal(before.Length, after.Length);
+        Assert.True(rejected.IsError, McpSession.TextOf(rejected));
+        Assert.Contains(wrongId, McpSession.TextOf(rejected));
+        Assert.Contains(gramps.TreeId, McpSession.TextOf(rejected));
+        using var unhealthy = await wrongTree.Http.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unhealthy.StatusCode);
+
+        var note = await gramps.Session.CreateAsync("notes", new { text });
+        var updateError = await wrongTree.CallErrorAsync("update_note", new { identifier = note.Handle, appendText = "Wrong tree edit" });
+        Assert.Contains(gramps.TreeId, updateError);
+        var saved = await api.GetAsync<GrampsNote>($"/api/notes/{note.Handle}");
+        Assert.Equal(text, saved.Text);
+        var read = await wrongTree.CallAsync("get_records", new { identifiers = new[] { note.Handle }, objectType = "note" });
+        Assert.Contains(text, read);
     }
 
     [IntegrationFact]

@@ -56,6 +56,12 @@ public sealed class GrampsStartupHostedService : IHostedService
                 return;
             }
 
+            if (status.TreeDatabaseId is not null)
+            {
+                _logger.LogError("Gramps Web tree check failed: {Error}", status.Error);
+                return;
+            }
+
             if (attempt == MaxAttempts)
             {
                 _logger.LogError(
@@ -99,11 +105,6 @@ public sealed class GrampsStartupHostedService : IHostedService
     private void LogConnected(GrampsConnectivityStatus status)
     {
         var treeLabel = status.TreeName ?? status.ConfiguredTreeId;
-        if (status.TreeDatabaseId is not null && status.TreeDatabaseId != status.ConfiguredTreeId)
-        {
-            treeLabel = $"{treeLabel} (database id {status.TreeDatabaseId})";
-        }
-
         _logger.LogInformation(
             "Connected to Gramps Web at {ApiUrl} (tree: {Tree}, configured GRAMPS_TREE_ID={TreeId})",
             status.ApiUrl,

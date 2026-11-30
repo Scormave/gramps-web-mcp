@@ -15,13 +15,16 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton(new MutationGate(config));
         services.AddSingleton(new GrampsTypeVocabularies());
         services.AddSingleton(new GrampsServerVersion());
+        var metadataCache = new GrampsMetadataCache();
+        services.AddSingleton(metadataCache);
         services.AddHttpClient(nameof(GrampsAuthTokenProvider), GrampsUserAgent.Configure);
         services.AddSingleton(sp =>
             new GrampsAuthTokenProvider(
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GrampsAuthTokenProvider)),
                 config,
                 sp.GetRequiredService<ILogger<GrampsAuthTokenProvider>>()));
-        services.AddHttpClient<GrampsApiClient>(GrampsUserAgent.Configure);
+        services.AddHttpClient<GrampsApiClient>(GrampsUserAgent.Configure)
+            .AddHttpMessageHandler(() => new GrampsTreeWriteHandler(config, metadataCache));
         services.AddHttpClient<GrampsHealthService>(GrampsUserAgent.Configure);
         services.AddSingleton<MediaDownloader>();
         return services;

@@ -54,7 +54,9 @@ public class MediaUploadToolsTests : IDisposable
             .. ChecksumLookup,
             "POST /api/media/",
             "GET /api/media/h-new",
+            "GET /api/media/h-new", // Recheck before PUT when the server sends no ETag.
             "PUT /api/media/h-new",
+            "GET /api/people/h-person",
             "GET /api/people/h-person",
             "PUT /api/people/h-person",
         ], server.Requests);
@@ -163,9 +165,36 @@ public class MediaUploadToolsTests : IDisposable
 
         var result = await MediaTools.UploadMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config());
 
-        Assert.True(server.Saved["/api/media/h-new"]["private"]!.GetValue<bool>());
+        var record = Assert.Single(server.Saved).Value;
+        Assert.True(record["private"]!.GetValue<bool>());
+        Assert.Equal(JpegChecksum, record["checksum"]!.GetValue<string>());
+        Assert.Contains($"PUT /api/media/{record["handle"]}/file?uploadmissing=true", server.Requests);
+        Assert.Equal(Jpeg, server.UploadBytes);
         Assert.Contains("Next steps", result);
         Assert.Contains("attached_to: none", result);
+    }
+
+    [Fact]
+    public async Task PrivateCreate_StopsBeforeSendingBytes_WhenGrampsDoesNotConfirmPrivacy()
+    {
+        var server = new FakeGramps { IgnorePrivate = true };
+        var ex = await Assert.ThrowsAsync<McpException>(() =>
+            MediaTools.UploadMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config()));
+
+        Assert.Contains("did not confirm a private media record", ex.Message);
+        Assert.Null(server.UploadBytes);
+    }
+
+    [Fact]
+    public async Task PrivateCreate_RejectsAPublicDuplicateEvenWhenTheFirstMatchIsPrivate()
+    {
+        var server = new FakeGramps { StoredByChecksum = """[{"handle":"first","private":true},{"handle":"second","gramps_id":"O0012","private":false}]""" };
+        var ex = await Assert.ThrowsAsync<McpException>(() =>
+            MediaTools.UploadMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config()));
+
+        Assert.Contains("public media O0012", ex.Message);
+        Assert.Empty(server.Saved);
+        Assert.Null(server.UploadBytes);
     }
 
     [Fact]
@@ -193,6 +222,7 @@ public class MediaUploadToolsTests : IDisposable
             "GET /api/media/h-media-000000001",
             .. ChecksumLookup,
             "PUT /api/media/h-media-000000001/file",
+            "GET /api/media/h-media-000000001",
             "GET /api/media/h-media-000000001",
             "PUT /api/media/h-media-000000001",
         ], server.Requests);
@@ -469,6 +499,8 @@ public class MediaUploadToolsTests : IDisposable
 
         public bool UploadTimesOut { get; init; }
 
+        public bool IgnorePrivate { get; init; }
+
         public byte[]? UploadBytes { get; private set; }
 
         public string? UploadContentType { get; private set; }
@@ -498,6 +530,24 @@ public class MediaUploadToolsTests : IDisposable
                 return Objects.TryGetValue(path, out var stored) ? Json(stored) : NotFound();
             }
 
+            if (request.Method == HttpMethod.Post && path == "/api/objects/")
+            {
+                var objects = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsArray();
+                var media = Assert.Single(objects)!.AsObject();
+                var recordPath = $"/api/media/{media["handle"]}";
+                media["gramps_id"] = "O0042";
+                if (IgnorePrivate)
+                    media["private"] = false;
+                Saved[recordPath] = media;
+                Objects[recordPath] = media.ToJsonString();
+                return Json(new JsonArray(new JsonObject { ["_class"] = "Media", ["new"] = media.DeepClone() }).ToJsonString(), HttpStatusCode.Created);
+            }
+            if (path.EndsWith("/file?uploadmissing=true", StringComparison.Ordinal))
+            {
+                UploadBytes = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
+                Assert.Equal($"\"{JpegChecksum}\"", request.Headers.IfMatch.Single().Tag);
+                return Json("[]");
+            }
             if (path is "/api/media/" || path.EndsWith("/file", StringComparison.Ordinal))
             {
                 if (UploadTimesOut)

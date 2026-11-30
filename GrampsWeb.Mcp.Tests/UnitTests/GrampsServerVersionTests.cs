@@ -49,11 +49,9 @@ public class GrampsServerVersionTests
     [InlineData("""{"gramps_webapi": {}}""", null)]
     [InlineData("""{"gramps": {"version": "6.0.0"}}""", null)]
     [InlineData("""[]""", null)]
-    public void ReadApiVersion_ReadsTheWebApiVersion(string metadata, string? expected)
+    public void MetadataParse_ReadsTheWebApiVersion(string metadata, string? expected)
     {
-        using var doc = JsonDocument.Parse(metadata);
-
-        Assert.Equal(expected, GrampsServerVersion.ReadApiVersion(doc.RootElement));
+        Assert.Equal(expected, GrampsServerMetadata.Parse(metadata).ApiVersion);
     }
 
     [Fact]
@@ -124,7 +122,7 @@ public class GrampsServerVersionTests
     public async Task ConcurrentCalls_ShareOneRead()
     {
         var check = new GrampsServerVersion();
-        var reply = new TaskCompletionSource<string>();
+        var reply = new TaskCompletionSource<GrampsServerMetadata>();
         var reads = 0;
 
         var calls = Enumerable.Range(0, 4)
@@ -134,7 +132,7 @@ public class GrampsServerVersionTests
                 return reply.Task;
             }))
             .ToList();
-        reply.SetResult("""{"gramps_webapi": {"version": "3.24.0"}}""");
+        reply.SetResult(GrampsServerMetadata.Parse("""{"gramps_webapi": {"version": "3.24.0"}}"""));
         await Task.WhenAll(calls);
 
         Assert.Equal(1, reads);
@@ -191,13 +189,28 @@ public class GrampsServerVersionTests
         Assert.Equal(["POST /api/token/", "GET /api/people/h1"], handler.Requests);
     }
 
-    private static Task<string> Read(ref int reads, string metadata)
+    [Fact]
+    public async Task Client_ChecksTheMetadataCachedForItsToken()
     {
-        reads++;
-        return Task.FromResult(metadata);
+        // The health check and the write tree check cache the metadata they read for the access token.
+        var handler = new VersionServer("3.24.0");
+        var cache = new GrampsMetadataCache();
+        cache.Set("token", GrampsServerMetadata.Parse("""{"gramps_webapi": {"version": "3.22.1"}}"""));
+
+        await Assert.ThrowsAsync<UnsupportedGrampsServerException>(
+            () => CreateClient(handler, new GrampsServerVersion(), cache).GetAsync<JsonElement>("/api/people/h1"));
+
+        Assert.Equal(["POST /api/token/"], handler.Requests);
     }
 
-    private static GrampsApiClient CreateClient(VersionServer handler, GrampsServerVersion? serverVersion)
+    private static Task<GrampsServerMetadata> Read(ref int reads, string metadata)
+    {
+        reads++;
+        return Task.FromResult(GrampsServerMetadata.Parse(metadata));
+    }
+
+    private static GrampsApiClient CreateClient(
+        VersionServer handler, GrampsServerVersion? serverVersion, GrampsMetadataCache? metadataCache = null)
     {
         var config = new GrampsConfig(
             ApiUrl: "https://gramps-web.test",
@@ -211,7 +224,8 @@ public class GrampsServerVersionTests
             config,
             NullLogger<GrampsApiClient>.Instance,
             tokenProvider,
-            serverVersion: serverVersion);
+            serverVersion: serverVersion,
+            metadataCache: metadataCache);
     }
 
     /// <summary>

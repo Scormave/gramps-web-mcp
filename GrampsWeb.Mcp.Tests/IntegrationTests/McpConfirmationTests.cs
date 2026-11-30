@@ -200,6 +200,7 @@ public class McpConfirmationTests
             return Task.FromResult(path switch
             {
                 "/api/token/" => Json("""{"access_token":"token","refresh_token":"refresh","expires_in":900}"""),
+                "/api/metadata/" => Json("""{"database":{"id":"tree"}}"""),
                 "/api/notes/?gramps_id=N0001&pagesize=1" => Json("""[{"handle": "n1"}]"""),
                 "/api/notes/n1?keys=handle,gramps_id,change,backlinks&backlinks=true" => Json("""{"handle": "n1", "gramps_id": "N0001", "change": 1, "backlinks": {}}"""),
                 "/api/notes/n1" => Json("""{"handle": "n1", "gramps_id": "N0001", "text": "A new note", "type": "General"}"""),

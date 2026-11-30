@@ -184,6 +184,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on to Gramps Web unchanged
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
+- `get_media_image` and the file and thumbnail resources did not honor
+  cancellation, and their 30-second timeout did not cover the whole
+  download: a transfer that stalled after sending its headers held the
+  connection. One deadline now runs through the last byte
+- `find_duplicates` with `person` missed that person when their record
+  fell outside the first 20,000 people; it now reads them directly, and a
+  limited scan reports how many candidate records it covered
+- The Gramps ID lookup cache had no size limit and kept failed lookups; it
+  now holds up to 1,024 IDs that returned a handle, and missing IDs and
+  failed requests can be retried at once
+- A batch-local reference such as `#footnote` outside `create_records` was
+  saved as is: `update_source` could store the literal key in its list of
+  linked notes. Tools now reject it
+- Writes did not check `GRAMPS_TREE_ID`. They now require Gramps Web to
+  confirm it; a mismatch reports both IDs and makes the health check
+  unhealthy. The check reads `GET /api/metadata/` once per access token
+  and shares it with the health check and the minimum API version check.
+  The docs and the Claude Desktop setting describe the ID as that
+  `database.id`, not a UUID, shown under **Settings → System Information**
+- A typo in `GRAMPS_READ_ONLY` silently enabled writes; it now stops the
+  server at startup, and surrounding whitespace is ignored
+- Gramps IDs that differ only by case, such as `S_Abc` and `S_ABC`, could
+  resolve to the same record, so a read or update of one could target the
+  other
+- An update could overwrite an edit another client saved in the meantime.
+  Record updates now send `If-Match` on Gramps Web API 3.26 and later, and
+  a stale update reports a conflict; on older servers or without a strong
+  ETag, the tool rechecks the record right before writing
+- A private `upload_media` sent the file before the record was private.
+  It now saves and verifies the private record first, an interrupted
+  upload can be retried on the same record, and a public record with the
+  same checksum causes a conflict. `update_media` with `isPrivate: true`
+  also makes the record private before sending a replacement file
 
 ## [2.11.4] - 2026-11-23
 

@@ -83,18 +83,38 @@ public sealed class RecordTests(GrampsWebFixture gramps)
         var source = await Session.CreateAsync("sources", new { title });
         // A tree can set its own ID format in the Gramps preferences; the MCP tools cannot, so set it as Gramps does.
         var customId = "S_" + TestNames.Surname().ToUpperInvariant();
+        Task<string> ListCitations() => Session.CallAsync("list_records", new { objectType = "citations", sourceHandle = customId });
+        var missing = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => ListCitations()));
+        Assert.All(missing, result => Assert.StartsWith($"Source not found: {customId}", result));
         await SetGrampsIdAsync("sources", source.Handle, customId);
 
         var citation = await Session.CreateAsync("citations", new { sourceHandle = customId, page = "f. 3" });
 
-        var citations = await Session.CallAsync("list_records", new { objectType = "citations", sourceHandle = customId });
+        var citations = await ListCitations();
         Assert.Contains("Total: 1", citations);
         Assert.Contains(citation.Handle, citations);
         var read = await Session.CallAsync("get_records", new { identifiers = new[] { customId }, objectType = "source" });
         Assert.Contains(title, read);
         Assert.Contains(source.Handle, read);
-        var missing = await Session.CallAsync("list_records", new { objectType = "citations", sourceHandle = "S_" + TestNames.Surname() });
-        Assert.StartsWith("Source not found: S_", missing);
+    }
+
+    [IntegrationFact]
+    public async Task UpdateSource_ChangesOnlyTheSourceWithTheExactGrampsId()
+    {
+        var originalTitle = TestNames.Unique("register");
+        var mixedCase = await Session.CreateAsync("sources", new { title = originalTitle });
+        var upperCase = await Session.CreateAsync("sources", new { title = TestNames.Unique("census") });
+        await SetGrampsIdAsync("sources", mixedCase.Handle, "S_Abc");
+        await SetGrampsIdAsync("sources", upperCase.Handle, "S_ABC");
+
+        Task<string> ReadSource(string identifier) => Session.CallAsync("get_records", new { identifiers = new[] { identifier }, objectType = "source" });
+        Assert.Contains(mixedCase.Handle, await ReadSource("S_Abc"));
+        var newTitle = TestNames.Unique("revised");
+        await Session.CallAsync("update_source", new { identifier = "S_ABC", title = newTitle });
+
+        Assert.Contains(originalTitle, await ReadSource(mixedCase.Handle));
+        Assert.Contains(newTitle, await ReadSource(upperCase.Handle));
+        Assert.Contains(upperCase.Handle, await ReadSource("S_ABC"));
     }
 
     /// <summary>Gives a record another Gramps ID through the Gramps Web API, as the Gramps Web front end saves it.</summary>

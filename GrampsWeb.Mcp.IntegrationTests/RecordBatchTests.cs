@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -74,6 +75,39 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task FootnoteKey_LinksWithinBatchAndCannotChangeSourceOutsideIt()
+    {
+        const string key = "#footnote";
+        var batch = await Session.CallAsync("create_records", new
+        {
+            notes = new[] { new { key = "footnote", text = "Original footnote" } },
+            sources = new[] { new { key = "book", title = "Original register", noteHandles = new[] { key } } }
+        });
+        var source = Record(batch, "book");
+        var note = Record(batch, "footnote");
+        var path = $"/api/sources/{source.Handle}";
+        var before = await Session.GrampsApi.GetAsync<JsonElement>(path);
+        Assert.Equal(note.Handle, Assert.Single(before.GetProperty("note_list").EnumerateArray()).GetString());
+
+        var result = await Session.CallToolAsync("update_source", new
+        {
+            identifier = source.Handle, title = "Changed register", noteHandles = new[] { key }
+        });
+        var after = await Session.GrampsApi.GetAsync<JsonElement>(path);
+        Assert.True(JsonElement.DeepEquals(before, after), $"Stored source after update_source: {after}");
+        Assert.True(result.IsError, McpSession.TextOf(result));
+        var error = McpSession.TextOf(result);
+        Assert.Contains("noteHandles", error);
+        Assert.Contains(key, error);
+        Assert.Contains("create_records", error);
+
+        await Session.CallAsync("update_source", new { identifier = source.Handle, title = key, noteHandles = new[] { note.Handle } });
+        var saved = await Session.GrampsApi.GetAsync<JsonElement>(path);
+        Assert.Equal(key, saved.GetProperty("title").GetString());
+        Assert.Equal(note.Handle, Assert.Single(saved.GetProperty("note_list").EnumerateArray()).GetString());
+    }
+
+    [IntegrationFact]
     public async Task Undo_OfCreateRecords_RemovesEveryRecord()
     {
         var surname = TestNames.Surname();
@@ -87,7 +121,7 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
             },
             families = new[] { new { key = "family", fatherHandle = "#ivan", childRefs = new[] { "#anna" } } }
         });
-        var transaction = await LatestTransactionAsync();
+        var transaction = Assert.IsType<int>(await LatestTransactionAsync());
 
         // The family links both people back in the same transaction, which must not count as a later change.
         var check = await Session.CallAsync("undo_change", new { transactionId = transaction, dryRun = true });
@@ -145,9 +179,11 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
         return (match.Groups[1].Value, match.Groups[2].Value);
     }
 
-    private async Task<int> LatestTransactionAsync()
+    private async Task<int?> LatestTransactionAsync()
     {
         var changes = await Session.CallAsync("get_recent_changes", new { limit = 1 });
+        if (changes.Contains("No recent changes found.", StringComparison.Ordinal))
+            return null;
         var match = Regex.Match(changes, @"\[transaction: (\d+)\]");
         Assert.True(match.Success, $"No transaction number in:\n{changes}");
         return int.Parse(match.Groups[1].Value);

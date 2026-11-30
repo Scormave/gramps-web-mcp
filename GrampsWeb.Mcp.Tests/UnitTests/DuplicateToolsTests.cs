@@ -197,7 +197,7 @@ public class DuplicateToolsTests
         var text = DuplicateTools.Format(DuplicateTools.Scan(people), people, 30000, null, null, 20, 0);
 
         Assert.Contains("Compared 1 person; left out 1 without a given name, or with neither a surname nor a patronymic.", text);
-        Assert.Contains("Read the first 2 of 30000 people; pairs with the others are not shown.", text);
+        Assert.Contains("Searched the first 2 of 30000 people for duplicate candidates.", text);
         Assert.Contains("No possible duplicates or similar pairs.", text);
     }
 
@@ -237,6 +237,32 @@ public class DuplicateToolsTests
         Assert.Contains(handler.Requests, r => r.StartsWith("/api/people/?gramps_id=I0002", StringComparison.Ordinal));
         Assert.Contains("Only pairs with Образцов, Иван (I0002) [handle: h-b]", text);
         Assert.Contains("1 possible duplicate and 0 similar pairs; showing 1–1.", text);
+        Assert.Contains("Compared 3 people.", text);
+    }
+
+    [Theory]
+    [InlineData("I20001", 20002)]
+    [InlineData("target-handle-00001", null)]
+    public async Task FindDuplicates_RequestedPersonBeyondScanLimit_MatchesLastCandidate(
+        string identifier, int? reportedTotal)
+    {
+        const int limit = DuplicateTools.MaxPeople;
+        var people = Enumerable.Range(1, limit - 1).Select(i => $$"""{"handle":"unnamed-{{i}}"}""")
+            .Append(Person("last-candidate", "I20000", "Anna", "Nováková", birth: "1880"))
+            .Append(Person("target-handle-00001", "I20001", "Anna", "Nováková", birth: "1881"))
+            .Append(Person("outside-candidate", "I20002", "Anna", "Nováková", birth: "1881"));
+        var handler = new PeopleHandler(reportedTotal, people.Chunk(DuplicateTools.PageSize).Select(PeopleJson).ToArray());
+
+        var text = await DuplicateTools.FindDuplicates(identifier, client: CreateClient(handler));
+
+        Assert.Contains("Only pairs with Nováková, Anna (I20001) [handle: target-handle-00001]", text);
+        Assert.Contains("1 possible duplicate and 0 similar pairs", text);
+        Assert.Contains("[handle: last-candidate]", text);
+        Assert.DoesNotContain("outside-candidate", text);
+        Assert.Contains(reportedTotal.HasValue
+            ? "Searched the first 20000 of 20002 people for duplicate candidates."
+            : "Searched the first 20000 people for duplicate candidates. The tree size is unknown.", text);
+        Assert.Equal(limit / DuplicateTools.PageSize, handler.Requests.Count(r => r.Contains("&page=")));
     }
 
     [Fact]
@@ -250,7 +276,8 @@ public class DuplicateToolsTests
             DuplicateTools.FindDuplicatesAsync("h-missing", null, 20, 0, CreateClient(handler)));
 
         Assert.Contains("surname needs at least two letters", shortSurname.Message);
-        Assert.Contains("h-missing", unknown.Message);
+        Assert.Contains("Person not found: h-missing", unknown.Message);
+        Assert.DoesNotContain(handler.Requests, r => r.Contains("&page="));
     }
 
     /// <summary>
@@ -320,10 +347,9 @@ public class DuplicateToolsTests
     }
 
     /// <summary>
-    /// Serves <paramref name="pages"/> to the scan with <paramref name="total"/> as X-Total-Count, and a Gramps ID
-    /// lookup from the first page; records the requests.
+    /// Serves the candidate pages and looks up an individual across all pages by Gramps ID or handle.
     /// </summary>
-    private sealed class PeopleHandler(int total, params string[] pages) : HttpMessageHandler
+    private sealed class PeopleHandler(int? total, params string[] pages) : HttpMessageHandler
     {
         private readonly ConcurrentQueue<string> _requests = new();
 
@@ -339,20 +365,28 @@ public class DuplicateToolsTests
             if (path.StartsWith("/api/people/?gramps_id=", StringComparison.Ordinal))
             {
                 var id = path["/api/people/?gramps_id=".Length..path.IndexOf('&')];
-                var found = JsonNode.Parse(pages[0])!.AsArray().Where(p => (string?)p!["gramps_id"] == id);
-                return Json(new JsonArray([.. found.Select(p => p!.DeepClone())]).ToJsonString());
+                var found = FindPerson("gramps_id", id);
+                return Json(found == null ? "[]" : PeopleJson(found.ToJsonString()));
             }
 
             if (path.StartsWith("/api/people/?keys=", StringComparison.Ordinal))
             {
                 var page = int.Parse(path[(path.IndexOf("&page=", StringComparison.Ordinal) + "&page=".Length)..].Split('&')[0]);
                 var response = Response(page <= pages.Length ? pages[page - 1] : "[]");
-                response.Headers.Add("X-Total-Count", total.ToString());
+                if (total.HasValue)
+                    response.Headers.Add("X-Total-Count", total.Value.ToString());
                 return Task.FromResult(response);
             }
 
+            if (request.RequestUri.AbsolutePath.StartsWith("/api/people/", StringComparison.Ordinal)
+                && FindPerson("handle", request.RequestUri.Segments.Last()) is { } person)
+                return Json(person.ToJsonString());
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
+
+        private JsonNode? FindPerson(string field, string value) =>
+            pages.SelectMany(page => JsonNode.Parse(page)!.AsArray()).FirstOrDefault(p => (string?)p![field] == value);
 
         private static Task<HttpResponseMessage> Json(string json) => Task.FromResult(Response(json));
 

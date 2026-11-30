@@ -52,7 +52,8 @@ public class GrampsUserAgentTests
         {
             ("POST", "/api/token/"),
             ("POST", "/api/token/refresh/"),
-            // The first request checks the server version.
+            // The first request reads metadata once: the version check and the
+            // tree check before writes share it for this access token.
             ("GET", "/api/metadata/"),
             ("GET", "/api/people/"),
             ("POST", "/api/people/"),
@@ -83,6 +84,7 @@ public class GrampsUserAgentTests
             {
                 "/api/token/" => """{"access_token":"access","refresh_token":"refresh","expires_in":0}""",
                 "/api/token/refresh/" => """{"access_token":"refreshed","expires_in":900}""",
+                "/api/metadata/" => """{"database":{"id":"tree"}}""",
                 _ => "{}"
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

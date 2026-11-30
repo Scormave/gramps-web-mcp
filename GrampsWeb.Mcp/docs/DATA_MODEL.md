@@ -117,7 +117,7 @@ in the type its prefix names: `I` person, `F` family, `E` event, `P` place,
 `S` source, `C` citation, `R` repository, `N` note, `O` media.  Tags have no
 Gramps ID and are never looked up.  Only a record whose `gramps_id` equals
 the value counts.  A handle-shaped value is returned as-is, as is an ID no
-record has.  Successful resolutions are cached in `HandleCache` for
+record has.  Successful resolutions are cached in `HandleCache` for up to
 10 minutes per API URL, tree and type.  This allows agents to use either
 identifier format in any tool parameter.
 

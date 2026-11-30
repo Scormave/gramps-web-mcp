@@ -24,38 +24,44 @@ public sealed class GrampsServerVersion
     internal const string MetadataPath = "/api/metadata/";
 
     private readonly Lock _lock = new();
-    private Lazy<Task<string>>? _read;
+    private Lazy<Task<GrampsServerMetadata>>? _read;
     private volatile bool _supported;
 
     /// <summary>
     /// Returns once the server reported a supported version, or none; throws
     /// <see cref="UnsupportedGrampsServerException"/> for an older one. Concurrent callers share one read of
-    /// <c>/api/metadata/</c>. A failed read returns without an answer, so the caller's own request meets the
-    /// server's error and reports it. A failed read or an older version is not kept: the next request reads
-    /// again, and an upgraded server passes without a restart.
+    /// <c>/api/metadata/</c>, which <paramref name="readMetadata"/> may answer from
+    /// <see cref="GrampsMetadataCache"/>. A failed read returns without an answer, so the caller's own
+    /// request meets the server's error and reports it. A failed read or an older version is not kept: the
+    /// next request reads again, and an upgraded server passes without a restart.
     /// </summary>
-    internal async Task EnsureSupportedAsync(Func<Task<string>> readMetadata)
+    internal async Task EnsureSupportedAsync(Func<Task<GrampsServerMetadata>> readMetadata)
     {
         if (_supported)
             return;
 
-        Lazy<Task<string>> read;
+        Lazy<Task<GrampsServerMetadata>> read;
         lock (_lock)
-            read = _read ??= new Lazy<Task<string>>(readMetadata);
+            read = _read ??= new Lazy<Task<GrampsServerMetadata>>(readMetadata);
 
         try
         {
-            string metadata;
+            string? apiVersion;
             try
             {
-                metadata = await read.Value.ConfigureAwait(false);
+                apiVersion = (await read.Value.ConfigureAwait(false)).ApiVersion;
             }
             catch (Exception ex) when (ex is GrampsApiException or HttpRequestException or TaskCanceledException)
             {
                 return;
             }
+            catch (JsonException)
+            {
+                // A reply that is not JSON reports no version.
+                apiVersion = null;
+            }
 
-            if (UnsupportedMessage(ReadApiVersion(metadata)) is { } message)
+            if (UnsupportedMessage(apiVersion) is { } message)
                 throw new UnsupportedGrampsServerException($"{message} Nothing was read or changed.");
             _supported = true;
         }
@@ -82,27 +88,6 @@ public sealed class GrampsServerVersion
               $"{Minimum} or newer. Update Gramps Web ({MinimumGrampsWebRelease} or later), or keep Gramps " +
               "Web MCP 2.x until then."
             : null;
-
-    /// <summary><c>gramps_webapi.version</c> of a <c>/api/metadata/</c> reply, such as "3.24.0"; null without one.</summary>
-    public static string? ReadApiVersion(JsonElement metadata) =>
-        metadata.ValueKind == JsonValueKind.Object
-        && metadata.TryGetProperty("gramps_webapi", out var api) && api.ValueKind == JsonValueKind.Object
-        && api.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
-            ? version.GetString()
-            : null;
-
-    private static string? ReadApiVersion(string metadataJson)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(metadataJson);
-            return ReadApiVersion(doc.RootElement);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>Major and minor of a version such as "3.22.1" or "3.23.0rc1"; null when it has none.</summary>
     public static Version? Parse(string version)

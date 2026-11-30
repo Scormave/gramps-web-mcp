@@ -5,8 +5,8 @@
 #      cp .env.example .env
 # 2. Complete the Gramps Web first-run wizard at http://<host>:5055
 # 3. Set GRAMPS_TREE_ID and either GRAMPS_USERNAME + GRAMPS_PASSWORD or
-#    GRAMPS_REFRESH_TOKEN in .env (tree id is shown in Gramps Web settings or
-#    via GET /api/metadata/).
+#    GRAMPS_REFRESH_TOKEN in .env (the tree ID is shown in Gramps Web under
+#    Settings > System Information, or as database.id in GET /api/metadata/).
 # 4. Start the stack:
 #      docker compose up -d
 #

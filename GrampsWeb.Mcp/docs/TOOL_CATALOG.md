@@ -224,6 +224,13 @@ their entire read/modify/write sequence against each other. HTTP write throttlin
 still applies. This is not a transaction or a lock against external API clients,
 other server processes, creates, or deletes.
 
+On Gramps Web API 3.26 and later, updates to a record send its original ETag
+in `If-Match`. If Gramps Web reports a conflict (HTTP 412), read the record
+with `get_records` and review the edit before retrying. On older APIs or when
+the response lacks a strong ETag, the tool rereads the record before writing
+and stops if it has changed. An external edit can still land between that
+check and the write.
+
 ## Identifiers and errors
 
 Parameters that take a handle also accept a Gramps ID, in the Gramps default
@@ -494,10 +501,12 @@ Records changed or relinked while the card was open are not deleted
 ## Duplicates (`DuplicateTools.cs`) — 1 tool
 
 ### R — `FindDuplicates`
-Find people entered twice across the whole tree. It reads every person with
-their profile (`GET /api/people/?profile=self`, 500 per request, up to 20000
-people), pairs the people where the first word of one's given name is a word
-of the other's, and compares each pair with the rule of the [duplicate check
+Find people entered twice in the tree. It reads up to 20,000 candidate
+profiles in pages of 500. With `person`, it reads that person directly
+and compares them with the candidates even if they fall outside those pages.
+A limited scan reports the number of candidates read and the tree size
+when available. The tool pairs people where the first word of one's given
+name is a word of the other's and compares each pair with the rule of the [duplicate check
 of `create_records`](#duplicate-check): names compare across spellings, Cyrillic
 and Latin letters, and the male, female and daughter's forms of a surname in
 Slavic, Baltic, Greek and Hungarian, alternate names count, and a pair of the
@@ -835,9 +844,13 @@ cannot lead outside. An attached file is downloaded as described in
 [Files attached in the chat](#files-attached-in-the-chat). The type is judged
 from the file's first bytes: JPEG, PNG, GIF, WebP,
 TIFF, BMP or PDF. Gramps Web does not check uploads for duplicates, so the tool
-first looks for a media record with the same MD5 checksum: when one exists,
-nothing is uploaded, its fields stay as they are, only `attachTo` is applied,
-and the response says `action: existing`. Repeating a call is therefore safe.
+first looks for a media record with the same MD5 checksum. When it can reuse
+the file, it keeps the stored fields, applies `attachTo` and returns
+`action: existing`. With `isPrivate: true`, a public record with that checksum
+causes a conflict before any attachment. For a new private file the tool saves
+the private record and confirms its privacy before sending the bytes. If the
+transfer is interrupted, repeat the private upload to fill the missing file on
+the same record.
 An unreadable date or an unknown `attachTo` record is rejected before anything
 is uploaded. Each `attachTo` record gets the media after its existing media,
 and a record that already shows it is left unchanged. An `attachTo` entry can
@@ -868,6 +881,9 @@ upload folder or `file` attached in the chat. The new file is checked like in
 `UploadMedia`; a file identical
 to the stored one uploads nothing, and a file another media record already
 holds is rejected. The date and file are checked before anything is saved.
+With `isPrivate: true` the record becomes private before the replacement is
+sent. If the transfer fails before Gramps Web stores the new file, the old
+file stays on the private record. Repeat the update to finish the replacement.
 `attachTo` shows the media on more records, whole or as a region, like in
 `UploadMedia`; it works alone, without saving the media record. To take the
 media off a record, use that record's update tool with `mediaHandles` and
@@ -974,6 +990,10 @@ first with `upload_media`.
 A new tag is checked like in `update_tag`: a name another tag of the tree or
 of the call already has, ignoring case, stops the call before saving, and the
 error gives the existing tag's handle to use in `tagHandles` instead.
+
+A key is local to one `create_records` call. To link the new record in a
+later call, use the handle returned for that key. For example, pass the
+note's returned handle in `update_source.noteHandles`.
 
 People have no `familyHandles` or `parentFamilyHandles`: they join families
 through the family's `fatherHandle`, `motherHandle` and `childRefs`. Gramps

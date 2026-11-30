@@ -68,7 +68,6 @@ public record GrampsConfig(
         var password = ReadEnvironmentVariable("GRAMPS_PASSWORD");
         var refreshToken = ReadEnvironmentVariable("GRAMPS_REFRESH_TOKEN");
         var treeId = ReadEnvironmentVariable("GRAMPS_TREE_ID");
-        var readOnly = ParseBoolOrDefault(ReadEnvironmentVariable("GRAMPS_READ_ONLY"), defaultValue: false);
         var mediaResourcesEnabled = ParseBoolOrDefault(
             ReadEnvironmentVariable("GRAMPS_MEDIA_RESOURCES_ENABLED"),
             defaultValue: false);
@@ -86,13 +85,18 @@ public record GrampsConfig(
         var mediaUploadMaxBytes = ParseLongOrDefault(rawMediaUploadMaxBytes, DefaultMediaUploadMaxBytes);
 
         var errors = new List<string>();
+        // An unresolved read-only setting must not silently grant write access.
+        const string readOnlyVariable = "GRAMPS_READ_ONLY";
+        var readOnly = ParseStrictBool(Environment.GetEnvironmentVariable(readOnlyVariable), readOnlyVariable,
+            defaultValue: false, errors);
         var mediaUploadDirs = ParseDirectoryList(ReadEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_DIRS"),
             "GRAMPS_MEDIA_UPLOAD_DIRS", errors);
         var mediaUploadHosts = ParseHostList(ReadEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS"),
             "GRAMPS_MEDIA_UPLOAD_HOSTS", errors);
         var confirmation = ParseConfirmationMode(ReadEnvironmentVariable("GRAMPS_CONFIRMATION"), errors);
-        var requireUserInteraction = ParseRequireUserInteraction(
-            ReadEnvironmentVariable("GRAMPS_REQUIRE_USER_INTERACTION"), errors);
+        const string interactionVariable = "GRAMPS_REQUIRE_USER_INTERACTION";
+        var requireUserInteraction = ParseStrictBool(ReadEnvironmentVariable(interactionVariable),
+            interactionVariable, defaultValue: true, errors);
 
         if (string.IsNullOrWhiteSpace(apiUrl))
             errors.Add("GRAMPS_API_URL is not set or empty");
@@ -286,22 +290,19 @@ public record GrampsConfig(
         }
     }
 
-    /// <summary>
-    /// Only <c>false</c> or <c>0</c> takes the <c>anthropic/requiresUserInteraction</c> metadata off
-    /// delete_records, merge_records and undo_change. Any other value is an error instead of a quiet
-    /// <c>false</c>, so a typing mistake cannot remove the client's prompt.
-    /// </summary>
-    private static bool ParseRequireUserInteraction(string? value, List<string> errors)
+    private static bool ParseStrictBool(string? value, string name, bool defaultValue, List<string> errors)
     {
         switch (value?.Trim().ToLowerInvariant())
         {
-            case null or "" or "true" or "1":
+            case null or "":
+                return defaultValue;
+            case "true" or "1":
                 return true;
             case "false" or "0":
                 return false;
             default:
-                errors.Add("GRAMPS_REQUIRE_USER_INTERACTION must be true or false");
-                return true;
+                errors.Add($"{name} must be true or false (1 or 0 are also accepted)");
+                return defaultValue;
         }
     }
 

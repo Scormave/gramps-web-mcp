@@ -10,6 +10,7 @@ using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Requests;
 using GrampsWeb.Mcp.Config;
 using GrampsWeb.Mcp.Resources;
+using GrampsWeb.Mcp.Serialization;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -70,7 +71,8 @@ public static class MediaTools
         [Description("Show only this part of the image, at up to size pixels on its long edge: [left, top, right, bottom] in percent of the image " +
                      "width and height, 0 to 100, from the top-left corner, as stored on a media link. Use it to check a region before saving it " +
                      "in mediaHandles or attachTo, or to read one record on a page scan. Only valid for mode thumbnail.")]
-        double[]? region = null)
+        double[]? region = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -94,17 +96,12 @@ public static class MediaTools
                     crop = null;
             }
 
-            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(identifier, client, "media");
-            if (normalizedMode == "file")
-            {
-                var mediaFile = await GrampsResources.DownloadMediaFileAsync(resolvedHandle, client, config);
-                return GrampsResources.ToMediaFileCallToolResult(mediaFile);
-            }
-            var thumbnail = await GrampsResources.RenderMediaThumbnailAsync(
-                resolvedHandle, size ?? MediaPreviewRenderer.DefaultSize, client, config, crop);
-            return new CallToolResult { Content = [ImageContentBlock.FromBytes(thumbnail.Binary.Bytes, thumbnail.MimeType)] };
+            var media = await GrampsResources.ReadMediaAsync(identifier, client, config, cancellationToken,
+                thumbnailSize: normalizedMode == "file" ? null : size ?? MediaPreviewRenderer.DefaultSize,
+                region: crop, resolveGrampsId: true);
+            return GrampsResources.ToMediaFileCallToolResult(media);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw McpToolErrors.ToMcpException(ex);
         }
@@ -125,7 +122,7 @@ public static class MediaTools
         "from the hosts GRAMPS_MEDIA_UPLOAD_HOSTS allows and judges its type by content; the default description is file_name without its extension.";
 
     private const string CreateRetry =
-        "Run upload_media again with the same file and attachTo: it finds the stored media by checksum and adds only the missing links.";
+        "Repeat upload_media with the same arguments to find the record by checksum and add the missing links.";
 
     /// <summary>The records Gramps lets show media, by Gramps ID prefix.</summary>
     private static readonly MediaOwnerType[] OwnerTypes =
@@ -148,7 +145,8 @@ public static class MediaTools
         "the type (" + MediaUploadFile.SupportedTypes + ") is judged by content. " +
         "citationHandles cite where the file itself came from, while attachTo shows it on the records it documents, " +
         "such as a citation with the region of its entry. " +
-        "If the tree already stores an identical file (same MD5 checksum), nothing is uploaded: that record is returned with action existing, " +
+        "With isPrivate=true the record is private before the file is sent, and a public record with the same MD5 checksum causes a conflict. " +
+        "If the tree already stores an identical file with compatible privacy, that record is returned with action existing, " +
         "its fields stay as they are and only attachTo is applied, so repeating a call is safe. " +
         "Returns the handle and Gramps ID; an unreadable date or unknown attachTo record is rejected before anything is uploaded. " +
         "It is the only tool that uploads a file: create_records takes no media, and a transcription of a document " +
@@ -197,45 +195,63 @@ public static class MediaTools
             using var updateLease = await client.BeginUpdateAsync();
             var owners = await ResolveOwnersAsync(attachTo, client, "Nothing was uploaded.");
 
-            var existing = await FindByChecksumAsync(upload.Checksum, client);
+            var existing = await FindByChecksumAsync(upload.Checksum, client, requirePrivate: isPrivate);
             if (existing?.Handle is { Length: > 0 } existingHandle)
             {
+                var restored = existing.Private && await StorePrivateFileAsync(existingHandle, upload, client, existingRecord: true);
                 var linked = await AttachAsync(owners, existingHandle, existing.GrampsId, client, CreateRetry);
                 return ResponseEnvelope.FoundExisting("Media", existingHandle, existing.GrampsId, existing.Description,
-                    $"{Path.GetFileName(upload.Path)} is already stored as this media record (same MD5 checksum), so nothing was uploaded. " +
+                    (restored ? "The missing file was uploaded to the existing private record. " :
+                        $"{Path.GetFileName(upload.Path)} is already stored as this media record (same MD5 checksum), so nothing was uploaded. ") +
                     "Its description, date, notes, tags, citations, attributes and privacy were left as they are; change them with update_media." +
                     (owners.Count > 0 ? " attachTo was applied." : ""),
                     [new("mime", ResponseEnvelope.HeaderValue(existing.Mime)), new("attached_to", ResponseEnvelope.HeaderValue(linked))]);
             }
 
-            var (handle, grampsId) = await UploadAsync(() => client.PostMediaFileAsync(upload.Bytes, upload.MimeType), upload);
-            if (string.IsNullOrWhiteSpace(handle))
-                throw new McpException(
-                    $"{Path.GetFileName(upload.Path)} was uploaded, but Gramps Web returned no handle for the new media record. " +
-                    "Run upload_media again with the same file: it finds the stored record by checksum instead of uploading it twice.");
-
-            var mediaPath = $"/api/media/{Uri.EscapeDataString(handle)}";
             var mediaDescription = string.IsNullOrWhiteSpace(description) ? upload.DefaultDescription : description;
-            try
+            string? handle, grampsId;
+            if (isPrivate)
             {
-                var media = await GrampsObjectPatch.LoadAsync(client, mediaPath)
-                    ?? throw new InvalidOperationException("Gramps Web did not find the record it had just created.");
-                media.Set("desc", mediaDescription);
-                media.Set("date", mediaDate);
-                media.ReplaceAttributes(attributes);
-                media.ApplyHandles("citation_list", citationHandles, "replace");
-                media.ApplyHandles("note_list", noteHandles, "replace");
-                media.ApplyHandles("tag_list", tagHandles, "replace");
-                if (isPrivate)
-                    media.Set("private", true);
-                await media.SaveAsync(client);
-                grampsId = media.GrampsId ?? grampsId;
+                handle = Guid.NewGuid().ToString("N");
+                var record = new
+                {
+                    _class = "Media", handle, @private = true, checksum = upload.Checksum,
+                    path = PrivateFilePath(handle, upload), mime = upload.MimeType,
+                    desc = mediaDescription, date = mediaDate, citation_list = citationHandles?.Handles,
+                    note_list = noteHandles?.Handles, tag_list = tagHandles?.Handles,
+                    attribute_list = attributes is null ? null : GrampsAttributeJson.ToNode(attributes.Items)
+                };
+                (_, grampsId) = await client.PostMutationAsync("/api/objects/", new[] { record }, "Media");
+                await StorePrivateFileAsync(handle, upload, client, existingRecord: false);
             }
-            catch (Exception ex) when (ex is not McpException)
+            else
             {
-                throw new McpException(
-                    $"{Path.GetFileName(upload.Path)} was uploaded as media {grampsId ?? handle}, but saving its description and links failed: {ex.Message} " +
-                    $"Do not upload it again: set them with update_media(identifier: \"{handle}\").", ex);
+                (handle, grampsId) = await UploadAsync(() => client.PostMediaFileAsync(upload.Bytes, upload.MimeType), upload);
+                if (string.IsNullOrWhiteSpace(handle))
+                    throw new McpException(
+                        $"{Path.GetFileName(upload.Path)} was uploaded, but Gramps Web returned no handle for the new media record. " +
+                        "Run upload_media again with the same file: it finds the stored record by checksum instead of uploading it twice.");
+
+                var mediaPath = $"/api/media/{Uri.EscapeDataString(handle)}";
+                try
+                {
+                    var media = await GrampsObjectPatch.LoadAsync(client, mediaPath)
+                        ?? throw new InvalidOperationException("Gramps Web did not find the record it had just created.");
+                    media.Set("desc", mediaDescription);
+                    media.Set("date", mediaDate);
+                    media.ReplaceAttributes(attributes);
+                    media.ApplyHandles("citation_list", citationHandles, "replace");
+                    media.ApplyHandles("note_list", noteHandles, "replace");
+                    media.ApplyHandles("tag_list", tagHandles, "replace");
+                    await media.SaveAsync(client);
+                    grampsId = media.GrampsId ?? grampsId;
+                }
+                catch (Exception ex) when (ex is not McpException)
+                {
+                    throw new McpException(
+                        $"{Path.GetFileName(upload.Path)} was uploaded as media {grampsId ?? handle}, but saving its description and links failed: {ex.Message} " +
+                        $"Do not upload it again: set them with update_media(identifier: \"{handle}\").", ex);
+                }
             }
 
             var attached = await AttachAsync(owners, handle, grampsId, client, CreateRetry);
@@ -255,6 +271,7 @@ public static class MediaTools
         "Change an existing media record's description, date, attributes or links to notes, tags and citations, " +
         "or replace its file with filePath from the server's upload folder (GRAMPS_MEDIA_UPLOAD_DIRS) " +
         "or, where the server allows it, with file attached in the chat. " +
+        "With isPrivate=true, the record becomes private before the replacement file is sent. " +
         "attachTo shows the media on people, families, events, places, sources or citations, whole or as a region; " +
         "to take it off a record, use that record's update tool with mediaHandles and linkMode remove. " +
         "For a new media record use upload_media; to remove one, delete_records. " +
@@ -311,11 +328,12 @@ public static class MediaTools
             var resolvedHandle = await HandleResolver.ResolveToHandleAsync(identifier, client, "media");
             var mediaPath = $"/api/media/{Uri.EscapeDataString(resolvedHandle)}";
             var owners = await ResolveOwnersAsync(attachTo, client, "Nothing was changed.");
-            var metadataChanges = HasMetadataChanges(description, date, noteHandles, tagHandles, citationHandles, attributes, isPrivate);
+            var editFields = description != null || date != null || noteHandles != null || tagHandles != null
+                || citationHandles != null || attributes != null;
 
             List<KeyValuePair<string, string>> stored = [];
             GrampsMedia? current = null;
-            if (upload is not null || !metadataChanges)
+            if (upload is not null || (!editFields && isPrivate == null))
             {
                 current = await client.GetOrNullIfNotFoundAsync<GrampsMedia>(mediaPath);
                 if (current == null)
@@ -325,21 +343,41 @@ public static class MediaTools
             if (upload is not null && current is not null)
             {
                 var replaced = false;
-                if (!string.Equals(current.Checksum, upload.Checksum, StringComparison.OrdinalIgnoreCase))
+                var identical = string.Equals(current.Checksum, upload.Checksum, StringComparison.OrdinalIgnoreCase);
+                var privateFile = isPrivate ?? current.Private;
+                if (!identical || privateFile)
                 {
-                    var holder = await FindByChecksumAsync(upload.Checksum, client);
-                    if (holder is not null && holder.Handle != current.Handle)
+                    var holder = await FindByChecksumAsync(upload.Checksum, client, privateFile, resolvedHandle);
+                    if (!identical && holder is not null && holder.Handle != current.Handle)
                         throw McpToolErrors.ValidationError(
                             $"{Path.GetFileName(upload.Path)} is already stored as media {holder.GrampsId ?? holder.Handle}; " +
                             "link that record instead of storing the file twice. Nothing was changed.");
-                    replaced = await UploadAsync(() => client.PutMediaFileAsync(resolvedHandle, upload.Bytes, upload.MimeType), upload);
+                }
+                if (!identical)
+                {
+                    if (privateFile)
+                    {
+                        if (!current.Private)
+                        {
+                            var media = await GrampsObjectPatch.LoadAsync(client, mediaPath);
+                            if (media is null)
+                                return NotFoundHelper.NotFoundMessage("Media", identifier);
+                            media.Set("private", true);
+                            await media.SaveAsync(client);
+                        }
+                        await ConfirmPrivateMediaAsync(resolvedHandle, current.Checksum, client);
+                        // Privacy is already saved. A failed file transfer leaves the old file private.
+                        isPrivate = null;
+                    }
+                    replaced = await UploadAsync(() => client.PutMediaFileAsync(resolvedHandle, upload.Bytes, upload.MimeType,
+                        expectedChecksum: current.Checksum), upload);
                 }
                 stored.Add(new("file", replaced ? "replaced" : "unchanged (identical)"));
                 stored.Add(new("mime", ResponseEnvelope.HeaderValue(upload.MimeType)));
             }
 
             var (savedHandle, savedId) = (current?.Handle ?? resolvedHandle, current?.GrampsId);
-            if (metadataChanges)
+            if (editFields || isPrivate != null)
             {
                 // Loaded after the file is replaced, so the save keeps the new checksum, path and MIME type.
                 var media = await GrampsObjectPatch.LoadAsync(client, mediaPath);
@@ -397,17 +435,49 @@ public static class MediaTools
         return await MediaUploadFile.ReadAsync(filePath ?? "", config);
     }
 
-    private static bool HasMetadataChanges(string? description, string? date, FlexibleHandleList? noteHandles,
-        FlexibleHandleList? tagHandles, FlexibleHandleList? citationHandles, FlexibleAttributeList? attributes, bool? isPrivate) =>
-        description != null || date != null || noteHandles != null || tagHandles != null
-        || citationHandles != null || attributes != null || isPrivate != null;
-
     /// <summary>A stored media record whose file has this MD5 checksum, or null.</summary>
-    private static async Task<GrampsMedia?> FindByChecksumAsync(string checksum, GrampsApiClient client)
+    private static async Task<GrampsMedia?> FindByChecksumAsync(string checksum, GrampsApiClient client,
+        bool requirePrivate = false, string? targetHandle = null)
     {
         var rules = FilterRules.WithMatchesQuery(null, "media", $"checksum == '{checksum}'");
-        var found = await client.GetPagedListAsync<GrampsMedia>($"/api/media/?rules={Uri.EscapeDataString(rules.Json)}&page=1&pagesize=1");
+        // Omitting page returns every match, including public aliases that sort after a private record.
+        var paging = requirePrivate ? "" : "&page=1&pagesize=1";
+        var found = await client.GetPagedListAsync<GrampsMedia>($"/api/media/?rules={Uri.EscapeDataString(rules.Json)}{paging}");
+        if (requirePrivate && found.Objects?.FirstOrDefault(m => !m.Private && (targetHandle is null || m.Handle != targetHandle)) is { } duplicate)
+            throw McpToolErrors.ValidationError(
+                $"Privacy conflict: public media {duplicate.GrampsId ?? duplicate.Handle} already has this checksum. Nothing was changed.");
         return found.Objects?.FirstOrDefault();
+    }
+
+    private static string PrivateFilePath(string handle, MediaUploadFile upload) =>
+        handle + "." + upload.MimeType.Split('/')[1];
+
+    private static async Task<GrampsMedia> ConfirmPrivateMediaAsync(string handle, string? expectedChecksum, GrampsApiClient client)
+    {
+        var record = await client.GetAsync<GrampsMedia>($"/api/media/{Uri.EscapeDataString(handle)}");
+        if (!record.Private || record.Handle != handle || !string.Equals(record.Checksum, expectedChecksum, StringComparison.OrdinalIgnoreCase))
+            throw McpToolErrors.ValidationError(
+                $"Gramps Web did not confirm a private media record with the expected checksum at {handle}. No file was sent.");
+        return record;
+    }
+
+    private static async Task<bool> StorePrivateFileAsync(string handle, MediaUploadFile upload, GrampsApiClient client, bool existingRecord)
+    {
+        var record = await ConfirmPrivateMediaAsync(handle, upload.Checksum, client);
+        if (existingRecord && await client.MediaFileExistsAsync(handle))
+            return false;
+        // An imported missing file may share its path with another record. Only resume uploads we prepared.
+        if (record.Path != PrivateFilePath(handle, upload))
+            throw McpToolErrors.ValidationError($"Private media {record.GrampsId ?? handle} has an unexpected file path. No file was sent.");
+        try
+        {
+            return await client.PutMediaFileAsync(handle, upload.Bytes, upload.MimeType, uploadMissing: true, expectedChecksum: upload.Checksum);
+        }
+        catch (Exception ex)
+        {
+            throw new McpException($"Uploading to private media {record.GrampsId ?? handle} did not complete: {ex.Message} " +
+                "Retry upload_media with the same file and isPrivate=true to reuse the record.", ex);
+        }
     }
 
     /// <summary>Runs an upload, explaining a timeout: Gramps Web may have stored the file all the same.</summary>

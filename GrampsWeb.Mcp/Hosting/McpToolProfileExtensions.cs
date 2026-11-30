@@ -66,6 +66,7 @@ internal static class McpToolProfileExtensions
                     request.Params!.Arguments = arguments = converted;
                 try
                 {
+                    BatchKeyArguments.Validate(tool.ProtocolTool.Name, arguments);
                     return await next(request, cancellationToken);
                 }
                 // An argument converter that knows what is wrong, such as an unknown field in a name object.

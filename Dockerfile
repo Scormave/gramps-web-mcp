@@ -25,7 +25,8 @@ LABEL io.modelcontextprotocol.server.name="io.github.Scormave/gramps-web-mcp"
 # GRAMPS_USERNAME     API user name.
 # GRAMPS_PASSWORD     API password.
 # GRAMPS_REFRESH_TOKEN  Refresh token; replaces username and password when set.
-# GRAMPS_TREE_ID      Tree UUID on that server.
+# GRAMPS_TREE_ID      Tree ID on that server: Settings > System Information in Gramps Web,
+#                     or database.id from GET /api/metadata/.
 # GRAMPS_READ_ONLY    true|false — when true, block create/update/delete tool calls.
 # GRAMPS_MUTATION_SERIALIZE  true|false — serialize mutation HTTP calls in-process (default true).
 # GRAMPS_MUTATION_MIN_INTERVAL_MS  Minimum ms between mutation HTTP calls (default 0; SQLite often 250).

@@ -1,9 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -501,6 +503,42 @@ public class UpdateToolsPreserveStoredDataTests
         Assert.Null(handler.Body);
     }
 
+    [Fact]
+    public async Task Update_Reports412_WithoutRetryingThePut()
+    {
+        var handler = new StoredObjectHandler(StoredNote)
+        {
+            ETag = "\"original\"",
+            PutStatus = HttpStatusCode.PreconditionFailed
+        };
+
+        var error = await Assert.ThrowsAsync<McpException>(() =>
+            NoteTools.UpdateNote("h-note", appendText: "My edit", client: CreateClient(handler)));
+
+        Assert.Contains("HTTP 412", error.Message);
+        Assert.Contains("get_records", error.Message);
+        Assert.Equal(["\"original\""], handler.PutConditions);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("W/\"original\"")]
+    public async Task Update_WithoutAStrongETag_RechecksTheOriginalRecord(string? etag)
+    {
+        var handler = new StoredObjectHandler(StoredNote) { ETag = etag };
+        var client = CreateClient(handler);
+        var patch = await GrampsObjectPatch.LoadAsync(client, "/api/notes/h-note");
+        Assert.NotNull(patch);
+        patch.Set("private", true);
+        handler.Stored = StoredNote.Replace("1858", "1859");
+
+        var conflict = await Assert.ThrowsAsync<GrampsApiException>(() => patch.SaveAsync(client));
+
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Contains("get_records", conflict.Message);
+        Assert.Null(handler.Body);
+    }
+
     private const string StoredNote = """
         {
           "_class": "Note", "handle": "h-note", "gramps_id": "N0100", "type": "General", "format": 0, "tag_list": ["t1"],
@@ -529,9 +567,13 @@ public class UpdateToolsPreserveStoredDataTests
         return new GrampsApiClient(http, config, NullLogger<GrampsApiClient>.Instance, tokens);
     }
 
-    /// <summary>Answers the token route and every GET with one stored object, and records the PUT body.</summary>
+    /// <summary>Serves one record and captures the PUT body and its precondition.</summary>
     private sealed class StoredObjectHandler(string stored) : HttpMessageHandler
     {
+        public string Stored { get; set; } = stored;
+        public string? ETag { get; init; }
+        public HttpStatusCode PutStatus { get; init; } = HttpStatusCode.OK;
+        public List<string?> PutConditions { get; } = [];
         public JsonNode? Body { get; private set; }
 
         public string? PutPath { get; private set; }
@@ -541,17 +583,24 @@ public class UpdateToolsPreserveStoredDataTests
             string json;
             if (request.RequestUri!.AbsolutePath.StartsWith("/api/token/"))
                 json = """{"access_token":"token","refresh_token":"refresh","expires_in":900}""";
+            else if (request.RequestUri.AbsolutePath == "/api/metadata/")
+                json = """{"gramps_webapi":{"version":"3.26.0"}}""";
             else if (request.Method == HttpMethod.Get)
-                json = stored;
+                json = Stored;
             else
             {
                 Assert.Equal(HttpMethod.Put, request.Method);
+                PutConditions.Add(request.Headers.IfMatch.SingleOrDefault()?.ToString());
                 PutPath = request.RequestUri.AbsolutePath;
                 Body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
                 json = "{}";
             }
 
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            var status = request.Method == HttpMethod.Put ? PutStatus : HttpStatusCode.OK;
+            var response = new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            if (request.Method == HttpMethod.Get && ETag is not null)
+                response.Headers.ETag = EntityTagHeaderValue.Parse(ETag);
+            return response;
         }
     }
 }

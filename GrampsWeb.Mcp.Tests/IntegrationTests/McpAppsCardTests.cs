@@ -832,6 +832,7 @@ public class McpAppsCardTests
             return path switch
             {
                 "/api/token/" => Json("""{"access_token":"token","refresh_token":"refresh","expires_in":900}"""),
+                "/api/metadata/" => Json("""{"database":{"id":"tree"}}"""),
                 "/api/types/default/" => Json("""{"source_media_types": ["Unknown", "Book"], "note_types": ["General"]}"""),
                 "/api/types/custom/" => Json("{}"),
                 _ => Json($$$"""{"error": {"code": 404, "message": "Not found: {{{key}}}"}}""", HttpStatusCode.NotFound)

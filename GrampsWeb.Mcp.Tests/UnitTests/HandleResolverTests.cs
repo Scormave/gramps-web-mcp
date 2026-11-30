@@ -115,6 +115,27 @@ public class HandleResolverTests
         Assert.Equal(1, handler.ListRequestCount("/api/people/"));
     }
 
+    [Theory]
+    [InlineData("S_Abc", "S_ABC")]
+    [InlineData("S_ABC", "S_Abc")]
+    public async Task ResolveToHandleAsync_CachesGrampsIdsThatDifferOnlyByCaseSeparately(string firstId, string secondId)
+    {
+        var handler = new ResolverRecordingHandler();
+        var client = CreateClient(handler);
+        Task<string> Resolve(string id) => HandleResolver.ResolveToHandleAsync(id, client, "sources");
+
+        foreach (var id in new[] { firstId, secondId })
+        {
+            var handle = $"handle-{id}";
+            handler.ListResponses["/api/sources/"] = JsonSerializer.Serialize(new[] { new { gramps_id = id, handle } });
+            Assert.Equal(handle, await Resolve(id));
+        }
+
+        Assert.Equal($"handle-{firstId}", await Resolve(firstId));
+        Assert.Equal($"handle-{secondId}", await Resolve(secondId));
+        Assert.Equal(2, handler.ListRequestCount("/api/sources/"));
+    }
+
     [Fact]
     public async Task ResolveToHandleAsync_IgnoresARecordWithAnotherGrampsId()
     {
@@ -186,6 +207,33 @@ public class HandleResolverTests
         Assert.Equal("I0099", first);
         Assert.Equal("I0099", second);
         Assert.Equal(2, handler.ListRequestCount("/api/people/"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResolveToHandleAsync_ConcurrentRequestsShareOneLookup(bool exists)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new ResolverRecordingHandler { ListResponseGate = release.Task };
+        const string path = "/api/people/";
+        const string record = """[{"gramps_id":"I0099","handle":"person-handle"}]""";
+        if (exists)
+            handler.ListResponses[path] = record;
+        var clients = new[] { CreateClient(handler), CreateClient(handler) };
+
+        var lookups = Enumerable.Range(0, 32)
+            .Select(i => HandleResolver.ResolveToHandleAsync("I0099", clients[i % clients.Length]))
+            .ToArray();
+        release.SetResult();
+
+        var results = await Task.WhenAll(lookups).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.All(results, result => Assert.Equal(exists ? "person-handle" : "I0099", result));
+        Assert.Equal(1, handler.ListRequestCount(path));
+
+        handler.ListResponses[path] = record;
+        Assert.Equal("person-handle", await HandleResolver.ResolveToHandleAsync("I0099", clients[0]));
+        Assert.Equal(exists ? 1 : 2, handler.ListRequestCount(path));
     }
 
     [Theory]
@@ -514,6 +562,8 @@ public class HandleResolverTests
 
         public Dictionary<string, Exception> ListExceptions { get; } = new(StringComparer.Ordinal);
 
+        public Task ListResponseGate { get; init; } = Task.CompletedTask;
+
         public IReadOnlyList<RecordedRequest> ListRequests
         {
             get
@@ -564,6 +614,7 @@ public class HandleResolverTests
 
             if (request.Method == HttpMethod.Get && path.Contains("gramps_id=", StringComparison.Ordinal))
             {
+                await ListResponseGate.WaitAsync(cancellationToken);
                 var listPath = path.Split('?')[0];
                 if (ListExceptions.TryGetValue(listPath, out var exception))
                     throw exception;

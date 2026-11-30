@@ -324,8 +324,9 @@ The MCP SDK discovers prompts at startup via `WithPrompts<GrampsPrompts>()`.
   429 onto clear mutation error messages
 - request/response logging with sensitive field redaction
 - paged list support (`GetPagedListAsync<T>`)
-- binary GET support (`GetBytesAsync`) for media resources, with payload-free
-  logging and configured maximum-size enforcement
+- binary GET support for media tools and resources, with payload-free logging,
+  a configured byte limit, caller cancellation and one 30-second deadline
+  across lookup, authentication, any retry and the streamed response body
 - media file upload (`PostMediaFileAsync`, `PutMediaFileAsync`) through the
   mutation gate, logging content type and length but never the bytes
 
@@ -337,9 +338,11 @@ where the API doesn't deeply populate references, one batch per object type.
 format such as `S_ABC`) to opaque API handles via a list-endpoint query of the
 type the parameter links; handle-shaped values skip the lookup. This lets
 agents pass either handles or Gramps IDs to any tool parameter. Successful
-resolutions are kept in the static `HandleCache` for 10 minutes, keyed by API
-URL, tree ID, type, and Gramps ID; concurrent lookups of the same ID share one
-request.
+resolutions are kept in the shared `HandleCache` for up to 10 minutes, keyed
+by API URL, tree ID, type, and the case-sensitive Gramps ID. The process
+keeps at most 1,024 handles and evicts the oldest insertion first.
+Concurrent lookups of the same key share one request. The cache drops the
+pending lookup when it finishes, including on a miss or an error.
 
 `GrampsTypeVocabularies` keeps Gramps type vocabularies between tool calls.
 One instance is registered as a singleton and passed to every
