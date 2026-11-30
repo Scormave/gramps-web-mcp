@@ -27,7 +27,7 @@ public static class RecordBatchTools
     private const int MaxKeyLength = 64;
 
     /// <summary>Fields holding one handle, by Gramps JSON name: the class they link to and the argument name.</summary>
-    private static readonly Dictionary<string, (string Class, string Argument)> HandleFields = new()
+    internal static readonly Dictionary<string, (string Class, string Argument)> HandleFields = new()
     {
         ["place"] = ("Place", "placeHandle"),
         ["source_handle"] = ("Source", "sourceHandle"),
@@ -36,7 +36,7 @@ public static class RecordBatchTools
     };
 
     /// <summary>Lists of <c>{ref, …}</c> objects, by Gramps JSON name.</summary>
-    private static readonly Dictionary<string, (string Class, string Argument)> RefLists = new()
+    internal static readonly Dictionary<string, (string Class, string Argument)> RefLists = new()
     {
         ["event_ref_list"] = ("Event", "eventRefs"),
         ["child_ref_list"] = ("Person", "childRefs"),
@@ -47,7 +47,7 @@ public static class RecordBatchTools
     };
 
     /// <summary>Lists of handle strings, by Gramps JSON name.</summary>
-    private static readonly Dictionary<string, (string Class, string Argument)> HandleLists = new()
+    internal static readonly Dictionary<string, (string Class, string Argument)> HandleLists = new()
     {
         ["citation_list"] = ("Citation", "citationHandles"),
         ["note_list"] = ("Note", "noteHandles"),
@@ -74,8 +74,8 @@ public static class RecordBatchTools
         "listed after creating. A tag whose name another tag has stops the call with an error; other record types are " +
         "not checked, so search first. Up to 50 records per call; every record is checked before anything is saved, " +
         "and an error names the record, e.g. people[1]. Returns each record's handle and Gramps ID. In clients that " +
-        "show MCP Apps cards nothing is saved at once: the user checks the records in a card and presses Save or " +
-        "Cancel, and the reply says how to go on. " +
+        "show MCP Apps cards nothing is saved at once: the user checks the records in a card, may leave some out " +
+        "and correct names and texts, and presses Save or Cancel; the reply says how to go on. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<CallToolResult> CreateRecords(
         [Description("New tags, colored labels such as \"To check\" for grouping records: name, color, priority. Other " +
@@ -192,7 +192,10 @@ public static class RecordBatchTools
                         ? "The user pressed Cancel in the card, so the record was not saved. Do not create it again " +
                           "unless the user asks."
                         : $"The user pressed Cancel in the card, so none of the {entries.Count} records was saved. " +
-                          "Do not create them again unless the user asks."),
+                          "Do not create them again unless the user asks.")
+                {
+                    Choose = (c, choices) => ChooseAsync(c, batch, choices)
+                },
                 FormatPending(batch),
                 new JsonObject { ["records"] = await RecordCard.BuildAsync(client, entries) });
         }
@@ -205,7 +208,28 @@ public static class RecordBatchTools
     private const string ToolName = "create_records";
 
     /// <summary>The records of one call, checked and ready to save.</summary>
-    private sealed record Batch(List<Entry> Entries, HashSet<string> Used, List<DuplicatePeople.BatchCheck> Checks);
+    private sealed record Batch(List<Entry> Entries, HashSet<string> Used, List<DuplicatePeople.BatchCheck> Checks)
+    {
+        /// <summary>
+        /// After the user's choices in the card: each entry's index in the call; null when every record is saved.
+        /// </summary>
+        public int[]? Indexes { get; init; }
+
+        /// <summary>How many records the call had, those the user left out included.</summary>
+        public int Total
+        {
+            get => _total ?? Entries.Count;
+            init => _total = value;
+        }
+
+        private readonly int? _total;
+
+        /// <summary>The records the user left out in the card, such as <c>events[0]</c>.</summary>
+        public List<string> LeftOut { get; init; } = [];
+
+        /// <summary>The user's corrections in the card, one line each.</summary>
+        public List<string> Changed { get; init; } = [];
+    }
 
     private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
 
@@ -232,13 +256,24 @@ public static class RecordBatchTools
             .Select(e => (JsonNode?)(changes.TryGetValue(e.Handle, out var change)
                 ? StringValue(change.New?["gramps_id"]) : null))
             .ToArray());
-        return (FormatResult(batch.Entries, batch.Used, changes, batch.Checks), ids);
+        return (FormatResult(batch, changes), ids);
     }
 
-    /// <summary>The reply of confirm_change after the user saved the records in the card.</summary>
+    /// <summary>
+    /// The reply of confirm_change after the user saved the records in the card: <c>grampsIds</c> holds one ID per
+    /// record of the call, by its index in the card, and null for a record the user left out.
+    /// </summary>
     private static async Task<CallToolResult> SavedResultAsync(GrampsApiClient client, Batch batch)
     {
         var (text, ids) = await SaveAsync(client, batch);
+        if (batch.Indexes is { } indexes)
+        {
+            var byIndex = new JsonNode?[batch.Total];
+            for (var i = 0; i < indexes.Length; i++)
+                byIndex[indexes[i]] = ids[i]?.DeepClone();
+            ids = new JsonArray(byIndex);
+        }
+
         return ChangeCardTools.Result(text, new JsonObject
         {
             ["status"] = "saved",
@@ -246,6 +281,149 @@ public static class RecordBatchTools
             ["count"] = batch.Entries.Count,
             ["grampsIds"] = ids
         });
+    }
+
+    /// <summary>
+    /// The batch as the user chose it in the card of <paramref name="batch"/>: records left out, with the links to
+    /// them, and names and texts corrected. The people are checked for duplicates again, since a corrected name or
+    /// a left-out family can make one match a person in the tree. Throws a validation error for choices that do not
+    /// fit, and the batch stays as it was.
+    /// </summary>
+    private static async Task<PendingChange> ChooseAsync(GrampsApiClient client, Batch batch, ChangeChoices choices)
+    {
+        var entries = batch.Entries;
+        var skipped = new SortedSet<int>();
+        foreach (var index in choices.Skip)
+        {
+            if (index < 0 || index >= entries.Count)
+                throw McpToolErrors.ValidationError(
+                    $"Error: skip has {index}, but the card has records 0 to {entries.Count - 1}.");
+            skipped.Add(index);
+        }
+
+        if (skipped.Count == entries.Count)
+            throw McpToolErrors.ValidationError(
+                "Error: skip leaves out every record of the card. To save nothing, call confirm_change with the token " +
+                "and cancel: true.");
+
+        var links = RecordChoices.Dependencies(entries);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (skipped.Contains(i))
+                continue;
+            foreach (var needed in links[i].Needs.Where(skipped.Contains))
+                throw McpToolErrors.ValidationError(
+                    $"Error: skip leaves out {entries[needed].Where}, which {entries[i].Where} needs; keep both or " +
+                    "leave out both.");
+        }
+
+        var edits = RecordChoices.CheckEdits(entries, skipped, choices.Edits).ToList();
+
+        var skippedHandles = skipped.Select(i => entries[i].Handle).ToHashSet(StringComparer.Ordinal);
+        var kept = new List<Entry>();
+        var indexes = new List<int>();
+        var changed = new List<string>();
+        var editedPeople = false;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (skipped.Contains(i))
+                continue;
+            var entry = entries[i];
+            var json = entry.Json.DeepClone().AsObject();
+            RecordChoices.Strip(json, null, skippedHandles);
+            var label = entry.Label;
+            var own = edits.Where(e => e.Record == i).ToList();
+            foreach (var (_, field, value) in own.Where(e => e.Value != e.Field.Value))
+            {
+                RecordChoices.Set(json, field.Path, value);
+                changed.Add(RecordChoices.Describe(entry, field, value));
+            }
+
+            if (own.Any(e => e.Value != e.Field.Value))
+            {
+                label = RecordChoices.Label(entry, json, label);
+                editedPeople |= entry.Request is CreatePersonRequest;
+            }
+
+            kept.Add(new Entry(entry.Record, entry.Path, entry.Key)
+            {
+                Request = entry.Request, Label = label, Handle = entry.Handle, Json = json
+            });
+            indexes.Add(i);
+        }
+
+        var keyOf = kept.Where(e => e.Key != null).ToDictionary(e => e.Handle, e => e.Key!, StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in kept)
+        {
+            RecordChoices.Visit(entry.Json, null, (_, handle) =>
+            {
+                if (keyOf.TryGetValue(handle, out var key))
+                    used.Add(key);
+            });
+        }
+
+        var checks = skipped.Count == 0 && !editedPeople
+            ? batch.Checks
+            : await CheckAgainAsync(client, kept, entries.Select(e => e.Handle).ToHashSet(StringComparer.Ordinal));
+        var refused = checks.Where(c => c.Result.Strong.Count > 0).ToList();
+        if (refused.Count > 0)
+            throw McpToolErrors.ValidationError(
+                "Error: with the user's choices in the card, the tree may already have " +
+                string.Join("; ", refused.Select(c =>
+                    $"{c.Where}, {c.Label}: {string.Join(", ", c.Result.Strong.Select(DuplicatePeople.FormatCandidate))}")) +
+                ". Leave that person out in the card and link the one in the tree afterwards, or press Cancel.");
+
+        var chosen = new Batch(kept, used, checks)
+        {
+            Indexes = indexes.ToArray(),
+            Total = entries.Count,
+            LeftOut = skipped.Select(i => entries[i].Where).ToList(),
+            Changed = changed
+        };
+        return new PendingChange(ToolName, "create", kept.Count, (c, _) => SavedResultAsync(c, chosen), "");
+    }
+
+    /// <summary>
+    /// Sets the birth and death of each kept person again, as left-out events no longer count, and checks the people
+    /// for duplicates with their names and families as the user left them.
+    /// </summary>
+    /// <param name="newHandles">The handles of every new record of the call, those left out included.</param>
+    private static async Task<List<DuplicatePeople.BatchCheck>> CheckAgainAsync(GrampsApiClient client,
+        List<Entry> kept, IReadOnlySet<string> newHandles)
+    {
+        var newEvents = kept.Where(e => e.Request is CreateEventRequest)
+            .ToDictionary(e => e.Handle, e => (CreateEventRequest)e.Request, StringComparer.Ordinal);
+        var families = kept.Where(e => e.Request is CreateFamilyRequest).Select(e => e.Json).ToList();
+        var checks = new List<DuplicatePeople.BatchCheck>();
+        foreach (var entry in kept.Where(e => e.Request is CreatePersonRequest))
+        {
+            var request = (CreatePersonRequest)entry.Request;
+            var person = new CreatePersonRequest
+            {
+                Gender = request.Gender,
+                PrimaryName = entry.Json["primary_name"]?.Deserialize<GrampsNameRequest>(GrampsJson.Options),
+                AlternateNames = request.AlternateNames,
+                ParentFamilyList = request.ParentFamilyList,
+                EventRefList = entry.Json["event_ref_list"]?.Deserialize<EventRefRequest[]>(GrampsJson.Options)
+            };
+            var birthYear = await PersonTools.SetVitalEventIndexesAsync(client, person, newEvents);
+            entry.Json["birth_ref_index"] = person.BirthRefIndex;
+            entry.Json["death_ref_index"] = person.DeathRefIndex;
+
+            // The existing fathers and mothers of the kept new families that list the person as a child.
+            var parents = families
+                .Where(f => (f["child_ref_list"] as JsonArray ?? []).OfType<JsonObject>()
+                    .Any(c => StringValue(c["ref"]) == entry.Handle))
+                .SelectMany(f => new[] { StringValue(f["father_handle"]), StringValue(f["mother_handle"]) })
+                .Where(h => h != null && !newHandles.Contains(h));
+            var newPerson = DuplicatePeople.Describe(person, birthYear, parents,
+                ((PersonRecord)entry.Record).NotDuplicateOf?.Handles);
+            checks.Add(new DuplicatePeople.BatchCheck(entry.Where, entry.Label, entry.Handle,
+                await DuplicatePeople.CheckAsync(client, newPerson)));
+        }
+
+        return checks;
     }
 
     private static string FormatPending(Batch batch)
@@ -259,11 +437,23 @@ public static class RecordBatchTools
         sb.AppendLine("---");
         sb.AppendLine();
         var them = entries.Count == 1 ? "it" : "them";
+        var leaveOut = entries.Count > 1;
+        var correct = entries.Any(e => RecordChoices.Fields(e).Count > 0);
+        var choices = (leaveOut, correct) switch
+        {
+            (true, true) => ", and may leave out records and correct names and texts first",
+            (true, false) => ", and may leave out records first",
+            (false, true) => ", and may correct names and texts first",
+            _ => ""
+        };
+        var withChoices = leaveOut || correct
+            ? ", with skip and edits when the user changed anything; then call confirm_change with exactly those"
+            : "; then call confirm_change with that token";
         sb.AppendLine($"Nothing is saved yet: the user sees {Records(entries.Count)} in a card with Save and " +
-                      $"Cancel. When the user presses Save, the card either saves {them} itself and reports the " +
-                      "Gramps IDs, or sends a message with a token; then call confirm_change with that token. Call " +
-                      "confirm_change only with the token from the user's message, never on your own. Do not create " +
-                      $"{them} again: if the user asks for changes, call create_records again with the whole " +
+                      $"Cancel{choices}. When the user presses Save, the card either saves {them} itself and " +
+                      $"reports the Gramps IDs, or sends a message with a token{withChoices}. Call confirm_change " +
+                      "only with the token from the user's message, never on your own. Do not create " +
+                      $"{them} again: if the user asks for other changes, call create_records again with the whole " +
                       "corrected set for a new card. If no card appears, tell the user; the server " +
                       "administrator can set GRAMPS_CONFIRMATION=off to save without a card.");
         sb.AppendLine();
@@ -507,9 +697,9 @@ public static class RecordBatchTools
     private static string? StringValue(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    private static string FormatResult(List<Entry> entries, HashSet<string> used, Dictionary<string, Change> changes,
-        IReadOnlyList<DuplicatePeople.BatchCheck> checks)
+    private static string FormatResult(Batch batch, Dictionary<string, Change> changes)
     {
+        var (entries, used, checks) = batch;
         var sb = new StringBuilder();
         sb.AppendLine("---");
         sb.AppendLine("type: Transaction");
@@ -535,6 +725,21 @@ public static class RecordBatchTools
             sb.AppendLine($"Existing records that now link back to a new family ({updated.Count}):");
             foreach (var (handle, change) in updated)
                 sb.AppendLine(Line(change.GrampsClass, ExistingLabel(change), handle, StringValue(change.New?["gramps_id"]), null));
+        }
+
+        if (batch.LeftOut.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Left out by the user in the card, not saved ({batch.LeftOut.Count}): " +
+                          string.Join(", ", batch.LeftOut) + ". Links to them from the saved records were left out too.");
+        }
+
+        if (batch.Changed.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Corrected by the user in the card ({batch.Changed.Count}):");
+            foreach (var line in batch.Changed)
+                sb.AppendLine($"  {line}");
         }
 
         var unlinked = entries.Where(e => e.Record is EventRecord or CitationRecord or NoteRecord or TagRecord

@@ -9,8 +9,9 @@
   create_records would save or delete_records would delete, the two records merge_records would merge, or
   what undo_change would undo. It makes or drops the change through confirm_change with the token from the
   result's _meta: directly where the host lets the card call tools, otherwise through a chat message the
-  assistant answers with confirm_change. Self-contained: the host's default CSP allows inline script and
-  style and no network.
+  assistant answers with confirm_change. In the card of create_records the user may untick records (those
+  that need them, or are there only for them, follow) and correct names and texts; confirm_change gets them
+  as skip and edits. Self-contained: the host's default CSP allows inline script and style and no network.
 -->
 <style>
   :root {
@@ -76,10 +77,28 @@
   details { margin-top: 6px; }
   summary { cursor: pointer; color: var(--c-muted); }
   pre { margin: 6px 0 0; padding: 8px; max-height: 240px; overflow: auto; background: var(--c-panel); border-radius: var(--radius-sm); font: var(--size-xs)/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pick { align-self: center; width: 16px; height: 16px; margin: 0 2px 0 0; accent-color: var(--c-ring); cursor: pointer; }
+  .pick:disabled { cursor: default; }
+  .badge { font-size: var(--size-xs); color: var(--c-new-text); }
+  button.link { margin-left: auto; padding: 0 4px; border: none; background: none; color: var(--c-muted); font-size: var(--size-xs); }
+  button.link:hover:not(:disabled) { color: var(--c-text); text-decoration: underline; }
+  article.skipped > :not(.head):not(.along) { opacity: .55; }
+  article.skipped .head > :not(.pick) { opacity: .55; }
+  article.skipped .name { text-decoration: line-through; }
+  .chip.left { text-decoration: line-through; opacity: .6; }
+  .along { margin: 4px 0 0; color: var(--c-muted); font-size: var(--size-xs); }
+  .edit { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 6px 12px; margin: 8px 0 2px; }
+  .edit label { color: var(--c-muted); }
+  .edit input, .edit textarea { box-sizing: border-box; width: 100%; margin: 0; padding: 4px 8px; font: inherit; color: var(--c-text); background: var(--c-solid); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+  .edit textarea { resize: vertical; min-height: 4.5em; }
+  .edit [aria-invalid="true"] { border-color: var(--c-danger); }
+  .edit .problem { grid-column: 2; margin: -4px 0 0; color: var(--c-danger); font-size: var(--size-xs); }
+  .pick:focus-visible, .edit input:focus-visible, .edit textarea:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 1px; }
   [hidden] { display: none !important; }
   @media (max-width: 360px) {
-    dl { grid-template-columns: minmax(0, 1fr); }
+    dl, .edit { grid-template-columns: minmax(0, 1fr); }
     dt { margin-top: 4px; }
+    .edit .problem { grid-column: 1; }
   }
 </style>
 </head>
@@ -106,6 +125,11 @@
   const RECORD = {
     en: { one: "record", other: "records" },
     ru: { one: "запись", few: "записи", many: "записей", other: "записи" }
+  };
+  // "3 of 5 records": the form after "of", the genitive in Russian.
+  const RECORD_OF = {
+    en: { one: "record", other: "records" },
+    ru: { one: "записи", few: "записей", many: "записей", other: "записи" }
   };
   const CITATION = {
     en: { one: "citation", other: "citations" },
@@ -139,8 +163,10 @@
             "minutes have passed, or the server restarted. Nothing was written to the tree now.",
           sent: "Sent to the chat: the assistant saves the records with confirm_change.",
           chatDone: n => `Saved ${n} ${plural("en", n, RECORD.en)} from the card.`,
-          chatAsk: (n, token) =>
-            `Save the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token})`
+          chatAsk: (n, token, choices) =>
+            `Save the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token}${choices || ""})`,
+          hintPick: "Untick a record to leave it out.",
+          hintEdit: "Correct fixes a name or a text."
         },
         delete: {
           heading: "Delete from the tree",
@@ -223,6 +249,22 @@
         `The two ${role === "mother" ? "mothers" : "fathers"} become one person: ${kept} stays, and ${merged} ` +
         "is merged into that person and deleted.",
       mergeHistory: "The change history keeps the duplicate: an undo can reverse the merge.",
+      include: title => `Save “${title}”`,
+      along: title => `Left out together with “${title}”.`,
+      leftOutLink: "Left out: this link is not saved.",
+      keptOf: (n, total) =>
+        `${n} of ${total} ${plural("en", total, RECORD_OF.en)} will be saved; links to the others are left out.`,
+      noneKept: "Every record is left out: tick at least one, or press Cancel.",
+      fixFields: "A corrected field is not valid: fix it before saving.",
+      edit: {
+        open: "Correct", close: "Done", edited: "corrected",
+        empty: "Give a value, or put back the old one.",
+        tooLong: n => `Up to ${n} characters.`,
+        oneLine: "One line, without control characters.",
+        control: "Of the control characters, only line breaks and tabs are allowed."
+      },
+      editFields: { firstName: "Given name", patronymic: "Patronymic", matronymic: "Matronymic", surname: "Surname",
+        name: "Name", title: "Title", page: "Volume/page", description: "Description", text: "Text" },
       groups: { Person: "People", Family: "Families", Event: "Events", Citation: "Citations", Source: "Sources",
         Repository: "Repositories", Place: "Places", Media: "Media", Note: "Notes", Tag: "Tags" },
       single: { Person: "Person", Family: "Family", Event: "Event", Citation: "Citation", Source: "Source",
@@ -262,8 +304,10 @@
             "или сервер перезапускался. Сейчас в дерево ничего не записано.",
           sent: "Отправлено в чат: ассистент сохранит записи через confirm_change.",
           chatDone: n => `Записи из карточки сохранены: ${n}.`,
-          chatAsk: (n, token) =>
-            `Сохрани ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token})`
+          chatAsk: (n, token, choices) =>
+            `Сохрани ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token}${choices || ""})`,
+          hintPick: "Снимите галочку, чтобы не сохранять запись.",
+          hintEdit: "«Исправить» правит имя или текст."
         },
         delete: {
           heading: "Удаление из дерева",
@@ -345,6 +389,22 @@
         ? `Две матери станут одним человеком: остаётся ${kept}, а ${merged} войдёт в неё и будет удалена.`
         : `Два отца станут одним человеком: остаётся ${kept}, а ${merged} войдёт в него и будет удалён.`,
       mergeHistory: "Дубликат останется в истории изменений: откат отменит объединение.",
+      include: title => `Сохранить «${title}»`,
+      along: title => `Не сохранится вместе с «${title}».`,
+      leftOutLink: "Не сохранится: эта связь уберётся.",
+      keptOf: (n, total) => `${plural("ru", n, { one: "Сохранится", other: "Сохранятся" })} ${n} из ${total} ` +
+        `${plural("ru", total, RECORD_OF.ru)}; связи с остальными уберутся.`,
+      noneKept: "Все записи сняты: отметьте хотя бы одну или нажмите «Отмена».",
+      fixFields: "Исправленное поле заполнено неверно: поправьте его перед сохранением.",
+      edit: {
+        open: "Исправить", close: "Готово", edited: "исправлено",
+        empty: "Введите значение или верните прежнее.",
+        tooLong: n => `Не больше ${n} символов.`,
+        oneLine: "Одна строка, без управляющих символов.",
+        control: "Из управляющих символов можно только переносы строк и табуляцию."
+      },
+      editFields: { firstName: "Имя", patronymic: "Отчество", matronymic: "Матчество", surname: "Фамилия",
+        name: "Название", title: "Название", page: "Том/страница", description: "Описание", text: "Текст" },
       groups: { Person: "Люди", Family: "Семьи", Event: "События", Citation: "Цитаты", Source: "Источники",
         Repository: "Хранилища", Place: "Места", Media: "Медиа", Note: "Заметки", Tag: "Метки" },
       single: { Person: "Человек", Family: "Семья", Event: "Событие", Citation: "Цитата", Source: "Источник",
@@ -388,7 +448,17 @@
   let outcome = null;       // {status, ids, count} once made, refused, cancelled, gone or sent to the chat
   let busy = false;
   let status = { key: "preparing", kind: "", extra: "" };
+  let contextSeen = false;  // whether the host context arrived, which renders the card once
   const shown = new Map();  // record index -> its .head element
+
+  // The user's choices in the card of create_records, by record index.
+  let byIndex = new Map();  // index -> record
+  const skipped = new Set(); // records left out, by the user or along with one
+  const cause = new Map();   // index -> the record whose leaving out took it along
+  const edits = new Map();   // "index:field" -> the text in the field's input, once the user typed there
+  const editing = new Set(); // records whose fields are open
+  const views = new Map();   // index -> {article, pick, name, badge, editButton, along, panel, inputs, texts}
+  const chips = [];          // links to new records: {node, index, label}
 
   // The statuses of confirm_change that end a change; "error" is not kept, since the call may not have arrived.
   const DONE = ["saved", "deleted", "merged", "undone"];
@@ -514,12 +584,17 @@
     app.style.maxHeight = typeof limit === "number" ? limit + "px" : "";
     app.style.overflowY = typeof limit === "number" ? "auto" : "";
 
+    // A full render only when the text changes: it would drop what the user is typing in a field.
+    let rebuild = !contextSeen || Object.prototype.hasOwnProperty.call(changes || {}, "toolInfo");
+    contextSeen = true;
     const next = pickLanguage(hostContext.locale || navigator.language);
     if (next !== lang) {
       lang = next;
       t = STRINGS[lang];
+      rebuild = true;
     }
-    render();
+    if (rebuild) render();
+    else refresh();
   }
 
   // --- Size ---------------------------------------------------------------------------------
@@ -558,6 +633,8 @@
       return;
     }
     card = content;
+    byIndex = new Map(card.records.filter(r => r && Number.isInteger(r.index)).map(r => [r.index, r]));
+    restoreChoices(null);
     const meta = result._meta || {};
     token = typeof meta[TOKEN_META] === "string" ? meta[TOKEN_META] : null;
     if (!token) {
@@ -565,8 +642,12 @@
       return;
     }
     outcome = remembered(token);
-    if (outcome) showOutcome(outcome, "");
-    else setStatus("", "");
+    if (outcome) {
+      restoreChoices(outcome);
+      showOutcome(outcome, "");
+    } else {
+      setStatus("", "");
+    }
   }
 
   // Shows how a change ended, with the server's reply where it explains a change not made in full.
@@ -613,6 +694,7 @@
 
   async function finish(cancel) {
     if (!card || !token || busy || outcome) return;
+    if (!cancel && !choicesFit()) return;
     if (canCallTools()) await finishDirectly(cancel);
     else await finishThroughChat(cancel);
   }
@@ -621,12 +703,16 @@
   // the outcome.
   async function finishDirectly(cancel) {
     const strings = kindStrings();
+    const choices = cancel ? { skip: [], edits: [] } : chosen();
+    const args = { token, cancel };
+    if (choices.skip.length > 0) args.skip = choices.skip;
+    if (choices.edits.length > 0) args.edits = choices.edits;
     busy = true;
     setStatus(cancel ? "cancelling" : "busy", "");
 
     let result;
     try {
-      result = await request("tools/call", { name: "confirm_change", arguments: { token, cancel } });
+      result = await request("tools/call", { name: "confirm_change", arguments: args });
     } catch (error) {
       busy = false;
       log("error", "confirm_change failed: " + error.message);
@@ -638,14 +724,22 @@
     const text = textOf(result);
     const value = (result && result.structuredContent) || {};
     const done = result && result.isError ? "error" : typeof value.status === "string" ? value.status : "error";
-    outcome = {
-      status: done,
-      ids: Array.isArray(value.grampsIds) ? value.grampsIds : [],
-      count: typeof value.count === "number" ? value.count : card.count
-    };
-    if (FINAL.includes(done))
-      remember(token, outcome);
-    showOutcome(outcome, text);
+    if (done === "error") {
+      // The card stays open: choices that do not fit leave the token working, and a token used up answers
+      // a second press with gone.
+      setStatus("", "error", t.failed + (text || done));
+    } else {
+      outcome = {
+        status: done,
+        ids: Array.isArray(value.grampsIds) ? value.grampsIds : [],
+        count: typeof value.count === "number" ? value.count : card.count,
+        skip: choices.skip,
+        edits: choices.edits
+      };
+      if (FINAL.includes(done))
+        remember(token, outcome);
+      showOutcome(outcome, text);
+    }
 
     const kind = changeKind();
     const pressed = cancel ? "Cancel" : (kind ? STRINGS.en.kinds[kind].primary : "the button");
@@ -668,15 +762,17 @@
       return;
     }
 
+    const choices = chosen();
+    const count = keptCount();
     busy = true;
     setStatus("busy", "");
-    const sent = await sendMessage(kindStrings().chatAsk(card.count, token));
+    const sent = await sendMessage(kindStrings().chatAsk(count, token, choicesText(choices)));
     busy = false;
     if (!sent) {
       setStatus("noTools", "error");
       return;
     }
-    outcome = { status: "sent", ids: [], count: card.count };
+    outcome = { status: "sent", ids: [], count, skip: choices.skip, edits: choices.edits };
     remember(token, outcome);
     setStatus("sent", "ok");
   }
@@ -709,11 +805,241 @@
   saveButton.addEventListener("click", () => finish(false));
   cancelButton.addEventListener("click", () => finish(true));
 
+  // --- Choices (create_records) -------------------------------------------------------------
+
+  function indexes(value) {
+    return Array.isArray(value) ? value.filter(Number.isInteger) : [];
+  }
+
+  // Whether the card still takes choices: the records of create_records, not yet saved or cancelled.
+  function choosing() {
+    return isOpen() && changeKind() === "create";
+  }
+
+  // Whether the records get a tick box: a single record is left out with Cancel.
+  function tickable() {
+    return changeKind() === "create" && !!card && !!token && byIndex.size > 1;
+  }
+
+  // Leaves out a record and, in turn, the records that cannot stay without it: those that need it, and those
+  // there only for records all left out (an event of a person, a citation of the records citing it).
+  function leaveOut(index) {
+    skipped.add(index);
+    cause.delete(index);
+    const queue = [index];
+    while (queue.length > 0) {
+      const gone = queue.shift();
+      for (const [other, record] of byIndex) {
+        if (skipped.has(other)) continue;
+        const from = indexes(record.from);
+        if (indexes(record.needs).includes(gone) || (from.includes(gone) && from.every(i => skipped.has(i)))) {
+          skipped.add(other);
+          cause.set(other, gone);
+          queue.push(other);
+        }
+      }
+    }
+  }
+
+  // Takes a record back, with the records left out along with it and the records it needs.
+  function takeBack(index) {
+    if (!skipped.has(index)) return;
+    skipped.delete(index);
+    cause.delete(index);
+    for (const [other, by] of [...cause]) {
+      if (by === index) takeBack(other);
+    }
+    for (const need of indexes(byIndex.get(index) && byIndex.get(index).needs)) takeBack(need);
+  }
+
+  function fieldsOf(record) {
+    return record && Array.isArray(record.fields)
+      ? record.fields.filter(f => f && typeof f.id === "string" && typeof f.value === "string")
+      : [];
+  }
+
+  function editKey(index, id) {
+    return index + ":" + id;
+  }
+
+  function typed(index, field) {
+    const key = editKey(index, field.id);
+    return edits.has(key) ? edits.get(key) : field.value;
+  }
+
+  // The value saved: trimmed, except a note's text, which keeps its spacing.
+  function cleaned(field, value) {
+    return field.multiline ? value : value.trim();
+  }
+
+  function isChanged(index, field) {
+    return edits.has(editKey(index, field.id)) && cleaned(field, typed(index, field)) !== field.value;
+  }
+
+  // What is wrong with a typed value, as confirm_change would refuse it; null when it fits.
+  function problem(field, value) {
+    const text = cleaned(field, value);
+    if (!/\S/.test(text)) return t.edit.empty;
+    if (typeof field.max === "number" && text.length > field.max) return t.edit.tooLong(field.max);
+    const control = /[\u0000-\u001f\u007f-\u009f]/;
+    if (field.multiline ? control.test(text.replace(/[\n\r\t]/g, "")) : control.test(text))
+      return field.multiline ? t.edit.control : t.edit.oneLine;
+    return null;
+  }
+
+  function keptCount() {
+    return changeKind() === "create" && card ? Math.max(0, card.count - skipped.size) : card ? card.count : 0;
+  }
+
+  // The fields of records kept that confirm_change would refuse.
+  function invalidCount() {
+    let count = 0;
+    for (const [index, record] of byIndex) {
+      if (skipped.has(index)) continue;
+      for (const field of fieldsOf(record)) {
+        if (edits.has(editKey(index, field.id)) && problem(field, typed(index, field))) count++;
+      }
+    }
+    return count;
+  }
+
+  function choicesFit() {
+    return changeKind() !== "create" || (keptCount() > 0 && invalidCount() === 0);
+  }
+
+  // skip and edits for confirm_change: the corrections of records kept, those that change something.
+  function chosen() {
+    if (changeKind() !== "create") return { skip: [], edits: [] };
+    const changes = [];
+    for (const [index, record] of byIndex) {
+      if (skipped.has(index)) continue;
+      for (const field of fieldsOf(record)) {
+        if (isChanged(index, field))
+          changes.push({ record: index, field: field.id, value: cleaned(field, typed(index, field)) });
+      }
+    }
+    return { skip: [...skipped].sort((a, b) => a - b), edits: changes };
+  }
+
+  // The choices as the chat message gives them to the assistant.
+  function choicesText(choices) {
+    return (choices.skip.length > 0 ? `, skip: ${JSON.stringify(choices.skip)}` : "") +
+      (choices.edits.length > 0 ? `, edits: ${JSON.stringify(choices.edits)}` : "");
+  }
+
+  // Empties the choices, or brings back those a remembered outcome kept.
+  function restoreChoices(saved) {
+    skipped.clear();
+    cause.clear();
+    edits.clear();
+    editing.clear();
+    if (!saved) return;
+    for (const index of indexes(saved.skip)) skipped.add(index);
+    for (const edit of Array.isArray(saved.edits) ? saved.edits : []) {
+      if (edit && Number.isInteger(edit.record) && typeof edit.field === "string" && typeof edit.value === "string")
+        edits.set(editKey(edit.record, edit.field), edit.value);
+    }
+  }
+
+  // Applies a choice the user made; a choice made after an error clears it.
+  function choose(change) {
+    if (choosing() && !busy) {
+      change();
+      if (status.kind === "error") status = { key: "", kind: "", extra: "", reply: "" };
+    }
+    refresh();
+  }
+
+  function toggleEditing(index) {
+    const view = views.get(index), record = byIndex.get(index);
+    if (!view || !record || !choosing() || busy) return;
+    if (editing.has(index)) {
+      // A field that does not fit stays open, so the user sees why Save waits.
+      const wrong = [...view.inputs.values()].find(i => edits.has(editKey(index, i.field.id))
+        && problem(i.field, typed(index, i.field)));
+      if (wrong) {
+        wrong.input.focus();
+        return;
+      }
+      editing.delete(index);
+      if (view.panel) view.panel.remove();
+      view.panel = null;
+      view.inputs.clear();
+      view.editButton.focus();
+    } else {
+      editing.add(index);
+      view.along.after(buildPanel(record, view));
+      const first = view.panel.querySelector("input, textarea");
+      if (first) first.focus();
+    }
+    refresh();
+  }
+
+  // A text flattened and cut as the server previews it: a note's text in the card, or in a link to the note.
+  function preview(text, length) {
+    const flat = text.split(/\s+/).filter(Boolean).join(" ");
+    return flat.length <= length ? flat : flat.slice(0, length - 1).trimEnd() + "…";
+  }
+
+  function isWordChar(ch) {
+    return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+  }
+
+  // A record's name or a link to it with the user's corrections: each corrected value replaces the old one
+  // where it stands as a whole word, and a note's preview the old preview.
+  function relabel(text, index) {
+    const record = byIndex.get(index);
+    if (!record || typeof text !== "string") return text;
+    const claims = [];
+    for (const field of fieldsOf(record)) {
+      if (!isChanged(index, field)) continue;
+      const value = cleaned(field, typed(index, field));
+      const [old, now] = field.multiline
+        ? [preview(field.value, 40), preview(value, 40)]
+        : [field.value.trim(), value];
+      if (!old) continue;
+      for (let from = 0, at; (at = text.indexOf(old, from)) >= 0; from = at + 1) {
+        const end = at + old.length;
+        const free = !claims.some(c => at < c.end && end > c.at);
+        if (free && (field.multiline || (!isWordChar(text[at - 1]) && !isWordChar(text[end])))) {
+          claims.push({ at, end, now });
+          break;
+        }
+      }
+    }
+    claims.sort((a, b) => b.at - a.at);
+    let result = text;
+    for (const claim of claims) result = result.slice(0, claim.at) + claim.now + result.slice(claim.end);
+    return result;
+  }
+
+  function detailLinks(record, field) {
+    const detail = (Array.isArray(record.details) ? record.details : []).find(d => d && d.field === field);
+    return detail && Array.isArray(detail.links) ? detail.links : [];
+  }
+
+  // A record's name with the user's corrections; a family is named by its partners, as the server does.
+  function titleOf(record) {
+    const title = record.title || t.single[record.class] || record.class;
+    if (record.class === "Family") {
+      const partners = detailLinks(record, "father").concat(detailLinks(record, "mother"));
+      if (partners.length > 0 && partners.map(link => link.label).join(" & ") === record.title)
+        return partners.map(link => Number.isInteger(link.index) ? relabel(link.label, link.index) : link.label)
+          .join(" & ");
+      return title;
+    }
+    return relabel(title, record.index);
+  }
+
   // --- Rendering ----------------------------------------------------------------------------
 
   function setStatus(key, kind, extra, reply) {
     status = { key, kind, extra: extra === undefined ? "" : extra, reply: reply || "" };
     render();
+  }
+
+  function isOpen() {
+    return !!card && !!token && !outcome && status.key !== "noTools";
   }
 
   function statusText() {
@@ -733,10 +1059,12 @@
     return values && Object.prototype.hasOwnProperty.call(values, text) ? values[text] : text;
   }
 
-  function chip(label, isNew, role) {
+  // index: the card index of a new record linked, whose leaving out and corrections the chip follows.
+  function chip(label, isNew, role, index) {
     const node = el("span", isNew ? "chip new" : "chip", label || "—");
     if (changeKind() === "create") node.title = isNew ? t.legendNew : t.legendOld;
     if (role) node.append(el("span", "role", " · " + role));
+    if (isNew && Number.isInteger(index) && byIndex.has(index)) chips.push({ node, index, label: label || "—" });
     return node;
   }
 
@@ -755,13 +1083,44 @@
   function renderRecord(record, group) {
     const article = el("article", group === "duplicate" ? "duplicate" : null);
     const head = el("div", "head");
-    head.append(el("span", "name", record.title || t.single[record.class] || record.class));
+    const index = record.index;
+    // The records of create_records take the user's choices; the view keeps what refresh() updates.
+    const view = changeKind() === "create" && byIndex.get(index) === record
+      ? { article, inputs: new Map(), texts: new Map(), panel: null }
+      : null;
+    if (view && tickable()) {
+      view.pick = el("input", "pick");
+      view.pick.type = "checkbox";
+      view.pick.dataset.focus = "pick:" + index;
+      view.pick.addEventListener("change", () =>
+        choose(() => (view.pick.checked ? takeBack(index) : leaveOut(index))));
+      head.append(view.pick);
+    }
+    const name = el("span", "name", record.title || t.single[record.class] || record.class);
+    head.append(name);
     if (typeof record.grampsId === "string" && record.grampsId)
       head.append(el("span", "gid old", record.grampsId));
     if (group && group.startsWith("undo") && record.title && t.single[record.class])
       head.append(el("span", "cls", t.single[record.class]));
+    if (view) {
+      view.name = name;
+      view.badge = el("span", "badge", t.edit.edited);
+      head.append(view.badge);
+      if (fieldsOf(record).length > 0) {
+        view.editButton = el("button", "link");
+        view.editButton.type = "button";
+        view.editButton.dataset.focus = "edit:" + index;
+        view.editButton.addEventListener("click", () => toggleEditing(index));
+        head.append(view.editButton);
+      }
+    }
     article.append(head);
-    shown.set(record.index, head);
+    shown.set(index, head);
+    if (view) {
+      view.along = el("p", "along");
+      article.append(view.along);
+      if (editing.has(index) && choosing()) article.append(buildPanel(record, view));
+    }
 
     const details = Array.isArray(record.details) ? record.details : [];
     if (details.length > 0) {
@@ -771,16 +1130,147 @@
         row.append(el("dt", null, fieldLabel(detail.field)));
         const value = el("dd");
         if (Array.isArray(detail.links)) {
-          for (const link of detail.links) value.append(chip(link.label, link.new === true, link.role));
+          for (const link of detail.links) value.append(chip(link.label, link.new === true, link.role, link.index));
         } else {
           value.textContent = valueLabel(detail.field, detail.text);
+          // A field the user may correct shows the corrected value.
+          const field = view && fieldsOf(record).find(f => f.id === detail.field);
+          if (field) view.texts.set(field.id, { node: value, field, text: value.textContent });
         }
         row.append(value);
         list.append(row);
       }
       article.append(list);
     }
+    if (view) views.set(index, view);
     return article;
+  }
+
+  // The inputs of a record's fields; each keeps its text in edits as the user types.
+  function buildPanel(record, view) {
+    const index = record.index;
+    const panel = el("div", "edit");
+    view.inputs.clear();
+    for (const field of fieldsOf(record)) {
+      const id = `field-${index}-${field.id.replace(/[^A-Za-z0-9]/g, "-")}`;
+      const label = el("label", null, t.editFields[field.label] || field.label);
+      label.htmlFor = id;
+      const value = typed(index, field);
+      const input = el(field.multiline ? "textarea" : "input");
+      if (field.multiline) input.rows = Math.min(10, Math.max(3, value.split("\n").length + 1));
+      else input.type = "text";
+      input.id = id;
+      input.value = value;
+      input.autocomplete = "off";
+      if (typeof field.max === "number" && field.max > 0) input.maxLength = field.max;
+      input.dataset.focus = "field:" + editKey(index, field.id);
+      const note = el("p", "problem");
+      note.id = id + "-problem";
+      note.hidden = true;
+      input.setAttribute("aria-describedby", note.id);
+      input.addEventListener("input", () => choose(() => edits.set(editKey(index, field.id), input.value)));
+      panel.append(label, input, note);
+      view.inputs.set(field.id, { input, note, field });
+    }
+    view.panel = panel;
+    return panel;
+  }
+
+  // Updates what the choices change, without rebuilding the records: the user may be typing in a field.
+  function refresh() {
+    const open = choosing();
+    for (const [index, view] of views) {
+      const record = byIndex.get(index);
+      const left = skipped.has(index);
+      const title = titleOf(record);
+      view.article.classList.toggle("skipped", left);
+      view.name.textContent = title;
+      if (view.pick) {
+        view.pick.checked = !left;
+        view.pick.disabled = busy || !open;
+        view.pick.setAttribute("aria-label", t.include(title));
+        view.pick.title = t.include(title);
+      }
+      const by = cause.get(index);
+      view.along.hidden = !left || !byIndex.has(by);
+      view.along.textContent = view.along.hidden ? "" : t.along(titleOf(byIndex.get(by)));
+      view.badge.hidden = !fieldsOf(record).some(f => isChanged(index, f));
+      if (view.editButton) {
+        view.editButton.hidden = !open;
+        view.editButton.disabled = busy;
+        view.editButton.textContent = editing.has(index) ? t.edit.close : t.edit.open;
+        view.editButton.setAttribute("aria-expanded", String(editing.has(index)));
+      }
+      for (const { input, note, field } of view.inputs.values()) {
+        const wrong = edits.has(editKey(index, field.id)) ? problem(field, typed(index, field)) : null;
+        input.setAttribute("aria-invalid", wrong ? "true" : "false");
+        input.readOnly = busy;
+        note.hidden = !wrong;
+        note.textContent = wrong || "";
+      }
+      for (const { node, field, text } of view.texts.values()) {
+        const value = cleaned(field, typed(index, field));
+        node.textContent = !isChanged(index, field) ? text : field.multiline ? preview(value, 300) : value;
+      }
+    }
+    for (const { node, index, label } of chips) {
+      const left = skipped.has(index);
+      node.classList.toggle("left", left);
+      node.firstChild.nodeValue = relabel(label, index);
+      node.title = left ? t.leftOutLink : t.legendNew;
+    }
+
+    const choicesWait = open && !choicesFit();
+    saveButton.disabled = busy || choicesWait;
+    cancelButton.disabled = busy;
+
+    // Without a status of its own, the footer says what the choices come to.
+    let text = statusText(), kind = status.kind;
+    if (open && !busy && status.key === "" && !status.extra) {
+      if (invalidCount() > 0) [text, kind] = [t.fixFields, "error"];
+      else if (keptCount() === 0) [text, kind] = [t.noneKept, "error"];
+      else if (skipped.size > 0) [text, kind] = [t.keptOf(keptCount(), card.count), ""];
+    }
+    statusBox.className = kind;
+    statusBox.replaceChildren(text);
+    if (status.reply) {
+      const more = el("details");
+      more.append(el("summary", null, t.reply), el("pre", null, status.reply));
+      statusBox.append(more);
+    }
+    reportSize();
+  }
+
+  function introText() {
+    const strings = kindStrings();
+    const hints = [];
+    if (changeKind() === "create") {
+      if (tickable()) hints.push(strings.hintPick);
+      if ([...byIndex.values()].some(r => fieldsOf(r).length > 0)) hints.push(strings.hintEdit);
+    }
+    return [strings.intro || ""].concat(hints).join(" ").trim();
+  }
+
+  // What has the focus in the records, to give it back after a full render.
+  function focusedField() {
+    const active = document.activeElement;
+    if (!active || !recordsBox.contains(active) || !active.dataset || !active.dataset.focus) return null;
+    const range = typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+    return { key: active.dataset.focus, range };
+  }
+
+  function refocus(saved) {
+    if (!saved) return;
+    const again = [...recordsBox.querySelectorAll("[data-focus]")].find(n => n.dataset.focus === saved.key);
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    if (saved.range) {
+      try {
+        again.setSelectionRange(saved.range[0], saved.range[1]);
+      } catch {
+        // Not a text field.
+      }
+    }
   }
 
   // Records go in sections by their group where they have one (a merge, an undo), otherwise by type.
@@ -865,8 +1355,12 @@
     saveButton.classList.toggle("danger", kind === "delete" || kind === "merge");
     cancelButton.textContent = t.cancel;
 
+    const focus = focusedField();
+    const scroll = app.scrollTop;
     recordsBox.replaceChildren();
     shown.clear();
+    views.clear();
+    chips.length = 0;
     const records = card && Array.isArray(card.records) ? card.records : [];
 
     // The legend explains only the kinds of links the new records have.
@@ -890,21 +1384,14 @@
       if (typeof ids[index] === "string") head.append(el("span", "gid", ids[index]));
     }
 
-    const open = !!card && !!token && !outcome && status.key !== "noTools";
-    $("intro").textContent = strings.intro || "";
+    const open = isOpen();
+    $("intro").textContent = introText();
     $("intro").hidden = !open;
     legend.hidden = legend.childElementCount === 0 || !!outcome;
     buttons.hidden = !open;
-    saveButton.disabled = cancelButton.disabled = busy;
-
-    statusBox.className = status.kind;
-    statusBox.replaceChildren(statusText());
-    if (status.reply) {
-      const more = el("details");
-      more.append(el("summary", null, t.reply), el("pre", null, status.reply));
-      statusBox.append(more);
-    }
-    reportSize();
+    refresh();
+    refocus(focus);
+    app.scrollTop = scroll;
   }
 
   // --- Start --------------------------------------------------------------------------------

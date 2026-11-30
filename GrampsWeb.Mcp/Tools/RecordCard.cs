@@ -34,14 +34,20 @@ internal static class RecordCard
     private const int NoteLinkLength = 40;
 
     /// <summary>
-    /// <c>[{index, class, title, key, path, details: [{field, text} or {field, links: [{label, new}]}]}]</c>;
-    /// <c>index</c> is the record's place in <paramref name="entries"/> and <c>field</c> an identifier the
-    /// card translates, such as <c>events</c> or <c>father</c>.
+    /// <c>[{index, class, title, key, path, details: [{field, text} or {field, links: [{label, new, index}]}],
+    /// needs, from, fields}]</c>; <c>index</c> is the record's place in <paramref name="entries"/> (a link has
+    /// it when it names a new record) and <c>field</c> an identifier the card translates, such as <c>events</c>
+    /// or <c>father</c>. For the user's choices:
+    /// <c>needs</c> and <c>from</c> list the indexes of the records it needs and is there for
+    /// (<see cref="RecordChoices.Links"/>), and <c>fields</c> the values the user may correct,
+    /// <c>[{id, label, value, max, multiline}]</c>; each is left out when empty.
     /// </summary>
     public static async Task<JsonArray> BuildAsync(GrampsApiClient client, List<Entry> entries)
     {
         var records = entries.Select((e, i) => (Entry: e, Model: Read(e), Index: i)).ToList();
+        var dependencies = RecordChoices.Dependencies(entries);
         var byHandle = entries.ToDictionary(e => e.Handle, StringComparer.Ordinal);
+        var indexes = entries.Select((e, i) => KeyValuePair.Create(e.Handle, i)).ToDictionary(StringComparer.Ordinal);
 
         // First pass collects the existing records linked, so they are read in one batch per collection.
         var wanted = new List<(string Collection, IEnumerable<string>? Handles)>();
@@ -58,7 +64,10 @@ internal static class RecordCard
         var labels = await LinkedObjectLabels.LoadAsync(client, wanted);
         var models = records.ToDictionary(r => r.Entry.Handle, r => r.Model, StringComparer.Ordinal);
         JsonObject Link(string collection, string handle) => byHandle.TryGetValue(handle, out var linked)
-            ? new JsonObject { ["label"] = NewLabel(linked, models[handle]), ["new"] = true }
+            ? new JsonObject
+            {
+                ["label"] = NewLabel(linked, models[handle]), ["new"] = true, ["index"] = indexes[handle]
+            }
             : new JsonObject { ["label"] = labels.TryGetValue(handle, out var label) ? label : handle, ["new"] = false };
 
         var shown = new JsonArray();
@@ -67,7 +76,7 @@ internal static class RecordCard
             var details = new JsonArray();
             foreach (var detail in await DetailsAsync(client, entry.Label, model, Link))
                 details.Add(detail);
-            shown.Add(new JsonObject
+            var record = new JsonObject
             {
                 ["index"] = index,
                 ["class"] = entry.Record.GrampsClass,
@@ -75,7 +84,22 @@ internal static class RecordCard
                 ["key"] = entry.Key,
                 ["path"] = entry.Path,
                 ["details"] = details
-            });
+            };
+            if (dependencies[index].Needs.Count > 0)
+                record["needs"] = new JsonArray(dependencies[index].Needs.Select(n => (JsonNode)n).ToArray());
+            if (dependencies[index].From.Count > 0)
+                record["from"] = new JsonArray(dependencies[index].From.Select(n => (JsonNode)n).ToArray());
+            var fields = RecordChoices.Fields(entry);
+            if (fields.Count > 0)
+                record["fields"] = new JsonArray(fields.Select(f => (JsonNode)new JsonObject
+                {
+                    ["id"] = f.Id,
+                    ["label"] = f.Label,
+                    ["value"] = f.Value,
+                    ["max"] = f.Max,
+                    ["multiline"] = f.Multiline
+                }).ToArray());
+            shown.Add(record);
         }
 
         return shown;

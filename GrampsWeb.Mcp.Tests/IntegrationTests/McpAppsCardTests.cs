@@ -165,7 +165,8 @@ public class McpAppsCardTests
         var one = new JsonObject { ["sources"] = new JsonArray(new JsonObject { ["title"] = "Census 1897" }) };
 
         var created = await session.CallAsync("create_records", one);
-        Assert.Contains("the user sees 1 record in a card", created.Text);
+        Assert.Contains("the user sees 1 record in a card with Save and Cancel, and may correct names and texts first",
+            created.Text);
         var cancelled = await session.CallAsync("confirm_change",
             new JsonObject { ["token"] = created.Token!, ["cancel"] = true });
         Assert.Contains("the record was not saved", cancelled.Text);
@@ -428,6 +429,158 @@ public class McpAppsCardTests
         Assert.Equal([post], session.Gramps.Posts);
     }
 
+    /// <summary>
+    /// Records for choosing in the card: the source (0) a citation (3) needs, a note (1) only the citation links,
+    /// and a note (2) on its own.
+    /// </summary>
+    private const string ChoiceRecords = """
+        {
+          "sources": [{ "key": "book", "title": "Metric book 1877" }],
+          "notes": [{ "key": "note", "text": "Born in Tver" }, { "text": "Second note" }],
+          "citations": [{ "key": "cit", "sourceHandle": "#book", "page": "f. 12", "noteHandles": ["#note"] }]
+        }
+        """;
+
+    [Fact]
+    public async Task Card_ShowsWhatEachRecordNeeds_AndWhatTheUserMayCorrect()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+
+        var created = await session.CallAsync("create_records", JsonNode.Parse(ChoiceRecords)!.AsObject());
+
+        Assert.Contains("may leave out records and correct names and texts first", created.Text);
+        Assert.Contains("with skip and edits when the user changed anything", created.Text);
+        var records = created.Structured!.Value.GetProperty("records").EnumerateArray()
+            .ToDictionary(r => r.GetProperty("index").GetInt32());
+        Assert.Equal([0, 1, 2, 3], records.Keys.Order());
+        Assert.Equal([3], records[0].GetProperty("from").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal([3], records[1].GetProperty("from").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.False(records[2].TryGetProperty("from", out _));
+        Assert.False(records[2].TryGetProperty("needs", out _));
+        Assert.Equal([0], records[3].GetProperty("needs").EnumerateArray().Select(i => i.GetInt32()));
+
+        var page = Assert.Single(records[3].GetProperty("fields").EnumerateArray());
+        Assert.Equal("page", page.GetProperty("id").GetString());
+        Assert.Equal("f. 12", page.GetProperty("value").GetString());
+        Assert.Equal(500, page.GetProperty("max").GetInt32());
+        Assert.False(page.GetProperty("multiline").GetBoolean());
+        var text = Assert.Single(records[1].GetProperty("fields").EnumerateArray());
+        Assert.Equal("text", text.GetProperty("id").GetString());
+        Assert.True(text.GetProperty("multiline").GetBoolean());
+
+        var source = Assert.Single(records[3].GetProperty("details").EnumerateArray(),
+            d => d.GetProperty("field").GetString() == "source");
+        Assert.Equal(0, Assert.Single(source.GetProperty("links").EnumerateArray()).GetProperty("index").GetInt32());
+    }
+
+    [Fact]
+    public async Task CardClient_SavesTheRecordsAsTheUserChose()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var created = await session.CallAsync("create_records", JsonNode.Parse(ChoiceRecords)!.AsObject());
+
+        var saved = await session.CallAsync("confirm_change", new JsonObject
+        {
+            ["token"] = created.Token,
+            ["skip"] = new JsonArray(1),
+            ["edits"] = new JsonArray(
+                new JsonObject { ["record"] = 0, ["field"] = "title", ["value"] = " Metric book 1878 " },
+                new JsonObject { ["record"] = 3, ["field"] = "page", ["value"] = "f. 13" },
+                new JsonObject { ["record"] = 2, ["field"] = "text", ["value"] = "Second note\nline 2" })
+        });
+
+        var status = saved.Structured!.Value;
+        Assert.Equal("saved", status.GetProperty("status").GetString());
+        Assert.Equal(3, status.GetProperty("count").GetInt32());
+        Assert.Equal(["S0001", null, "N0002", "C0003"],
+            status.GetProperty("grampsIds").EnumerateArray().Select(id => id.ValueKind == JsonValueKind.Null ? null : id.GetString()));
+        Assert.Contains("Created 3 records", saved.Text);
+        Assert.Contains("Left out by the user in the card, not saved (1): notes[0] (key note).", saved.Text);
+        Assert.Contains("Corrected by the user in the card (3):", saved.Text);
+        Assert.Contains("sources[0] (key book) title: \"Metric book 1877\" → \"Metric book 1878\"", saved.Text);
+        Assert.Contains("notes[1] text: text changed (now 18 characters)", saved.Text);
+        Assert.Contains("citations[0] (key cit) page: \"f. 12\" → \"f. 13\"", saved.Text);
+
+        var body = Assert.Single(session.Gramps.Saved);
+        Assert.Equal(["Source", "Note", "Citation"], body.Select(o => o!["_class"]!.GetValue<string>()));
+        Assert.Equal("Metric book 1878", body[0]!["title"]!.GetValue<string>());
+        Assert.Equal("Second note\nline 2", body[1]!["text"]!["string"]!.GetValue<string>());
+        Assert.Equal("f. 13", body[2]!["page"]!.GetValue<string>());
+        Assert.Equal(body[0]!["handle"]!.GetValue<string>(), body[2]!["source_handle"]!.GetValue<string>());
+        Assert.Empty(body[2]!["note_list"] as JsonArray ?? []);
+        Assert.DoesNotContain("Born in Tver", body.ToJsonString());
+    }
+
+    /// <summary>Choices that do not fit are errors that save nothing, and the card can send corrected ones.</summary>
+    [Theory]
+    [InlineData("[0]", null, "skip leaves out sources[0] (key book), which citations[0] (key cit) needs")]
+    [InlineData("[0, 1, 2, 3]", null, "skip leaves out every record of the card")]
+    [InlineData("[4]", null, "skip has 4, but the card has records 0 to 3")]
+    [InlineData(null, """[{ "record": 1, "field": "page", "value": "f. 1" }]""", "which the card does not offer; it offers text")]
+    [InlineData("[1]", """[{ "record": 1, "field": "text", "value": "Born" }]""", "which skip leaves out")]
+    [InlineData(null, """[{ "record": 3, "field": "page", "value": " " }]""", "edits leave citations[0] (key cit) page empty")]
+    [InlineData(null, """[{ "record": 0, "field": "title", "value": "a\nb" }]""", "it takes one line")]
+    [InlineData(null, """[{ "record": 3, "field": "page", "value": "a" }, { "record": 3, "field": "page", "value": "b" }]""",
+        "page twice; give it once")]
+    public async Task ChoicesThatDoNotFit_AreErrors_AndKeepTheToken(string? skip, string? edits, string message)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var created = await session.CallAsync("create_records", JsonNode.Parse(ChoiceRecords)!.AsObject());
+        var arguments = new JsonObject { ["token"] = created.Token };
+        if (skip != null)
+            arguments["skip"] = JsonNode.Parse(skip);
+        if (edits != null)
+            arguments["edits"] = JsonNode.Parse(edits);
+
+        var text = await session.FailAsync("confirm_change", arguments);
+
+        Assert.Contains(message, text);
+        Assert.Contains("Nothing was saved, and the token still works", text);
+        Assert.Empty(session.Gramps.Posts);
+        var saved = await session.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+        Assert.Equal("saved", saved.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal(4, Assert.Single(session.Gramps.Saved).Count);
+    }
+
+    [Fact]
+    public async Task Choices_WithNothingLeftOutOrChanged_SaveEveryRecord()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var created = await session.CallAsync("create_records", JsonNode.Parse(ChoiceRecords)!.AsObject());
+
+        var saved = await session.CallAsync("confirm_change", new JsonObject
+        {
+            ["token"] = created.Token,
+            ["skip"] = new JsonArray(),
+            ["edits"] = new JsonArray(new JsonObject { ["record"] = 3, ["field"] = "page", ["value"] = " f. 12 " })
+        });
+
+        Assert.Equal(["S0001", "N0002", "N0003", "C0004"],
+            saved.Structured!.Value.GetProperty("grampsIds").EnumerateArray().Select(id => id.GetString()));
+        Assert.DoesNotContain("Left out by the user", saved.Text);
+        Assert.DoesNotContain("Corrected by the user", saved.Text);
+        Assert.Equal("f. 12", Assert.Single(session.Gramps.Saved)[3]!["page"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("merge")]
+    [InlineData("undo")]
+    public async Task Choices_ApplyToCreateRecordsOnly(string kind)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        var (tool, arguments, post) = Arrange(session.Gramps, kind);
+        var shown = await session.CallAsync(tool, arguments);
+
+        var text = await session.FailAsync("confirm_change",
+            new JsonObject { ["token"] = shown.Token, ["skip"] = new JsonArray(0) });
+
+        Assert.Contains($"apply to the card of create_records only, and this token is of {tool}", text);
+        Assert.Empty(session.Gramps.Posts);
+        await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
+        Assert.Equal([post], session.Gramps.Posts);
+    }
+
     private sealed record ToolCall(string Text, JsonElement? Structured, string? Token);
 
     /// <summary>
@@ -593,6 +746,16 @@ public class McpAppsCardTests
             return new ToolCall(text, result.StructuredContent, result.Meta?[TokenMeta]?.GetValue<string>());
         }
 
+        /// <summary>Calls <paramref name="tool"/>, which must fail, and returns its error text.</summary>
+        public async Task<string> FailAsync(string tool, JsonObject arguments)
+        {
+            var result = await Client.CallToolAsync(tool,
+                arguments.Deserialize<Dictionary<string, object?>>(), cancellationToken: Token);
+            var text = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(block => block.Text));
+            Assert.True(result.IsError == true, text);
+            return text;
+        }
+
         public async ValueTask DisposeAsync()
         {
             await Client.DisposeAsync();
@@ -610,13 +773,18 @@ public class McpAppsCardTests
     /// </summary>
     private sealed class RecordsServer : HttpMessageHandler
     {
-        private static readonly Dictionary<string, string> Prefixes = new() { ["Source"] = "S", ["Citation"] = "C" };
+        private static readonly Dictionary<string, string> Prefixes =
+            new() { ["Source"] = "S", ["Citation"] = "C", ["Note"] = "N" };
 
         private readonly ConcurrentQueue<string> _posts = new();
+        private readonly ConcurrentQueue<JsonArray> _saved = new();
         private readonly ConcurrentDictionary<string, (HttpStatusCode Status, string Body)> _routes = new(StringComparer.Ordinal);
 
         /// <summary>The paths of the POSTs that change the tree, without their query.</summary>
         public IReadOnlyList<string> Posts => [.. _posts];
+
+        /// <summary>The objects of each POST to /api/objects/.</summary>
+        public IReadOnlyList<JsonArray> Saved => [.. _saved];
 
         /// <summary>
         /// Answers <paramref name="request"/>, such as "GET /api/notes/n1", with <paramref name="body"/>.
@@ -640,6 +808,7 @@ public class McpAppsCardTests
                 }
 
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsArray();
+                _saved.Enqueue(body);
                 var changes = new JsonArray(body.Select((o, i) =>
                 {
                     var grampsClass = o!["_class"]!.GetValue<string>();

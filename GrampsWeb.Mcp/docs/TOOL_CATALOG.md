@@ -1002,9 +1002,10 @@ Person: Ivan Petrov — handle: 19a3c5e0f1d2b4a6c8e0 | gramps_id: I0412 | key: i
 ```
 
 In a client that shows MCP Apps cards nothing is saved at once: the reply
-carries `action: pending`, the records appear in a
-[change card](#change-cards), and they are saved only when the user presses
-Save there.
+carries `action: pending`, the records appear in a [change
+card](#change-cards), and they are saved only when the user presses Save
+there. Before that the user may untick records and correct names and texts in
+the card.
 
 The parameters are lists of records, saved in the order below. Every record
 also takes `key`.
@@ -1449,6 +1450,14 @@ it. The token is 32 hex characters, works once and expires 30 minutes after
 the card; the server keeps at most 50 waiting changes and forgets them on
 restart.
 
+For `create_records` the card also passes the user's choices: `skip`, the card
+indexes of the records the user unticked, and `edits`, the user's corrections
+as `{record, field, value}`. The model passes them exactly as the user's
+message gives them. Choices that do not fit, such as leaving out a source a
+kept citation needs or an empty name, are an error that saves nothing, and the
+token keeps working; `skip` or `edits` with the token of another tool are an
+error too.
+
 The reply is the reply of the tool that prepared the change: for
 `create_records`, `action: created` with the handles and Gramps IDs of the
 saved records; for the others, `action: deleted`, `merged` or `undone`, or
@@ -1467,6 +1476,8 @@ Published only to clients that show MCP Apps cards, unless
 |-----------|------|----------|---------|-------------|
 | `token` | `string` | yes | — | The token from the user's message |
 | `cancel` | `bool` | no | `false` | Drop the change instead of making it |
+| `skip` | `int[]` | no | — | `create_records` only: card indexes of the records the user unticked |
+| `edits` | `CardEdit[]` | no | — | `create_records` only: the user's corrections, each `{record, field, value}` |
 
 ---
 
@@ -1608,6 +1619,20 @@ and tells the model nothing changed. The card calls `confirm_change` itself
 where the client lets cards call tools, and otherwise posts a chat message
 asking the model to call it with the change's token. The token is in the
 result's `_meta`, which the card reads and the model does not see.
+
+In the card of `create_records` the user may untick records and correct names
+and texts before Save. Unticking a record also unticks the records that cannot
+be saved without it, such as the citations of a new source, and the records
+that are there only for unticked ones, such as an event no ticked person lists
+or a note no ticked record links; a family of new people only goes with the
+last of them. Ticking the record again brings them back. The card offers a
+person's given name, patronymic, matronymic and surnames, an event's
+description, a place's name, a note's text, a source's title, a citation's
+page and a repository's name. The server checks the choices again, leaves the
+links to unticked records out of the saved ones, and checks the people for
+duplicates again with the choices applied. Choices that do not fit are an
+error that saves nothing: the card stays open and the token keeps working. The
+reply lists the records left out and the corrections.
 
 The card is a resource with a `ui://gramps/change-card/…` URI, read by the
 client and left out of `resources/list`. Listed to such a client, the four
