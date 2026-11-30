@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Tools now reject batch-local references such as `#footnote` outside
+  `create_records`. Previously, `update_source` could save the literal key
+  in its list of linked notes.
 - Writes now require Gramps Web to confirm the configured `GRAMPS_TREE_ID`.
   A mismatch reports both IDs and makes the health check unhealthy.
 - A typo in `GRAMPS_READ_ONLY` now stops the server at startup. Previously

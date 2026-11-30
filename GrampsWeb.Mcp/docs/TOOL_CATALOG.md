@@ -1121,6 +1121,10 @@ Gramps ID. A `"#key"` must name a record of the call of the class the field
 links to; media and tags are not created here, so `mediaHandles` and
 `tagHandles` take existing handles only.
 
+A key is local to one `create_records` call. To link the new record in a
+later call, use the handle returned for that key. For example, pass the
+note's returned handle in `update_source.noteHandles`.
+
 People have no `familyHandles` or `parentFamilyHandles`: they join families
 through the family's `fatherHandle`, `motherHandle` and `childRefs`. Gramps
 Web saves the families after the people and writes the link back to each
