@@ -200,6 +200,7 @@ public class McpConfirmationTests
             return Task.FromResult(path switch
             {
                 "/api/token/" => Json("""{"access_token":"token","refresh_token":"refresh","expires_in":900}"""),
+                "/api/metadata/" => Json("""{"database":{"id":"tree"}}"""),
                 "/api/notes/n1?backlinks=true" => Json("""{"handle": "n1", "gramps_id": "N0001", "change": 1, "backlinks": {}}"""),
                 "/api/notes/n1" => Json("""{"handle": "n1", "gramps_id": "N0001", "text": "A new note", "type": "General"}"""),
                 _ => new HttpResponseMessage(HttpStatusCode.NotFound)

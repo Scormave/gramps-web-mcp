@@ -53,8 +53,11 @@ public class GrampsUserAgentTests
             ("POST", "/api/token/"),
             ("POST", "/api/token/refresh/"),
             ("GET", "/api/people/"),
+            ("GET", "/api/metadata/"),
             ("POST", "/api/people/"),
+            ("GET", "/api/metadata/"),
             ("PUT", "/api/people/handle"),
+            ("GET", "/api/metadata/"),
             ("DELETE", "/api/people/handle"),
             ("GET", "/api/media/handle/file"),
             // The health check reuses the refreshed token instead of logging in again.
@@ -81,6 +84,7 @@ public class GrampsUserAgentTests
             {
                 "/api/token/" => """{"access_token":"access","refresh_token":"refresh","expires_in":0}""",
                 "/api/token/refresh/" => """{"access_token":"refreshed","expires_in":900}""",
+                "/api/metadata/" => """{"database":{"id":"tree"}}""",
                 _ => "{}"
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

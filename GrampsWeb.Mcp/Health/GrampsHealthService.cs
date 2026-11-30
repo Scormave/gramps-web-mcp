@@ -39,17 +39,7 @@ public sealed class GrampsHealthService
         try
         {
             var metadata = await GetMetadataAsync(cancellationToken);
-            var treeName = TryGetString(metadata, "database", "name");
-            var treeDatabaseId = TryGetString(metadata, "database", "id");
-            var grampsVersion = TryGetString(metadata, "gramps", "version");
-
-            return new GrampsConnectivityStatus(
-                IsHealthy: true,
-                ApiUrl: _config.ApiUrl,
-                ConfiguredTreeId: _config.TreeId,
-                TreeName: treeName,
-                TreeDatabaseId: treeDatabaseId,
-                GrampsVersion: grampsVersion);
+            return GrampsConnectivityStatus.FromMetadata(_config, metadata);
         }
         catch (Exception ex) when (ex is GrampsApiException or HttpRequestException or TaskCanceledException
                                        or JsonException or InvalidOperationException)
@@ -64,7 +54,7 @@ public sealed class GrampsHealthService
         }
     }
 
-    private async Task<JsonElement> GetMetadataAsync(CancellationToken cancellationToken)
+    private async Task<string> GetMetadataAsync(CancellationToken cancellationToken)
     {
         var accessToken = await _tokenProvider.GetAccessTokenAsync();
         var body = await ReadMetadataAsync(accessToken, cancellationToken);
@@ -73,8 +63,7 @@ public sealed class GrampsHealthService
                      await _tokenProvider.ReplaceRejectedAccessTokenAsync(accessToken), cancellationToken)
                  ?? throw new InvalidOperationException("Failed to read metadata: the access token was rejected");
 
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.Clone();
+        return body;
     }
 
     /// <summary>
@@ -93,16 +82,5 @@ public sealed class GrampsHealthService
             throw new InvalidOperationException($"Failed to read metadata: {response.StatusCode}");
 
         return await response.Content.ReadAsStringAsync(cancellationToken);
-    }
-
-    private static string? TryGetString(JsonElement root, string objectProperty, string childProperty)
-    {
-        if (!root.TryGetProperty(objectProperty, out var obj) || obj.ValueKind != JsonValueKind.Object)
-            return null;
-
-        if (!obj.TryGetProperty(childProperty, out var value) || value.ValueKind != JsonValueKind.String)
-            return null;
-
-        return value.GetString();
     }
 }

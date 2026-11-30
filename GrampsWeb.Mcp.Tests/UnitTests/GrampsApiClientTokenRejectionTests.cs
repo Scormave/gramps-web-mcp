@@ -60,6 +60,24 @@ public class GrampsApiClientTokenRejectionTests
         Assert.All(posts, post => Assert.Equal("""{"gramps_id":"I1"}""", post.Body));
     }
 
+    [Theory]
+    [InlineData("""{"database":{"id":"other-tree"}}""", "database.id 'other-tree'")]
+    [InlineData("""{"database":{}}""", "did not report database.id")]
+    [InlineData("invalid json", "invalid metadata")]
+    public async Task RetriedWrite_RequiresTheReplacementTokenToConfirmTheTree(string metadata, string reason)
+    {
+        var handler = new TokenHandler { ReplacementMetadata = metadata };
+        var client = CreateClient(handler);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.PostMutationAsync("/api/people/", new { gramps_id = "I1" }, "Person"));
+
+        Assert.Contains("GRAMPS_TREE_ID 'tree'", error.Message);
+        Assert.Contains(reason, error.Message);
+        Assert.Equal(["/api/token/", "/api/metadata/ old", "/api/people/ old", "/api/token/refresh/", "/api/metadata/ refreshed"],
+            handler.Requests.Select(r => r.Describe()));
+    }
+
     [Fact]
     public async Task GetBytesAsync_Retries_With_A_Replaced_Token()
     {
@@ -120,8 +138,8 @@ public class GrampsApiClientTokenRejectionTests
         var config = new GrampsConfig("https://gramps-web.test", "user", "pass", "tree");
         var tokenProvider = new GrampsAuthTokenProvider(
             new HttpClient(handler), config, NullLogger<GrampsAuthTokenProvider>.Instance);
-        return new GrampsApiClient(
-            new HttpClient(handler), config, NullLogger<GrampsApiClient>.Instance, tokenProvider);
+        var api = new HttpClient(new GrampsTreeWriteHandler(config) { InnerHandler = handler });
+        return new GrampsApiClient(api, config, NullLogger<GrampsApiClient>.Instance, tokenProvider);
     }
 
     /// <summary>
@@ -137,6 +155,7 @@ public class GrampsApiClientTokenRejectionTests
         public string RejectionBody { get; init; } = SignatureRejected;
         public TimeSpan RejectionDelay { get; init; } = TimeSpan.Zero;
         public bool RejectRefresh { get; init; }
+        public string ReplacementMetadata { get; init; } = """{"database":{"id":"tree"}}""";
 
         private readonly ConcurrentQueue<RecordedRequest> _requests = new();
         public IReadOnlyList<RecordedRequest> Requests => _requests.ToList();
@@ -165,6 +184,8 @@ public class GrampsApiClientTokenRejectionTests
             }
 
             _requests.Enqueue(new RecordedRequest(path, token, body));
+            if (path == "/api/metadata/")
+                return Json(HttpStatusCode.OK, token == "old" ? """{"database":{"id":"tree"}}""" : ReplacementMetadata);
             if (token is not null && RejectedTokens.Contains(token))
             {
                 await Task.Delay(RejectionDelay, cancellationToken);

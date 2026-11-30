@@ -38,6 +38,8 @@ public sealed class McpSession : IAsyncDisposable
 
     public McpClient Client { get; }
 
+    internal GrampsApiClient GrampsApi => _app.Services.GetRequiredService<GrampsApiClient>();
+
     /// <summary>Plain HTTP to the in-process server, for <c>/health</c>.</summary>
     public HttpClient Http { get; }
 

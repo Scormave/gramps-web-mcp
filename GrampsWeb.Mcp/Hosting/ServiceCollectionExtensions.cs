@@ -20,7 +20,8 @@ internal static class ServiceCollectionExtensions
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GrampsAuthTokenProvider)),
                 config,
                 sp.GetRequiredService<ILogger<GrampsAuthTokenProvider>>()));
-        services.AddHttpClient<GrampsApiClient>(GrampsUserAgent.Configure);
+        services.AddHttpClient<GrampsApiClient>(GrampsUserAgent.Configure)
+            .AddHttpMessageHandler(() => new GrampsTreeWriteHandler(config));
         services.AddHttpClient<GrampsHealthService>(GrampsUserAgent.Configure);
         services.AddSingleton<MediaDownloader>();
         return services;
