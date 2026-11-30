@@ -6,7 +6,7 @@ set -euo pipefail
 export GRAMPS_API_URL="https://demo.grampsweb.org"
 export GRAMPS_USERNAME="owner"
 export GRAMPS_PASSWORD="owner"
-export GRAMPS_TREE_ID="69d36818"
+export GRAMPS_TREE_ID="6b0cf542"
 
 # Transport defaults (override before running if needed).
 export MCP_TRANSPORT="${MCP_TRANSPORT:-http}"

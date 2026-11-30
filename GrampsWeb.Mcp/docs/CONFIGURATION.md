@@ -16,12 +16,18 @@ one the extension's setup form starts with where that differs.
 | `GRAMPS_USERNAME` | API user name | — |
 | `GRAMPS_PASSWORD` | API password | — |
 | `GRAMPS_REFRESH_TOKEN` | Used instead of the user name and password; see [Refresh token instead of a password](#refresh-token-instead-of-a-password) | — |
-| `GRAMPS_TREE_ID` | Exact `database.id` from `GET /api/metadata/` for the intended tree | — |
+| `GRAMPS_TREE_ID` | Tree ID of the intended tree: **Settings → System Information** in Gramps Web, or the exact `database.id` from `GET /api/metadata/` | — |
 
 - Before each write, the server checks the tree selected by the Gramps Web
   credentials. A different or unverifiable ID blocks the write. On a mismatch
   the tool reports both IDs and `GET /health` returns HTTP 503. Read tools
   can still access the tree selected by the credentials.
+- The check reads `GET /api/metadata/` once per access token, which Gramps
+  Web replaces every 15 minutes by default. The health check and the API
+  version lookup share that response, so most writes send no extra
+  request.
+- On a mismatch, the startup log and the blocked write report the
+  `database.id` that the server returned.
 
 All outgoing requests to Gramps Web, including authentication, media downloads,
 and health checks, automatically identify this application with

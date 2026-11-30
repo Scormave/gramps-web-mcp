@@ -53,11 +53,10 @@ public class GrampsUserAgentTests
             ("POST", "/api/token/"),
             ("POST", "/api/token/refresh/"),
             ("GET", "/api/people/"),
+            // The tree check reads metadata once per access token.
             ("GET", "/api/metadata/"),
             ("POST", "/api/people/"),
-            ("GET", "/api/metadata/"),
             ("PUT", "/api/people/handle"),
-            ("GET", "/api/metadata/"),
             ("DELETE", "/api/people/handle"),
             ("GET", "/api/media/handle/file"),
             // The health check reuses the refreshed token instead of logging in again.

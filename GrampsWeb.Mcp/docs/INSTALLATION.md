@@ -30,7 +30,10 @@ bundle for your platform:
 
 1. Download the `.mcpb` file for your OS from the latest release.
 2. Double-click it, or drag it into the Claude Desktop window.
-3. Enter your Gramps Web URL, username, password/token, and tree UUID.
+3. Enter your Gramps Web URL, username, password/token, and tree ID. Gramps
+   Web shows the tree ID under **Settings → System Information**, in the
+   **Tree Information** section; `GET /api/metadata/` returns the same value
+   as `database.id`.
 4. Leave **Read-only mode** enabled for your first session; disable it only when you
    want Claude to create or edit records.
 5. Complete installation and start a new chat.
@@ -62,7 +65,7 @@ docker run -p 8080:8080 \
   -e GRAMPS_API_URL=https://your-gramps.example.com \
   -e GRAMPS_USERNAME=your-user \
   -e GRAMPS_PASSWORD=your-password \
-  -e GRAMPS_TREE_ID=your-tree-uuid \
+  -e GRAMPS_TREE_ID=your-tree-id \
   -e MCP_API_KEY=your-secret-api-key \
   ghcr.io/scormave/gramps-web-mcp:latest
 ```
@@ -77,7 +80,7 @@ docker run -p 8080:8080 \
   -e GRAMPS_API_URL=https://your-gramps.example.com \
   -e GRAMPS_USERNAME=your-user \
   -e GRAMPS_PASSWORD=your-password \
-  -e GRAMPS_TREE_ID=your-tree-uuid \
+  -e GRAMPS_TREE_ID=your-tree-id \
   -e MCP_API_KEY=your-secret-api-key \
   -e GRAMPS_READ_ONLY=true \
   ghcr.io/scormave/gramps-web-mcp:latest

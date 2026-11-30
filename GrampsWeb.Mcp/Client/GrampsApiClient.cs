@@ -29,8 +29,8 @@ public class GrampsApiClient
     private readonly GrampsAuthTokenProvider _tokenProvider;
     private readonly MutationGate _mutationGate;
     private readonly GrampsTypeVocabularies _typeVocabularies;
+    private readonly GrampsMetadataCache _metadataCache;
     private string? _accessToken;
-    private string? _serverVersion;
 
     /// <summary>
     /// Timeout for HTTP requests (30 seconds).
@@ -43,7 +43,8 @@ public class GrampsApiClient
         ILogger<GrampsApiClient> logger,
         GrampsAuthTokenProvider tokenProvider,
         MutationGate? mutationGate = null,
-        GrampsTypeVocabularies? typeVocabularies = null)
+        GrampsTypeVocabularies? typeVocabularies = null,
+        GrampsMetadataCache? metadataCache = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -51,6 +52,7 @@ public class GrampsApiClient
         _tokenProvider = tokenProvider ?? throw new ArgumentNullException(nameof(tokenProvider));
         _mutationGate = mutationGate ?? MutationGate.Disabled;
         _typeVocabularies = typeVocabularies ?? new GrampsTypeVocabularies();
+        _metadataCache = metadataCache ?? new GrampsMetadataCache();
 
         // Set base address without /api suffix; it's added per endpoint
         _httpClient.BaseAddress = new Uri(_config.ApiUrl);
@@ -149,24 +151,50 @@ public class GrampsApiClient
         }
     }
 
-    /// <summary>Reads the API version once per client. Failed lookups can be retried.</summary>
+    /// <summary>
+    /// Reads the API version from the metadata cached for the access token, which the write tree check
+    /// shares. Failed lookups can be retried.
+    /// </summary>
     internal async Task<string?> ReadServerVersionAsync()
     {
-        if (_serverVersion is not null)
-            return _serverVersion;
+        try
+        {
+            return (await ReadMetadataAsync()).ApiVersion;
+        }
+        catch (Exception ex) when (ex is GrampsApiException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<GrampsServerMetadata> ReadMetadataAsync()
+    {
+        await EnsureAuthenticatedAsync();
+        if (_metadataCache.Get(_accessToken) is { } cached)
+            return cached;
 
         try
         {
-            var metadata = await GetAsync<JsonElement>("/api/metadata/");
-            return _serverVersion = metadata.ValueKind == JsonValueKind.Object
-                   && metadata.TryGetProperty("gramps_webapi", out var api) && api.ValueKind == JsonValueKind.Object
-                   && api.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
-                ? version.GetString()
-                : null;
+            string? accessToken = null;
+            using var response = await SendAuthorizedAsync(
+                () => new HttpRequestMessage(HttpMethod.Get, "/api/metadata/"),
+                request =>
+                {
+                    accessToken = request.Headers.Authorization?.Parameter;
+                    return SendWithLoggingAsync(request);
+                });
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+                throw new GrampsApiException(response.StatusCode, body);
+
+            var metadata = GrampsServerMetadata.Parse(body);
+            if (accessToken is not null)
+                _metadataCache.Set(accessToken, metadata);
+            return metadata;
         }
-        catch (GrampsApiException)
+        catch (HttpRequestException ex)
         {
-            return null;
+            throw new GrampsApiException(System.Net.HttpStatusCode.BadGateway, ex.Message);
         }
     }
 

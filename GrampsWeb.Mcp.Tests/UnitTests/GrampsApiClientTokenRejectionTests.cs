@@ -79,6 +79,68 @@ public class GrampsApiClientTokenRejectionTests
     }
 
     [Fact]
+    public async Task Writes_With_The_Same_Token_Check_The_Tree_Once()
+    {
+        var handler = new TokenHandler { RejectedTokens = [] };
+        var client = CreateClient(handler);
+
+        await client.PostMutationAsync("/api/people/", new { gramps_id = "I1" }, "Person");
+        await client.PostMutationAsync("/api/people/", new { gramps_id = "I2" }, "Person");
+        await client.DeleteAsync("/api/people/h1");
+
+        Assert.Equal(
+            ["/api/token/", "/api/metadata/ old", "/api/people/ old", "/api/people/ old", "/api/people/h1 old"],
+            handler.Requests.Select(r => r.Describe()));
+    }
+
+    [Fact]
+    public async Task The_Version_Lookup_And_The_Tree_Check_Share_One_Metadata_Request()
+    {
+        var handler = new TokenHandler { RejectedTokens = [] };
+        var cache = new GrampsMetadataCache();
+        var client = CreateClient(handler, cache);
+
+        Assert.Equal("3.25.2", await client.ReadServerVersionAsync());
+        await client.PostMutationAsync("/api/people/", new { gramps_id = "I1" }, "Person");
+        // Typed clients are transient: a new client with the shared cache reads nothing again.
+        Assert.Equal("3.25.2", await CreateClient(handler, cache).ReadServerVersionAsync());
+
+        Assert.Equal(["/api/token/", "/api/metadata/ old", "/api/people/ old"],
+            handler.Requests.Select(r => r.Describe()));
+    }
+
+    [Fact]
+    public async Task A_Tree_Mismatch_Blocks_Every_Write_After_One_Metadata_Request()
+    {
+        var handler = new TokenHandler { RejectedTokens = [], Metadata = """{"database":{"id":"other-tree"}}""" };
+        var client = CreateClient(handler);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                client.PostMutationAsync("/api/people/", new { gramps_id = "I1" }, "Person"));
+            Assert.Contains("database.id 'other-tree'", error.Message);
+        }
+
+        Assert.Equal(["/api/token/", "/api/metadata/ old"], handler.Requests.Select(r => r.Describe()));
+    }
+
+    [Fact]
+    public async Task A_Replaced_Token_Checks_The_Tree_Again()
+    {
+        var handler = new TokenHandler();
+        var client = CreateClient(handler);
+
+        await client.PostMutationAsync("/api/people/", new { gramps_id = "I1" }, "Person");
+        await client.PostMutationAsync("/api/people/", new { gramps_id = "I2" }, "Person");
+
+        Assert.Equal(
+            ["/api/token/", "/api/metadata/ old", "/api/people/ old", "/api/token/refresh/",
+             "/api/metadata/ refreshed", "/api/people/ refreshed", "/api/people/ refreshed"],
+            handler.Requests.Select(r => r.Describe()));
+    }
+
+    [Fact]
     public async Task GetBytesAsync_Retries_With_A_Replaced_Token()
     {
         var handler = new TokenHandler();
@@ -133,13 +195,15 @@ public class GrampsApiClientTokenRejectionTests
         Assert.Equal(4, handler.Requests.Count(r => r.Path.StartsWith("/api/people/", StringComparison.Ordinal)));
     }
 
-    private static GrampsApiClient CreateClient(TokenHandler handler)
+    private static GrampsApiClient CreateClient(TokenHandler handler, GrampsMetadataCache? cache = null)
     {
         var config = new GrampsConfig("https://gramps-web.test", "user", "pass", "tree");
-        var tokenProvider = new GrampsAuthTokenProvider(
+        cache ??= new GrampsMetadataCache();
+        var tokenProvider = handler.TokenProvider ??= new GrampsAuthTokenProvider(
             new HttpClient(handler), config, NullLogger<GrampsAuthTokenProvider>.Instance);
-        var api = new HttpClient(new GrampsTreeWriteHandler(config) { InnerHandler = handler });
-        return new GrampsApiClient(api, config, NullLogger<GrampsApiClient>.Instance, tokenProvider);
+        var api = new HttpClient(new GrampsTreeWriteHandler(config, cache) { InnerHandler = handler });
+        return new GrampsApiClient(api, config, NullLogger<GrampsApiClient>.Instance, tokenProvider,
+            metadataCache: cache);
     }
 
     /// <summary>
@@ -155,7 +219,10 @@ public class GrampsApiClientTokenRejectionTests
         public string RejectionBody { get; init; } = SignatureRejected;
         public TimeSpan RejectionDelay { get; init; } = TimeSpan.Zero;
         public bool RejectRefresh { get; init; }
+        public string Metadata { get; init; } = """{"database":{"id":"tree"},"gramps_webapi":{"version":"3.25.2"}}""";
         public string ReplacementMetadata { get; init; } = """{"database":{"id":"tree"}}""";
+        /// <summary>Shared by the clients of one test, like the singleton in the app.</summary>
+        public GrampsAuthTokenProvider? TokenProvider { get; set; }
 
         private readonly ConcurrentQueue<RecordedRequest> _requests = new();
         public IReadOnlyList<RecordedRequest> Requests => _requests.ToList();
@@ -185,7 +252,7 @@ public class GrampsApiClientTokenRejectionTests
 
             _requests.Enqueue(new RecordedRequest(path, token, body));
             if (path == "/api/metadata/")
-                return Json(HttpStatusCode.OK, token == "old" ? """{"database":{"id":"tree"}}""" : ReplacementMetadata);
+                return Json(HttpStatusCode.OK, token == "old" ? Metadata : ReplacementMetadata);
             if (token is not null && RejectedTokens.Contains(token))
             {
                 await Task.Delay(RejectionDelay, cancellationToken);

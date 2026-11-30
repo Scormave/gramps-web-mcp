@@ -46,7 +46,7 @@
         },
         {
           "name": "GRAMPS_TREE_ID",
-          "description": "Gramps Web tree UUID",
+          "description": "Gramps Web tree ID: Settings → System Information, or database.id from /api/metadata/",
           "isRequired": true
         },
         {

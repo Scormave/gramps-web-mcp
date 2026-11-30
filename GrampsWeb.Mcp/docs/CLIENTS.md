@@ -150,7 +150,7 @@ password stays off the `docker` command line:
         "GRAMPS_API_URL": "https://your-gramps.example.com",
         "GRAMPS_USERNAME": "your-user",
         "GRAMPS_PASSWORD": "your-password",
-        "GRAMPS_TREE_ID": "your-tree-uuid"
+        "GRAMPS_TREE_ID": "your-tree-id"
       }
     }
   }
@@ -231,7 +231,7 @@ without a shell that would expand `~`:
         "GRAMPS_API_URL": "https://your-gramps.example.com",
         "GRAMPS_USERNAME": "your-user",
         "GRAMPS_PASSWORD": "your-password",
-        "GRAMPS_TREE_ID": "your-tree-uuid"
+        "GRAMPS_TREE_ID": "your-tree-id"
       }
     }
   }

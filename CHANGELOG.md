@@ -21,7 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `create_records`. Previously, `update_source` could save the literal key
   in its list of linked notes.
 - Writes now require Gramps Web to confirm the configured `GRAMPS_TREE_ID`.
-  A mismatch reports both IDs and makes the health check unhealthy.
+  A mismatch reports both IDs and makes the health check unhealthy. The
+  check reads `GET /api/metadata/` once per access token and shares it with
+  the health check and the API version lookup. The docs and the Claude
+  Desktop setting now describe the ID as that `database.id`, not a UUID,
+  and say that Gramps Web shows it under **Settings → System Information**.
 - A typo in `GRAMPS_READ_ONLY` now stops the server at startup. Previously
   it silently enabled writes. Surrounding whitespace is now ignored.
 - Gramps IDs that differ only by case, such as `S_Abc` and `S_ABC`, now

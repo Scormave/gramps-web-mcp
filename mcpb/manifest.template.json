@@ -78,7 +78,7 @@
     "gramps_tree_id": {
       "type": "string",
       "title": "Tree ID",
-      "description": "UUID of the tree on your Gramps Web server",
+      "description": "Shown in Gramps Web under Settings → System Information (Tree Information, ID); the same value as database.id in /api/metadata/",
       "required": true
     },
     "gramps_read_only": {
