@@ -97,6 +97,25 @@ public sealed class RecordTests(GrampsWebFixture gramps)
         Assert.StartsWith("Source not found: S_", missing);
     }
 
+    [IntegrationFact]
+    public async Task UpdateSource_ChangesOnlyTheSourceWithTheExactGrampsId()
+    {
+        var originalTitle = TestNames.Unique("register");
+        var mixedCase = await Session.CreateAsync("create_source", new { title = originalTitle });
+        var upperCase = await Session.CreateAsync("create_source", new { title = TestNames.Unique("census") });
+        await SetGrampsIdAsync("sources", mixedCase.Handle, "S_Abc");
+        await SetGrampsIdAsync("sources", upperCase.Handle, "S_ABC");
+
+        Task<string> ReadSource(string identifier) => Session.CallAsync("get_object", new { identifier, objectType = "source" });
+        Assert.Contains(mixedCase.Handle, await ReadSource("S_Abc"));
+        var newTitle = TestNames.Unique("revised");
+        await Session.CallAsync("update_source", new { handle = "S_ABC", title = newTitle });
+
+        Assert.Contains(originalTitle, await ReadSource(mixedCase.Handle));
+        Assert.Contains(newTitle, await ReadSource(upperCase.Handle));
+        Assert.Contains(upperCase.Handle, await ReadSource("S_ABC"));
+    }
+
     /// <summary>Gives a record another Gramps ID through the Gramps Web API, as the Gramps Web front end saves it.</summary>
     private async Task SetGrampsIdAsync(string collection, string handle, string grampsId)
     {

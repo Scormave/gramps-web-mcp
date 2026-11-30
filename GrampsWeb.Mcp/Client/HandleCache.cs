@@ -21,10 +21,10 @@ public static class HandleCache
         $"{apiUrl.TrimEnd('/')}|{treeId}";
 
     /// <summary>
-    /// Builds a full cache key from scope and Gramps ID.
+    /// Builds a full cache key from the scope and case-sensitive Gramps ID.
     /// </summary>
     public static string BuildCacheKey(string scopeKey, string grampsId) =>
-        $"{scopeKey}|{grampsId.ToUpperInvariant()}";
+        $"{scopeKey}|{grampsId}";
 
     /// <summary>
     /// Tries to get a cached handle for the given scope and Gramps ID.

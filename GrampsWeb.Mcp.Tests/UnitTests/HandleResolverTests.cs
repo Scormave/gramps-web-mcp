@@ -115,6 +115,27 @@ public class HandleResolverTests
         Assert.Equal(1, handler.ListRequestCount("/api/people/"));
     }
 
+    [Theory]
+    [InlineData("S_Abc", "S_ABC")]
+    [InlineData("S_ABC", "S_Abc")]
+    public async Task ResolveToHandleAsync_CachesGrampsIdsThatDifferOnlyByCaseSeparately(string firstId, string secondId)
+    {
+        var handler = new ResolverRecordingHandler();
+        var client = CreateClient(handler);
+        Task<string> Resolve(string id) => HandleResolver.ResolveToHandleAsync(id, client, "sources");
+
+        foreach (var id in new[] { firstId, secondId })
+        {
+            var handle = $"handle-{id}";
+            handler.ListResponses["/api/sources/"] = JsonSerializer.Serialize(new[] { new { gramps_id = id, handle } });
+            Assert.Equal(handle, await Resolve(id));
+        }
+
+        Assert.Equal($"handle-{firstId}", await Resolve(firstId));
+        Assert.Equal($"handle-{secondId}", await Resolve(secondId));
+        Assert.Equal(2, handler.ListRequestCount("/api/sources/"));
+    }
+
     [Fact]
     public async Task ResolveToHandleAsync_IgnoresARecordWithAnotherGrampsId()
     {

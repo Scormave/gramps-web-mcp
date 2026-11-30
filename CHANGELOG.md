@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - A typo in `GRAMPS_READ_ONLY` now stops the server at startup. Previously
   it silently enabled writes. Surrounding whitespace is now ignored.
+- Gramps IDs that differ only by case, such as `S_Abc` and `S_ABC`, now
+  resolve to separate records. Previously, looking up one could cause a
+  later read or update of the other to target the first record.
 
 ## [2.11.4] - 2026-11-23
 
