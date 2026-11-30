@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   If another client has already saved an edit, the stale update reports a
   conflict. On older servers or without a strong ETag, the tool rechecks
   the record immediately before writing.
+- Private media uploads now save and verify the private record before sending
+  the file. An interrupted upload can be retried on the same record. A public
+  record with the same checksum causes a conflict. Replacing a file while
+  making its record private also applies privacy before the transfer.
 
 ## [2.11.4] - 2026-11-23
 

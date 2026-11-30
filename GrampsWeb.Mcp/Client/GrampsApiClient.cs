@@ -374,19 +374,29 @@ public class GrampsApiClient
     /// <summary>
     /// PUT <c>/api/media/{handle}/file</c>: replaces the file of an existing media record, which then takes
     /// the new file's checksum, path and MIME type. Returns false when Gramps Web answers 409 because the
-    /// record already holds an identical file.
+    /// record already holds an identical file. With <paramref name="uploadMissing"/>, only a missing file
+    /// matching the record's checksum can be written, and a conflict is surfaced to the caller.
     /// </summary>
-    public async Task<bool> PutMediaFileAsync(string handle, byte[] bytes, string mimeType)
+    public async Task<bool> PutMediaFileAsync(string handle, byte[] bytes, string mimeType,
+        bool uploadMissing = false, string? expectedChecksum = null)
     {
         EnsureWritable();
         var path = $"/api/media/{Uri.EscapeDataString(handle)}/file";
+        if (uploadMissing)
+            path += "?uploadmissing=true";
 
         try
         {
             using var response = await SendAuthorizedAsync(
-                () => new HttpRequestMessage(HttpMethod.Put, path) { Content = FileContent(bytes, mimeType) },
+                () =>
+                {
+                    var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = FileContent(bytes, mimeType) };
+                    if (!string.IsNullOrEmpty(expectedChecksum))
+                        request.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{expectedChecksum}\""));
+                    return request;
+                },
                 SendUploadMutationAsync);
-            if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            if (!uploadMissing && response.StatusCode == System.Net.HttpStatusCode.Conflict)
                 return false;
             var responseBody = await response.Content.ReadAsStringAsync();
             ThrowIfMutationFailed(response, responseBody);
@@ -396,6 +406,22 @@ public class GrampsApiClient
         {
             throw new GrampsApiException(System.Net.HttpStatusCode.BadGateway, ex.Message);
         }
+    }
+
+    internal async Task<bool> MediaFileExistsAsync(string handle)
+    {
+        var path = $"/api/media/{Uri.EscapeDataString(handle)}/file";
+        // Object storage redirects this endpoint to a presigned GET URL. HEAD cannot use that signature.
+        using var response = await SendAuthorizedAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Range = new RangeHeaderValue(0, 0);
+            return request;
+        }, SendBinaryWithLoggingAsync);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+        response.EnsureSuccessStatusCode();
+        return true;
     }
 
     /// <summary>
