@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The server now caches up to 1,024 Gramps ID lookups that returned a handle.
+  Concurrent lookups of the same ID share one request. Once it finishes,
+  missing IDs and failed requests can be retried immediately.
 - Tools now reject batch-local references such as `#footnote` outside
   `create_records`. Previously, `update_source` could save the literal key
   in its list of linked notes.

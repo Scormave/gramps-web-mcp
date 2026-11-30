@@ -329,9 +329,11 @@ where the API doesn't deeply populate references, one batch per object type.
 format such as `S_ABC`) to opaque API handles via a list-endpoint query of the
 type the parameter links; handle-shaped values skip the lookup. This lets
 agents pass either handles or Gramps IDs to any tool parameter. Successful
-resolutions are kept in the static `HandleCache` for 10 minutes, keyed by API
-URL, tree ID, type, and the case-sensitive Gramps ID. Concurrent lookups of
-the same ID in that scope share one request.
+resolutions are kept in the shared `HandleCache` for up to 10 minutes, keyed
+by API URL, tree ID, type, and the case-sensitive Gramps ID. The process
+keeps at most 1,024 handles and evicts the oldest insertion first.
+Concurrent lookups of the same key share one request. The cache drops the
+pending lookup when it finishes, including on a miss or an error.
 
 `GrampsTypeVocabularies` keeps Gramps type vocabularies between tool calls.
 One instance is registered as a singleton and passed to every

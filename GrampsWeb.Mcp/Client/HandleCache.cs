@@ -1,83 +1,93 @@
-using System.Collections.Concurrent;
-
 namespace GrampsWeb.Mcp.Client;
 
-/// <summary>
-/// In-memory TTL cache for successful Gramps ID to handle resolutions.
-/// Thread-safe for concurrent tool calls. Static so tools can use it without DI wiring.
-/// </summary>
-public static class HandleCache
+/// <summary>Bounded cache of successful Gramps ID lookups, shared across tool calls.</summary>
+public sealed class HandleCache
 {
-    private sealed record CacheEntry(string Handle, DateTime LoadedAt);
-
-    private static readonly ConcurrentDictionary<string, CacheEntry> Entries = new();
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> KeyLocks = new();
+    internal static HandleCache Shared { get; } = new(1024, TimeProvider.System);
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
 
-    /// <summary>
-    /// Builds a cache scope key from API URL and tree ID.
-    /// </summary>
+    private readonly int _capacity;
+    private readonly TimeProvider _clock;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, string> _handles = new();
+    private readonly Queue<(string Key, long Timestamp)> _insertionOrder = new();
+    private readonly Dictionary<string, Lazy<Task<string?>>> _pending = new();
+
+    internal HandleCache(int capacity, TimeProvider clock)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        _capacity = capacity;
+        _clock = clock;
+    }
+
+    /// <summary>Builds a cache scope key from API URL and tree ID.</summary>
     public static string BuildScopeKey(string apiUrl, string treeId) =>
         $"{apiUrl.TrimEnd('/')}|{treeId}";
 
-    /// <summary>
-    /// Builds a full cache key from the scope and case-sensitive Gramps ID.
-    /// </summary>
+    /// <summary>Builds a full cache key from the scope and case-sensitive Gramps ID.</summary>
     public static string BuildCacheKey(string scopeKey, string grampsId) =>
         $"{scopeKey}|{grampsId}";
 
-    /// <summary>
-    /// Tries to get a cached handle for the given scope and Gramps ID.
-    /// Returns <c>null</c> if not cached or expired.
-    /// </summary>
-    public static string? TryGet(string scopeKey, string grampsId)
+    internal Task<string?> GetOrResolveAsync(string key, Func<Task<string?>> lookup)
     {
-        var key = BuildCacheKey(scopeKey, grampsId);
-        if (!Entries.TryGetValue(key, out var entry))
-            return null;
-
-        if (DateTime.UtcNow - entry.LoadedAt >= CacheTtl)
+        Lazy<Task<string?>> read;
+        lock (_gate)
         {
-            Entries.TryRemove(key, out _);
-            return null;
+            while (_insertionOrder.TryPeek(out var oldest) && _clock.GetElapsedTime(oldest.Timestamp) >= CacheTtl)
+                RemoveOldest();
+
+            if (_handles.TryGetValue(key, out var handle))
+                return Task.FromResult<string?>(handle);
+
+            if (!_pending.TryGetValue(key, out read!))
+            {
+                read = new(() => ResolveAsync(key, lookup));
+                _pending.Add(key, read);
+            }
         }
 
-        return entry.Handle;
+        // Start or join the lookup outside the lock so other IDs can resolve independently.
+        return read.Value;
     }
 
-    /// <summary>
-    /// Stores a successful Gramps ID to handle mapping.
-    /// </summary>
-    public static void Set(string scopeKey, string grampsId, string handle)
+    private async Task<string?> ResolveAsync(string key, Func<Task<string?>> lookup)
     {
-        var key = BuildCacheKey(scopeKey, grampsId);
-        Entries[key] = new CacheEntry(handle, DateTime.UtcNow);
+        string? handle = null;
+        try
+        {
+            handle = await lookup().ConfigureAwait(false);
+            return handle;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _pending.Remove(key);
+                if (handle is not null)
+                {
+                    if (_handles.Count == _capacity)
+                        RemoveOldest();
+                    _handles.Add(key, handle);
+                    _insertionOrder.Enqueue((key, _clock.GetTimestamp()));
+                }
+            }
+        }
     }
 
-    /// <summary>
-    /// Acquires a per-key lock to prevent duplicate concurrent API calls for the same resolution.
-    /// Caller must release via <see cref="ReleaseKeyLock"/>.
-    /// </summary>
-    public static async Task AcquireKeyLockAsync(string scopeKey, string grampsId)
-    {
-        var key = BuildCacheKey(scopeKey, grampsId);
-        var sem = KeyLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-        await sem.WaitAsync();
-    }
+    private void RemoveOldest() => _handles.Remove(_insertionOrder.Dequeue().Key);
 
-    /// <summary>
-    /// Releases the per-key lock acquired by <see cref="AcquireKeyLockAsync"/>.
-    /// </summary>
-    public static void ReleaseKeyLock(string scopeKey, string grampsId)
+    internal (int Cached, int Pending) Counts
     {
-        var key = BuildCacheKey(scopeKey, grampsId);
-        if (KeyLocks.TryGetValue(key, out var sem))
-            sem.Release();
+        get { lock (_gate) return (_handles.Count, _pending.Count); }
     }
 
     /// <summary>Invalidates all cached entries. Intended for tests and administrative use.</summary>
     public static void Invalidate()
     {
-        Entries.Clear();
+        lock (Shared._gate)
+        {
+            Shared._handles.Clear();
+            Shared._insertionOrder.Clear();
+        }
     }
 }

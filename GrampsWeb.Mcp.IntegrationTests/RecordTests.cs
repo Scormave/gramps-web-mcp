@@ -83,18 +83,19 @@ public sealed class RecordTests(GrampsWebFixture gramps)
         var source = await Session.CreateAsync("create_source", new { title });
         // A tree can set its own ID format in the Gramps preferences; the MCP tools cannot, so set it as Gramps does.
         var customId = "S_" + TestNames.Surname().ToUpperInvariant();
+        Task<string> ListCitations() => Session.CallAsync("list_objects", new { objectType = "citations", sourceHandle = customId });
+        var missing = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => ListCitations()));
+        Assert.All(missing, result => Assert.StartsWith($"Source not found: {customId}", result));
         await SetGrampsIdAsync("sources", source.Handle, customId);
 
         var citation = await Session.CreateAsync("create_citation", new { sourceHandle = customId, page = "f. 3" });
 
-        var citations = await Session.CallAsync("list_objects", new { objectType = "citations", sourceHandle = customId });
+        var citations = await ListCitations();
         Assert.Contains("Total: 1", citations);
         Assert.Contains(citation.Handle, citations);
         var read = await Session.CallAsync("get_object", new { identifier = customId, objectType = "source" });
         Assert.Contains(title, read);
         Assert.Contains(source.Handle, read);
-        var missing = await Session.CallAsync("list_objects", new { objectType = "citations", sourceHandle = "S_" + TestNames.Surname() });
-        Assert.StartsWith("Source not found: S_", missing);
     }
 
     [IntegrationFact]

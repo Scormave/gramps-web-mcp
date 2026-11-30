@@ -107,63 +107,47 @@ public static class HandleResolver
                 return handleOrGrampsId;
         }
 
-        var scopeKey = client.CacheScopeKey;
         // The same ID can name records of two types in a tree with custom ID formats.
-        var cacheId = $"{objectType}/{handleOrGrampsId}";
+        var key = HandleCache.BuildCacheKey(client.CacheScopeKey, $"{objectType}/{handleOrGrampsId}");
+        return await HandleCache.Shared.GetOrResolveAsync(key, () => LookupAsync(client, objectType, handleOrGrampsId))
+            ?? handleOrGrampsId;
+    }
 
-        var cached = HandleCache.TryGet(scopeKey, cacheId);
-        if (cached is not null)
-            return cached;
-
-        await HandleCache.AcquireKeyLockAsync(scopeKey, cacheId);
+    private static async Task<string?> LookupAsync(GrampsApiClient client, string objectType, string grampsId)
+    {
         try
         {
-            // Double-check after acquiring lock.
-            cached = HandleCache.TryGet(scopeKey, cacheId);
-            if (cached is not null)
-                return cached;
+            var path = $"/api/{objectType}/?gramps_id={Uri.EscapeDataString(grampsId)}&pagesize=1";
+            var raw = await client.GetAsync<JsonElement>(path);
 
-            try
+            // The response is either a JSON array or an object with an "objects" array.
+            var items = raw.ValueKind == JsonValueKind.Array
+                ? raw
+                : raw.TryGetProperty("objects", out var objArr) ? objArr : raw;
+
+            if (items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0)
             {
-                var path = $"/api/{objectType}/?gramps_id={Uri.EscapeDataString(handleOrGrampsId)}&pagesize=1";
-                var raw = await client.GetAsync<JsonElement>(path);
-
-                // The response is either a JSON array or an object with an "objects" array.
-                var items = raw.ValueKind == JsonValueKind.Array
-                    ? raw
-                    : raw.TryGetProperty("objects", out var objArr) ? objArr : raw;
-
-                if (items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0)
+                var first = items[0];
+                // Only the record with this exact ID, not the first record of a list the filter did not narrow.
+                var otherId = first.TryGetProperty("gramps_id", out var idProp)
+                              && idProp.ValueKind == JsonValueKind.String
+                              && !string.Equals(idProp.GetString(), grampsId, StringComparison.Ordinal);
+                if (!otherId &&
+                    first.TryGetProperty("handle", out var handleProp) &&
+                    handleProp.ValueKind == JsonValueKind.String)
                 {
-                    var first = items[0];
-                    // Only the record with this exact ID, not the first record of a list the filter did not narrow.
-                    var otherId = first.TryGetProperty("gramps_id", out var idProp)
-                                  && idProp.ValueKind == JsonValueKind.String
-                                  && !string.Equals(idProp.GetString(), handleOrGrampsId, StringComparison.Ordinal);
-                    if (!otherId &&
-                        first.TryGetProperty("handle", out var handleProp) &&
-                        handleProp.ValueKind == JsonValueKind.String)
-                    {
-                        var handle = handleProp.GetString();
-                        if (!string.IsNullOrEmpty(handle))
-                        {
-                            HandleCache.Set(scopeKey, cacheId, handle);
-                            return handle;
-                        }
-                    }
+                    var handle = handleProp.GetString();
+                    if (!string.IsNullOrEmpty(handle))
+                        return handle;
                 }
             }
-            catch (GrampsApiException ex) when (ex.StatusCode is
-                HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
-            {
-                // The lookup itself was rejected: return the original value and let the caller surface the error.
-            }
-
-            return handleOrGrampsId;
         }
-        finally
+        catch (GrampsApiException ex) when (ex.StatusCode is
+            HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
         {
-            HandleCache.ReleaseKeyLock(scopeKey, cacheId);
+            // The lookup itself was rejected: return the original value and let the caller surface the error.
         }
+
+        return null;
     }
 }

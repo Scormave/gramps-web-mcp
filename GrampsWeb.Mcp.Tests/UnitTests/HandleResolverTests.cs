@@ -210,6 +210,33 @@ public class HandleResolverTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResolveToHandleAsync_ConcurrentRequestsShareOneLookup(bool exists)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new ResolverRecordingHandler { ListResponseGate = release.Task };
+        const string path = "/api/people/";
+        const string record = """[{"gramps_id":"I0099","handle":"person-handle"}]""";
+        if (exists)
+            handler.ListResponses[path] = record;
+        var clients = new[] { CreateClient(handler), CreateClient(handler) };
+
+        var lookups = Enumerable.Range(0, 32)
+            .Select(i => HandleResolver.ResolveToHandleAsync("I0099", clients[i % clients.Length]))
+            .ToArray();
+        release.SetResult();
+
+        var results = await Task.WhenAll(lookups).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.All(results, result => Assert.Equal(exists ? "person-handle" : "I0099", result));
+        Assert.Equal(1, handler.ListRequestCount(path));
+
+        handler.ListResponses[path] = record;
+        Assert.Equal("person-handle", await HandleResolver.ResolveToHandleAsync("I0099", clients[0]));
+        Assert.Equal(exists ? 1 : 2, handler.ListRequestCount(path));
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.UnprocessableEntity)]
@@ -488,6 +515,8 @@ public class HandleResolverTests
 
         public Dictionary<string, Exception> ListExceptions { get; } = new(StringComparer.Ordinal);
 
+        public Task ListResponseGate { get; init; } = Task.CompletedTask;
+
         public IReadOnlyList<RecordedRequest> ListRequests
         {
             get
@@ -538,6 +567,7 @@ public class HandleResolverTests
 
             if (request.Method == HttpMethod.Get && path.Contains("gramps_id=", StringComparison.Ordinal))
             {
+                await ListResponseGate.WaitAsync(cancellationToken);
                 var listPath = path.Split('?')[0];
                 if (ListExceptions.TryGetValue(listPath, out var exception))
                     throw exception;
