@@ -108,6 +108,18 @@ public sealed class DuplicateCheckTests(GrampsWebFixture gramps)
         AssertContains($"({twin.GrampsId}) [handle: {twin.Handle}], b. 1881", pairs);
         AssertDoesNotContain(infant.GrampsId, pairs);
         AssertDoesNotContain(namesake.GrampsId, pairs);
+
+        foreach (var identifier in new[] { twin.GrampsId, twin.Handle })
+        {
+            var targeted = await Session.CallAsync("find_duplicates", new { personHandle = identifier });
+            AssertContains("Only pairs with ", targeted);
+            AssertContains("1 possible duplicate and 0 similar pairs", targeted);
+            AssertContains($"({existing.GrampsId}) [handle: {existing.Handle}]", targeted);
+            AssertContains($"({twin.GrampsId}) [handle: {twin.Handle}]", targeted);
+        }
+
+        var missing = await Session.CallErrorAsync("find_duplicates", new { personHandle = "I9999" });
+        AssertContains("Person not found: I9999", missing);
     }
 
     /// <summary>A person with a birth and a death in the years given, and a patronymic when given.</summary>

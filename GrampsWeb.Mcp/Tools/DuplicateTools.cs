@@ -10,7 +10,7 @@ using static GrampsWeb.Mcp.Tools.PersonNameMatching;
 namespace GrampsWeb.Mcp.Tools;
 
 /// <summary>
-/// MCP tool that looks for people entered twice across the whole tree. It reads every person with their profile,
+/// MCP tool that looks for people entered twice in the tree. It reads candidates with their profiles,
 /// pairs the people where the first word of one's given name is a word of the other's, and compares each pair with
 /// the rule of the create tools' duplicate check (<see cref="DuplicatePeople.Compare"/>); spouses and ancestors are
 /// left out.
@@ -21,7 +21,7 @@ public static class DuplicateTools
     /// <summary>People one request of the scan reads.</summary>
     internal const int PageSize = 500;
 
-    /// <summary>Most people one scan reads.</summary>
+    /// <summary>Maximum number of people in the candidate list.</summary>
     internal const int MaxPeople = 20000;
 
     private const string ScanKeys =
@@ -39,7 +39,8 @@ public static class DuplicateTools
         "People with a patronymic but no surname pair by given name and patronymic when their birth years or parents " +
         "can be compared. Spouses, and a person and their parent, grandparent or earlier ancestor, are never paired. " +
         "Pairs born at most two years apart, or children of the same parents without two years to compare, are " +
-        "possible duplicates; the others are similar pairs. Each call reads every person of the tree, up to 20000, " +
+        "possible duplicates; the others are similar pairs. Each call scans up to 20000 people for candidates " +
+        "and reads the requested person separately, even beyond that limit, " +
         "so a tree of a few thousand people takes 10 to 20 seconds. Returns how many people were compared and the " +
         "pairs, possible duplicates first and then by how close the births are, numbered across pages; each person " +
         "with Gramps ID, handle, birth, death and parents. Nothing changes: compare a pair with get_object, and merge " +
@@ -68,17 +69,23 @@ public static class DuplicateTools
             IReadOnlySet<string>? stems = null;
             if (!string.IsNullOrWhiteSpace(surname) && (stems = SurnameStems(surname)).Count == 0)
                 throw McpToolErrors.ValidationError($"surname needs at least two letters: \"{surname.Trim()}\".");
-            var handle = string.IsNullOrWhiteSpace(personHandle)
-                ? null
-                : await HandleResolver.ResolveToHandleAsync(personHandle.Trim(), client, "people");
+            string? handle = null;
+            GrampsPerson? person = null;
+            if (!string.IsNullOrWhiteSpace(personHandle))
+            {
+                var identifier = personHandle.Trim();
+                handle = await HandleResolver.ResolveToHandleAsync(identifier, client, "people");
+                person = await client.GetOrNullIfNotFoundAsync<GrampsPerson>(
+                    $"/api/people/{Uri.EscapeDataString(handle)}?keys={ScanKeys}&profile=self")
+                    ?? throw McpToolErrors.ValidationError(NotFoundHelper.NotFoundMessage("Person", identifier));
+            }
 
-            var (people, total) = await ReadPeopleAsync(client);
-            var person = handle == null ? null : people.FirstOrDefault(p => p.Handle?.Trim() == handle);
-            if (handle != null && person == null)
-                throw McpToolErrors.ValidationError(NotFoundHelper.NotFoundMessage("Person", personHandle!.Trim()));
-
+            var (candidates, total) = await ReadPeopleAsync(client);
+            var people = person != null && !candidates.Any(p => p.Handle?.Trim() == handle)
+                ? candidates.Append(person)
+                : candidates;
             var scan = Scan(people, handle, stems);
-            return Format(scan, people, total, person, surname?.Trim(), limit, offset);
+            return Format(scan, candidates, total, person, surname?.Trim(), limit, offset);
         }
         catch (Exception ex)
         {
@@ -105,7 +112,7 @@ public static class DuplicateTools
                 break;
         }
 
-        return (people, Math.Max(total, people.Count));
+        return (people, total);
     }
 
     /// <summary>A pair of people who may be one, in Gramps ID order.</summary>
@@ -229,10 +236,10 @@ public static class DuplicateTools
         (handles ?? []).Where(h => !string.IsNullOrWhiteSpace(h)).Select(h => h!.Trim()).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The reply: what was compared, the pairs from <paramref name="offset"/>, and how to go on.</summary>
-    internal static string Format(ScanResult scan, IReadOnlyList<GrampsPerson> people, int total, GrampsPerson? person,
+    internal static string Format(ScanResult scan, IReadOnlyList<GrampsPerson> candidates, int total, GrampsPerson? person,
         string? surname, int limit, int offset)
     {
-        var parents = people.SelectMany(p => (p.FamilyList ?? []).Select(f => (Family: f.Trim(), Parent: p)))
+        var parents = candidates.SelectMany(p => (p.FamilyList ?? []).Select(f => (Family: f.Trim(), Parent: p)))
             .ToLookup(p => p.Family, p => p.Parent, StringComparer.Ordinal);
         var strong = scan.Strong;
         var weak = scan.Pairs.Count - strong;
@@ -243,8 +250,10 @@ public static class DuplicateTools
         sb.AppendLine(scan.Skipped == 0
             ? "."
             : $"; left out {scan.Skipped} without a given name, or with neither a surname nor a patronymic.");
-        if (total > people.Count)
-            sb.AppendLine($"Read the first {people.Count} of {total} people; pairs with the others are not shown.");
+        if (total > candidates.Count)
+            sb.AppendLine($"Searched the first {candidates.Count} of {total} people for duplicate candidates.");
+        else if (total < 0 && candidates.Count == MaxPeople)
+            sb.AppendLine($"Searched the first {candidates.Count} people for duplicate candidates. The tree size is unknown.");
         if (person != null)
             sb.AppendLine($"Only pairs with {PersonFormatter.FormatRelationPerson(person.Profile, person.Handle!)}.");
         if (surname != null)

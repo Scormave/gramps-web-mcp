@@ -427,10 +427,12 @@ deleted.
 ## Duplicates (`DuplicateTools.cs`) — 1 tool
 
 ### R — `FindDuplicates`
-Find people entered twice across the whole tree. It reads every person with
-their profile (`GET /api/people/?profile=self`, 500 per request, up to 20000
-people), pairs the people where the first word of one's given name is a word
-of the other's, and compares each pair with the rule of the [duplicate check
+Find people entered twice in the tree. It reads up to 20,000 candidate
+profiles in pages of 500. With `personHandle`, it reads that person directly
+and compares them with the candidates even if they fall outside those pages.
+A limited scan reports the number of candidates read and the tree size
+when available. The tool pairs people where the first word of one's given
+name is a word of the other's and compares each pair with the rule of the [duplicate check
 of `create_person`](#c--createperson): names compare across spellings, Cyrillic
 and Latin letters, and the male, female and daughter's forms of a surname in
 Slavic, Baltic, Greek and Hungarian, alternate names count, and a pair of the

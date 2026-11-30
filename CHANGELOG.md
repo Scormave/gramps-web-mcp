@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `find_duplicates` now reads the requested person directly, including when
+  their record falls outside the first 20,000 people. The result reports
+  how many candidate records a limited scan covered.
 - The server now caches up to 1,024 Gramps ID lookups that returned a handle.
   Concurrent lookups of the same ID share one request. Once it finishes,
   missing IDs and failed requests can be retried immediately.
