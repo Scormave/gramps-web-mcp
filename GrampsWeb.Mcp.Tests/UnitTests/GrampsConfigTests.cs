@@ -21,13 +21,30 @@ public class GrampsConfigTests
     }
 
     [Theory]
-    [InlineData("true")]
-    [InlineData("1")]
-    public void FromEnvironment_Enables_ReadOnly_From_Environment(string value)
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("true", true)]
+    [InlineData(" TRUE ", true)]
+    [InlineData("1", true)]
+    [InlineData("false", false)]
+    [InlineData(" FaLsE ", false)]
+    [InlineData("0", false)]
+    public void FromEnvironment_Reads_ReadOnly(string value, bool expected)
     {
         var config = LoadConfig(readOnlyEnv: value);
 
-        Assert.True(config.ReadOnly);
+        Assert.Equal(expected, config.ReadOnly);
+    }
+
+    [Theory]
+    [InlineData("treu")]
+    [InlineData("2")]
+    [InlineData("${user_config.gramps_read_only}")]
+    public void FromEnvironment_Rejects_Invalid_ReadOnly(string value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => LoadConfig(readOnlyEnv: value));
+
+        Assert.Contains("GRAMPS_READ_ONLY", ex.Message);
     }
 
     [Fact]

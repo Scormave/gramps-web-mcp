@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A typo in `GRAMPS_READ_ONLY` now stops the server at startup. Previously
+  it silently enabled writes. Surrounding whitespace is now ignored.
+
 ## [2.11.4] - 2026-11-23
 
 ### Changed

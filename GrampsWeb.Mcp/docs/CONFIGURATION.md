@@ -48,6 +48,10 @@ the user or rotating the Gramps Web secret key invalidates it.
 | `GRAMPS_MUTATION_SERIALIZE` | Runs create/update/delete HTTP calls one at a time in this process, and protects the complete read/modify/write sequence of update tools against other such calls | `true` |
 | `GRAMPS_MUTATION_MIN_INTERVAL_MS` | Minimum pause between mutation HTTP calls, in milliseconds | `0` (the Claude Desktop extension: `250`) |
 
+- `GRAMPS_READ_ONLY` accepts `true` or `1` for read-only access and `false`
+  or `0` for read-write access. Letter case and surrounding whitespace are
+  ignored. An unset or blank value uses the server default (`false`). Any other
+  value stops the server at startup with a configuration error.
 - Write serialization and the optional interval protect typical Gramps Web
   SQLite trees from agent write bursts.
 - The write gate is **in-process only**. It does not coordinate across multiple
