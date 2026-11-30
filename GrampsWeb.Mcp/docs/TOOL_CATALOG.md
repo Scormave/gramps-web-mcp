@@ -36,8 +36,9 @@ The requests that only read the tree also work in
 [read-only mode](CONFIGURATION.md#runtime-mode). Reading scans needs
 [media access](CONFIGURATION.md#media-file-access), and attaching them needs an
 [upload folder](CONFIGURATION.md#media-upload). `delete_records`, `merge_records` and
-`undo_change` change the tree only after you confirm; see
-[Confirming deletes, merges and undos](CONFIGURATION.md#confirming-deletes-merges-and-undos). Clients that
+`undo_change` change the tree only after you confirm, and in clients that show
+[change cards](#change-cards) so does `create_records`; see
+[Confirming changes](CONFIGURATION.md#confirming-changes). Clients that
 show MCP prompts also offer `research-person`, `find-connections`,
 `import-from-text`, `cite-fact` and `audit-tree` for these requests;
 [Prompts](#prompts) lists every prompt.
@@ -1489,7 +1490,7 @@ content carries `status`, `tool`, `count`, for `create_records` the saved
 still undoes in the background, and `cancelled` after Cancel. An unknown, used
 or expired token returns `status: gone` and changes nothing.
 
-Published only to clients that show MCP Apps cards, unless
+Published only to clients that show MCP Apps cards, and not with
 `GRAMPS_CONFIRMATION=off`.
 
 | Parameter | Type | Required | Default | Description |
@@ -1619,7 +1620,7 @@ and with `required` it refuses every delete, merge and undo; set
 says, except when listed to a client that shows change cards, so clients that
 honor it ask for their own permission first and keep these tools out of
 unattended runs;
-[`GRAMPS_REQUIRE_USER_INTERACTION=false`](CONFIGURATION.md#confirming-deletes-merges-and-undos)
+[`GRAMPS_REQUIRE_USER_INTERACTION=false`](CONFIGURATION.md#confirming-changes)
 leaves it out. The tool call lasts until the user answers; if the client
 cancels the call first, nothing changes.
 

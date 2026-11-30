@@ -74,24 +74,51 @@ the user or rotating the Gramps Web secret key invalidates it.
 - Set `GRAMPS_MUTATION_SERIALIZE=false` when Gramps Web uses PostgreSQL and you
   want parallel writes.
 
-## Confirming deletes, merges and undos
+## Confirming changes
 
-`delete_records`, `merge_records` and `undo_change` ask the user to confirm in a
-dialog before they change the tree, when the client supports
+In a client that shows
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) cards,
+`create_records`, `delete_records`, `merge_records` and `undo_change` show the
+change in a card in the chat and make it only when the user presses Save,
+Delete, Merge or Undo there; Cancel changes nothing. In the card of
+`create_records` the user may also untick records and correct names and texts
+before saving. The model gets `action: pending` and cannot make the change on
+its own: the card makes it through `confirm_change`, or, where the client does
+not let cards call tools, posts a chat message with a one-time token for the
+model to pass on. See [Change cards](TOOL_CATALOG.md#change-cards).
+
+In other clients, `delete_records`, `merge_records` and `undo_change` ask the
+user to confirm in a dialog before they change the tree, when the client
+supports
 [MCP elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation).
 The dialog names the records to delete, or both records of a merge, or lists
 what the undo will change, and the user ticks a box to go ahead. Declining or closing it
-changes nothing. Dry runs and refusals do not ask.
+changes nothing. Dry runs and refusals show no card and do not ask, and
+`create_records` saves at once.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `GRAMPS_CONFIRMATION` | `when-supported` asks clients that support elicitation and runs as before in the others; `required` refuses deletes, merges and undos in clients that cannot ask or do not show the dialog; `off` never asks | `when-supported` |
-| `GRAMPS_REQUIRE_USER_INTERACTION` | `true` publishes the three tools with the `anthropic/requiresUserInteraction` tool metadata, so clients that honour it ask their own permission on every call; `false` leaves the metadata out, and the client's permission settings decide | `true` |
+| `GRAMPS_CONFIRMATION` | `when-supported` shows change cards to clients that show MCP Apps cards, asks clients that support elicitation, and runs as before in the others; `required` does the same but refuses deletes, merges and undos in clients that can neither show a card nor show the dialog; `off` shows no card and never asks, so `create_records` saves at once and the other three change the tree without a dialog | `when-supported` |
+| `GRAMPS_REQUIRE_USER_INTERACTION` | `true` publishes `delete_records`, `merge_records` and `undo_change` with the `anthropic/requiresUserInteraction` tool metadata, so clients that honour it ask their own permission on every call; `false` leaves the metadata out, and the client's permission settings decide. Clients that show change cards never get it, since the user confirms in the card | `true` |
 
 - Stateless Streamable HTTP (`MCP_STATELESS=true`, the default) cannot send
   requests to the client, so it never asks, and `required` refuses every
-  delete, merge and undo there. Set `MCP_STATELESS=false` to confirm over
-  HTTP; stdio and legacy SSE keep a session and can ask.
+  delete, merge and undo there that no card shows. Set `MCP_STATELESS=false`
+  to confirm over HTTP; stdio and legacy SSE keep a session and can ask.
+- Stateless HTTP keeps no session either, so the server knows that a client
+  shows cards only when the client declares its capabilities with every
+  request, as MCP protocol 2026-07-28 does. Clients on an earlier protocol
+  version get cards over stdio, legacy SSE and HTTP with
+  `MCP_STATELESS=false`. A card's token is not tied to a session, since some
+  clients open one per call.
+- A token works once and expires 30 minutes after the card. The server keeps
+  at most 50 changes waiting for an answer and forgets them when it restarts;
+  a card after that returns `status: gone` and changes nothing. A delete,
+  merge or undo reads the records again when the user confirms and is refused
+  when they changed while the card was open.
+- The Code tab of the Claude desktop app shows the card but does not let it
+  call tools: Save, Delete, Merge or Undo posts a chat message with the token,
+  and the model calls `confirm_change` with it.
 - Some clients declare elicitation but decline every dialog at once without
   showing it, such as the Code tab of the Claude desktop app. The server
   takes a decline with no answer that comes back within 250 ms as a dialog
@@ -102,9 +129,10 @@ changes nothing. Dry runs and refusals do not ask.
   a closed dialog change nothing as before. The server logs a warning the
   first time a client declines this way.
 - All three tools also carry the `anthropic/requiresUserInteraction` tool
-  metadata, whatever `GRAMPS_CONFIRMATION` says. Clients that honour it, such
-  as Claude Code, ask their own permission first, so the user may confirm
-  twice; `off` keeps only the client's prompt.
+  metadata, whatever `GRAMPS_CONFIRMATION` says, except in clients that show
+  change cards. Clients that honour it, such as Claude Code, ask their own
+  permission first, so the user may confirm twice; `off` keeps only the
+  client's prompt.
 - Claude Code asks for a tool with that metadata
   [on every call](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool),
   in every permission mode but `dontAsk`, which refuses the call instead, and
@@ -127,13 +155,16 @@ changes nothing. Dry runs and refusals do not ask.
   as well, so set `GRAMPS_CONFIRMATION=off` along with
   `GRAMPS_REQUIRE_USER_INTERACTION=false`. Over stateless Streamable HTTP
   that dialog never runs, and the Code tab of the Claude desktop app
-  declines it without showing it.
-- The tool call lasts until the user answers. If the client cancels the call
-  first, nothing changes.
-- The server logs once per client whether it asks.
+  declines it without showing it. `off` also turns the change cards off, for
+  runs with no one to press the card's button.
+- The tool call with a dialog lasts until the user answers. If the client
+  cancels the call first, nothing changes. A tool that shows a card replies at
+  once, and the change waits for the card.
+- The server logs once per client whether it shows cards and whether it asks.
 
 See the [tool catalog](TOOL_CATALOG.md#confirmation-dialogs)
-for the dialog and the replies.
+for the dialog and the replies, and [Change cards](TOOL_CATALOG.md#change-cards)
+for the card.
 
 ## Media file access
 

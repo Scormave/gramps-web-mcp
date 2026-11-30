@@ -3,9 +3,10 @@
 This guide compares the 2.11 tool catalog with the 3.0 catalog. 3.0 needs a
 newer Gramps Web, renames the tools that read, list, merge and delete
 records and the arguments that name the record a tool acts on, replaces the
-nine single-record `create_*` tools with `create_records`, and makes
-`linkMode: "add"` the default of the `update_*` tools. The catalog shrinks
-from up to 35 tools to up to 27.
+nine single-record `create_*` tools with `create_records`, makes
+`linkMode: "add"` the default of the `update_*` tools, and in clients that
+show MCP Apps cards makes changes only once the user confirms them in a card.
+The catalog shrinks from up to 35 tools to up to 27.
 
 Existing Gramps Web trees and records need no migration. Update Gramps Web if
 needed, update the MCP server, reconnect the MCP client so it refreshes
@@ -241,6 +242,34 @@ as if it were a handle; a 2.x call that worked needs no change.
 An ID that no record of the field's type has now stops the call before
 anything is saved. Tags have no Gramps ID, so a tag field takes handles only.
 
+## Confirm changes in the card
+
+In clients that show
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) cards,
+`create_records`, `delete_records`, `merge_records` and `undo_change` check
+their arguments but change nothing: they reply with `action: pending` and
+show the change in a card. The change is made only when the user presses
+Save, Delete, Merge or Undo there, through the new `confirm_change` tool;
+Cancel changes nothing. In 2.x, `create_records` saved at once, and the other
+three asked in an elicitation dialog where the client supported one; the card
+takes the dialog's place. Dry runs, refusals and invalid arguments still reply
+at once, and clients that do not show cards work as in 2.x.
+
+- An agent that gets `action: pending` waits for the user instead of calling
+  the tool again. Where the client does not let cards call tools, the card
+  posts a chat message with a one-time token, and the agent calls
+  `confirm_change` with exactly that message's token and choices.
+- Unattended runs, and scripts that expect the call itself to make the
+  change, need `GRAMPS_CONFIRMATION=off`. It turns the cards off together
+  with the dialogs: `create_records` saves at once and the other three change
+  the tree without asking.
+- Clients that ask per tool ask for `confirm_change` as a new tool.
+- Over stateless HTTP, the default, only clients that declare their
+  capabilities with every request (MCP protocol 2026-07-28) get cards.
+
+See [Change cards](TOOL_CATALOG.md#change-cards) and
+[Confirming changes](CONFIGURATION.md#confirming-changes).
+
 ## Migration checklist
 
 1. Check that Gramps Web runs API 3.23 or newer (Gramps Web 26.10.0 or newer).
@@ -251,10 +280,14 @@ anything is saved. Tags have no Gramps ID, so a tag field takes handles only.
    filters as GOQL in `query`.
 4. Find every saved `update_*` call that passes a link list without
    `linkMode`. Add `linkMode: "replace"` where it must set the whole list.
-5. Test a read (`get_records`), a `create_records` call and an
+5. In clients that show MCP Apps cards, expect `action: pending` from
+   `create_records`, `delete_records`, `merge_records` and `undo_change`, and
+   approve `confirm_change` where the client asks per tool. Set
+   `GRAMPS_CONFIRMATION=off` for unattended runs.
+6. Test a read (`get_records`), a `create_records` call and an
    `update_*` call on a test record before resuming automated edits, and
    remove the test records with `undo_change`.
-6. If an integration parses tool responses, review the replies of
+7. If an integration parses tool responses, review the replies of
    `get_records`, `create_records` and `delete_records` as well as the tool
    names.
 

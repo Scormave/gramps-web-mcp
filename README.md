@@ -45,9 +45,13 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
   already has
 - **History and undo** — `get_recent_changes` shows the edit history, or
   who changed each field of one record and what it held before;
-  `undo_change` reverts one transaction. It, `delete_records` and
-  `merge_records` ask the user, not the model, before they change the
-  tree, in clients that support MCP elicitation
+  `undo_change` reverts one transaction
+- **Changes the user confirms** — in clients that show MCP Apps cards,
+  `create_records`, `delete_records`, `merge_records` and `undo_change`
+  show the change in a card and make it only when the user, not the
+  model, presses Save, Delete, Merge or Undo; new records can be
+  unticked or corrected there first. Other clients that support MCP
+  elicitation ask in a dialog before deletes, merges and undos
 - **Scans and photos** — opt-in previews that vision-capable agents can read,
   with EXIF/GPS metadata stripped, and uploads from a folder you choose
 - **8 MCP resources and guided prompts** — type vocabularies, tree metadata,
@@ -151,8 +155,8 @@ Every setting is an environment variable. The main ones:
 | `MCP_API_KEY` | Key that HTTP clients must send; set it whenever other machines can reach the port | — |
 
 [Configuration](GrampsWeb.Mcp/docs/CONFIGURATION.md) describes every setting,
-including write pacing for SQLite, confirmation dialogs, media limits,
-transports, browser origins and logging.
+including write pacing for SQLite, change cards and confirmation dialogs,
+media limits, transports, browser origins and logging.
 
 ## Documentation
 

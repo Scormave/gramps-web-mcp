@@ -72,6 +72,7 @@ Write tools:
 - delete_records only after explicit confirmation of those exact records; force only after a separate confirmation, since Gramps Web then removes the links from other records.
 - undo_change reverts one transaction from get_recent_changes, deletions included, only after the user confirmed that transaction. dryRun shows what it would change. If it reports conflicts, undo the later transactions first, newest first; force=true only after a separate confirmation.
 - In some clients these two tools also show the user a confirmation dialog. A reply with action declined or cancelled means the user said no there and nothing changed: do not call again unless the user asks.
+- In clients that show change cards, create_records, delete_records, merge_records and undo_change reply with action pending and change nothing yet: the user saves or cancels the change in the card. Do not call the tool again. Call confirm_change only with the token and choices from the user's message, never on your own.
 
 Important update rule: in `update_*` tools, omitting a list parameter leaves that list unchanged. For link lists, `linkMode: "add"` (default) appends missing handles and changes only the fields given on a link already stored (such as its role), keeping the rest; `"remove"` unlinks the supplied handles; `"replace"` replaces the complete list. Passing `[]` clears links only in replace mode; in add/remove mode it changes nothing. Never clear a list unless the user asked to remove those links. Non-link lists such as names and attributes always use replacement.
 

@@ -66,7 +66,7 @@
         },
         {
           "name": "GRAMPS_CONFIRMATION",
-          "description": "Whether delete_records, merge_records and undo_change ask the user to confirm through MCP elicitation: when-supported, required (refuse in clients that cannot ask), or off",
+          "description": "How the user confirms changes: a change card for create_records, delete_records, merge_records and undo_change in clients that show MCP Apps cards, otherwise an MCP elicitation dialog for the last three. when-supported, required (refuse deletes, merges and undos with neither), or off (no card and no dialog)",
           "default": "when-supported"
         },
         {

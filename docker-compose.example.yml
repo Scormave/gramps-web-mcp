@@ -68,7 +68,8 @@ services:
       GRAMPS_READ_ONLY: ${GRAMPS_READ_ONLY:-false}
       GRAMPS_MUTATION_SERIALIZE: ${GRAMPS_MUTATION_SERIALIZE:-true}
       GRAMPS_MUTATION_MIN_INTERVAL_MS: ${GRAMPS_MUTATION_MIN_INTERVAL_MS:-0}
-      # Confirmation dialogs for delete_records and undo_change need MCP_STATELESS=false.
+      # Change cards show in MCP Apps clients; the confirmation dialogs of delete_records,
+      # merge_records and undo_change need MCP_STATELESS=false. off turns both off.
       GRAMPS_CONFIRMATION: ${GRAMPS_CONFIRMATION:-when-supported}
       # false publishes delete_records, merge_records and undo_change without the
       # anthropic/requiresUserInteraction metadata that makes Claude Code ask on every call.

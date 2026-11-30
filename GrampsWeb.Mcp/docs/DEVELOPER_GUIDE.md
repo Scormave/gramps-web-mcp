@@ -648,6 +648,11 @@ dotnet run --project GrampsWeb.Mcp/GrampsWeb.Mcp.csproj
 |--------------|-----------|
 | Add/modify a tool | `Tools/{Entity}Tools.cs` |
 | Add/modify an MCP resource | `Resources/GrampsResources.cs` |
+| Decide whether a client gets change cards; card tool metadata | `Tools/McpApps.cs` |
+| Change the change card's look or buttons | `Resources/ChangeCard.html` |
+| Store and confirm changes waiting in a card (`confirm_change`) | `Tools/ChangeCardTools.cs` |
+| Describe the records a change card shows | `Tools/RecordCard.cs` |
+| Untick records and correct texts in the `create_records` card | `Tools/RecordChoices.cs` + `Input/CardEdit.cs` |
 | Add a multi-step workflow | `Prompts/GrampsPrompts.cs` |
 | Resolve Gramps ID → handle | `Client/HandleResolver.cs` |
 | Load many objects by handle | `Client/GrampsBatchFetch.cs` |

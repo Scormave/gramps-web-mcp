@@ -111,8 +111,10 @@ Keep in mind:
 - Every client works as the Gramps Web account the server is configured with,
   and Gramps Web records all their edits under that account.
 - Over stateless HTTP, the default, `delete_records`, `merge_records` and
-  `undo_change` cannot show their confirmation dialog; see
-  [Confirming deletes, merges and undos](CONFIGURATION.md#confirming-deletes-merges-and-undos).
+  `undo_change` cannot show their confirmation dialog, and only clients that
+  declare their capabilities with every request (MCP protocol 2026-07-28) get
+  [change cards](TOOL_CATALOG.md#change-cards); see
+  [Confirming changes](CONFIGURATION.md#confirming-changes).
 
 To check the address and the key from a terminal, send an `initialize` request.
 The key also works as `X-Api-Key: <key>`:

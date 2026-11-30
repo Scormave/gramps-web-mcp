@@ -34,6 +34,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   maps every renamed and removed tool and argument to its 3.0 call,
   shows which saved `update_*` calls need `linkMode: "replace"`, and
   lists the Gramps Web version check and the changed replies
+- Change cards: in clients that show
+  [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
+  cards, `create_records`, `delete_records`, `merge_records` and
+  `undo_change` show the change in a card in the chat and make it only
+  when the user presses Save, Delete, Merge or Undo there; Cancel
+  changes nothing. The card shows the new records with the records they
+  link to, the records to delete with the links that go, the record to
+  keep and the duplicate, or what an undo does to each record. In the
+  card of `create_records` the user may untick records and correct a
+  person's names, an event's description, a place's name, a note's
+  text, a source's title, a citation's page and a repository's name
+  before saving; unticking a record also unticks the records that
+  cannot be saved without it and those that are there only for it. The
+  card is a `ui://gramps/change-card/…` resource, left out of
+  `resources/list`. See
+  [Change cards](GrampsWeb.Mcp/docs/TOOL_CATALOG.md#change-cards)
+- `confirm_change` makes or drops the change a card shows. The card
+  calls it where the client lets cards call tools, and otherwise posts
+  a chat message with the change's token for the model to pass on. A
+  token works once and expires after 30 minutes; the server keeps up
+  to 50 changes waiting and forgets them when it restarts. A delete,
+  merge or undo reads the records again first and is refused when they
+  changed while the card was open. `skip` and `edits` carry the choices
+  of the `create_records` card, and choices that do not fit are an
+  error that leaves the token working. The reply is that of the tool
+  that prepared the change, with structured content giving `status`
+  (`saved`, `deleted`, `partially_deleted`, `merged`, `undone`,
+  `refused`, `running`, `cancelled` or `gone`) and `message`. It is
+  published only to clients that show cards, and not with
+  `GRAMPS_CONFIRMATION=off`
 
 ### Changed
 
@@ -61,6 +91,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `type: Transaction`, `records:` and lists the records deleted along
   and those whose links were removed; `action: partially_deleted`
   reports a later type that failed
+- **Breaking:** in clients that show change cards, `create_records`,
+  `delete_records`, `merge_records` and `undo_change` change nothing
+  when called: they check their arguments, reply with
+  `action: pending` and leave the change to the card. The model cannot
+  make it on its own, since the token is in the result's `_meta`, which
+  only the card reads. Dry runs, refusals and invalid arguments still
+  reply at once without a card. The card replaces the elicitation
+  dialog of the other three, and these clients no longer get
+  `anthropic/requiresUserInteraction` on them. Runs with no one to
+  press the button need `GRAMPS_CONFIRMATION=off`, which turns the
+  cards off and keeps the 2.x behaviour. Over stateless HTTP only
+  clients that declare their capabilities with every request, as MCP
+  protocol 2026-07-28 does, get cards
 - **Breaking:** `create_media` is renamed `upload_media`, with the same
   arguments. It uploads the file in its own transaction, apart from
   `create_records`, which takes no media; a `"#key"` in `mediaHandles`
@@ -74,8 +117,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pass the person in the family's `fatherHandle`, `motherHandle` or
   `childRefs`, or add them to an existing family with `update_family`
   and `linkMode: "add"`. The catalog now
-  has up to 26 tools. The `add-person` and `add-family` prompts and the
-  `cite-fact` prompt use `create_records`
+  has up to 27 tools, `confirm_change` included. The `add-person` and
+  `add-family` prompts and the `cite-fact` prompt use `create_records`
 - **Breaking:** tools renamed: `get_object` to `get_records`,
   `list_objects` to `list_records`, `merge_objects` to `merge_records`
   and `read_media` to `get_media_image`. Of these, `get_records` changes
