@@ -71,7 +71,8 @@ public static class MediaTools
         [Description("Show only this part of the image, at up to size pixels on its long edge: [left, top, right, bottom] in percent of the image " +
                      "width and height, 0 to 100, from the top-left corner, as stored on a media link. Use it to check a region before saving it " +
                      "in mediaHandles or attachTo, or to read one record on a page scan. Only valid for mode thumbnail.")]
-        double[]? region = null)
+        double[]? region = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -95,17 +96,12 @@ public static class MediaTools
                     crop = null;
             }
 
-            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(handle, client, "media");
-            if (normalizedMode == "file")
-            {
-                var mediaFile = await GrampsResources.DownloadMediaFileAsync(resolvedHandle, client, config);
-                return GrampsResources.ToMediaFileCallToolResult(mediaFile);
-            }
-            var thumbnail = await GrampsResources.RenderMediaThumbnailAsync(
-                resolvedHandle, size ?? MediaPreviewRenderer.DefaultSize, client, config, crop);
-            return new CallToolResult { Content = [ImageContentBlock.FromBytes(thumbnail.Binary.Bytes, thumbnail.MimeType)] };
+            var media = await GrampsResources.ReadMediaAsync(handle, client, config, cancellationToken,
+                thumbnailSize: normalizedMode == "file" ? null : size ?? MediaPreviewRenderer.DefaultSize,
+                region: crop, resolveGrampsId: true);
+            return GrampsResources.ToMediaFileCallToolResult(media);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw McpToolErrors.ToMcpException(ex);
         }

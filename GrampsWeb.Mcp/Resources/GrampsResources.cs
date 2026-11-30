@@ -153,18 +153,19 @@ public sealed class GrampsResources
     public static async Task<BlobResourceContents> GetMediaFile(
         string handle,
         GrampsApiClient client,
-        GrampsConfig config)
+        GrampsConfig config,
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            var mediaFile = await DownloadMediaFileAsync(handle, client, config);
+            var mediaFile = await ReadMediaAsync(handle, client, config, cancellationToken);
 
             return BlobResourceContents.FromBytes(
                 mediaFile.Binary.Bytes,
                 mediaFile.ResourceUri,
                 mediaFile.MimeType);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw McpToolErrors.ToMcpException(ex);
         }
@@ -182,18 +183,19 @@ public sealed class GrampsResources
         string handle,
         int size,
         GrampsApiClient client,
-        GrampsConfig config)
+        GrampsConfig config,
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            var thumbnail = await RenderMediaThumbnailAsync(handle, size, client, config);
+            var thumbnail = await ReadMediaAsync(handle, client, config, cancellationToken, thumbnailSize: size);
 
             return BlobResourceContents.FromBytes(
                 thumbnail.Binary.Bytes,
                 thumbnail.ResourceUri,
                 thumbnail.MimeType);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw McpToolErrors.ToMcpException(ex);
         }
@@ -305,74 +307,48 @@ public sealed class GrampsResources
             await client.GetAsync<JsonElement>($"/api/filters/{objectType}"));
     }
 
-    internal static async Task<GrampsMedia> GetMediaMetadataOrThrowAsync(string handle, GrampsApiClient client)
-    {
-        var media = await client.GetOrNullIfNotFoundAsync<GrampsMedia>(
-            $"/api/media/{Uri.EscapeDataString(handle)}");
-
-        if (media == null)
-            throw McpToolErrors.ValidationError($"Media not found: {handle}");
-
-        return media;
-    }
-
-    internal static async Task<MediaBinaryDownload> DownloadMediaFileAsync(
-        string handle,
-        GrampsApiClient client,
-        GrampsConfig config)
+    /// <summary>Reads the original under a single deadline, then renders a local preview when requested.</summary>
+    internal static async Task<MediaBinaryDownload> ReadMediaAsync(
+        string handle, GrampsApiClient client, GrampsConfig config, CancellationToken cancellationToken,
+        int? thumbnailSize = null, MediaRegion? region = null, bool resolveGrampsId = false)
     {
         EnsureMediaResourcesEnabled(config);
         EnsureMediaHandle(handle);
-        var media = await GetMediaMetadataOrThrowAsync(handle, client);
-        EnsurePrivateAllowed(media, config);
+        if (thumbnailSize.HasValue)
+            MediaPreviewRenderer.EnsureValidSize(thumbnailSize.Value);
 
-        var escapedHandle = Uri.EscapeDataString(handle);
-        var binary = await client.GetBytesAsync(
-            $"/api/media/{escapedHandle}/file",
-            config.MediaMaxBytes);
-        var mimeType = EffectiveMimeType(binary.MimeType, media.Mime);
+        var (media, original, uri) = await client.WithMediaReadTimeoutAsync(async token =>
+        {
+            // ID lookups can be shared by other calls. Cancel only this caller's wait.
+            var resolved = resolveGrampsId
+                ? await HandleResolver.ResolveToHandleAsync(handle, client, "media").WaitAsync(token)
+                : handle;
+            var path = $"media/{Uri.EscapeDataString(resolved)}";
+            var metadata = await client.GetOrNullIfNotFoundAsync<GrampsMedia>($"/api/{path}", token)
+                ?? throw McpToolErrors.ValidationError($"Media not found: {resolved}");
+            EnsurePrivateAllowed(metadata, config);
+            var maxBytes = config.MediaMaxBytes;
+            if (thumbnailSize.HasValue)
+            {
+                MediaPreviewRenderer.EnsurePreviewableMime(NormalizeMimeType(metadata.Mime));
+                maxBytes = Math.Max(maxBytes, MediaPreviewRenderer.SourceMaxBytes);
+            }
 
-        return new MediaBinaryDownload(
-            media,
-            binary,
-            mimeType,
-            $"gramps://media/{escapedHandle}/file");
-    }
+            var binary = await client.ReadMediaBytesAsync($"/api/{path}/file", maxBytes, token);
+            return (metadata, binary, $"gramps://{path}");
+        }, cancellationToken);
 
-    /// <summary>
-    /// Renders a preview from the original file, of <paramref name="region"/> only when one is given.
-    /// The Gramps Web thumbnail endpoint is not used because it always returns AVIF, which MCP vision
-    /// clients cannot read.
-    /// </summary>
-    internal static async Task<MediaBinaryDownload> RenderMediaThumbnailAsync(
-        string handle,
-        int size,
-        GrampsApiClient client,
-        GrampsConfig config,
-        MediaRegion? region = null)
-    {
-        EnsureMediaResourcesEnabled(config);
-        EnsureMediaHandle(handle);
-        MediaPreviewRenderer.EnsureValidSize(size);
+        if (thumbnailSize is not { } size)
+            return new MediaBinaryDownload(media, original, EffectiveMimeType(original.MimeType, media.Mime), $"{uri}/file");
 
-        var media = await GetMediaMetadataOrThrowAsync(handle, client);
-        EnsurePrivateAllowed(media, config);
-        MediaPreviewRenderer.EnsurePreviewableMime(NormalizeMimeType(media.Mime));
-
-        var escapedHandle = Uri.EscapeDataString(handle);
-        var original = await client.GetBytesAsync(
-            $"/api/media/{escapedHandle}/file",
-            Math.Max(config.MediaMaxBytes, MediaPreviewRenderer.SourceMaxBytes));
+        cancellationToken.ThrowIfCancellationRequested();
         var preview = MediaPreviewRenderer.Render(original.Bytes.Span, size, region);
         if (preview.Bytes.Length > config.MediaMaxBytes)
             throw McpToolErrors.ValidationError(
                 $"Thumbnail is {preview.Bytes.Length} bytes, exceeding the configured limit of {config.MediaMaxBytes} bytes (GRAMPS_MEDIA_MAX_BYTES). Request a smaller size.");
 
-        return new MediaBinaryDownload(
-            media,
-            new GrampsBinaryResponse(preview.Bytes, preview.MimeType),
-            preview.MimeType,
-            $"gramps://media/{escapedHandle}/thumbnail/{size}");
+        return new MediaBinaryDownload(media, new GrampsBinaryResponse(preview.Bytes, preview.MimeType),
+            preview.MimeType, $"{uri}/thumbnail/{size}");
     }
 
     internal static void EnsureMediaHandle(string handle)

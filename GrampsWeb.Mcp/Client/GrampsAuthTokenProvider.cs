@@ -39,18 +39,18 @@ public sealed class GrampsAuthTokenProvider
         _httpClient.Timeout = RequestTimeout;
     }
 
-    public async Task<string> GetAccessTokenAsync()
+    public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
     {
         if (HasUsableAccessToken())
             return _accessToken!;
 
-        await _tokenLock.WaitAsync();
+        await _tokenLock.WaitAsync(cancellationToken);
         try
         {
             if (HasUsableAccessToken())
                 return _accessToken!;
 
-            await EnsureFreshTokenAsync();
+            await EnsureFreshTokenAsync(cancellationToken);
 
             return _accessToken!;
         }
@@ -65,7 +65,7 @@ public sealed class GrampsAuthTokenProvider
         await _tokenLock.WaitAsync();
         try
         {
-            await RequestNewTokenAsync();
+            await RequestNewTokenAsync(CancellationToken.None);
             return _accessToken!;
         }
         finally
@@ -82,7 +82,7 @@ public sealed class GrampsAuthTokenProvider
             if (string.IsNullOrEmpty(_accessToken) && string.IsNullOrEmpty(_refreshToken))
                 throw new InvalidOperationException("No token to refresh; call GetTokenAsync() first");
 
-            await EnsureFreshTokenAsync();
+            await EnsureFreshTokenAsync(CancellationToken.None);
             return _accessToken!;
         }
         finally
@@ -97,15 +97,15 @@ public sealed class GrampsAuthTokenProvider
     /// replaced <paramref name="rejectedToken"/>, returns the current token, so requests rejected
     /// together re-authenticate once.
     /// </summary>
-    public async Task<string> ReplaceRejectedAccessTokenAsync(string rejectedToken)
+    public async Task<string> ReplaceRejectedAccessTokenAsync(string rejectedToken, CancellationToken cancellationToken = default)
     {
-        await _tokenLock.WaitAsync();
+        await _tokenLock.WaitAsync(cancellationToken);
         try
         {
             if (!string.IsNullOrEmpty(_accessToken) && _accessToken != rejectedToken)
                 return _accessToken;
 
-            await EnsureFreshTokenAsync();
+            await EnsureFreshTokenAsync(cancellationToken);
             return _accessToken!;
         }
         finally
@@ -121,14 +121,14 @@ public sealed class GrampsAuthTokenProvider
     /// token before the endpoint runs, so a rejected write has not happened. Gramps Web's own errors,
     /// including argument validation failures with HTTP 422, are <c>{"error": {…}}</c>.
     /// </summary>
-    public static async Task<bool> IsRejectedAccessTokenAsync(HttpResponseMessage response)
+    public static async Task<bool> IsRejectedAccessTokenAsync(HttpResponseMessage response, CancellationToken cancellationToken = default)
     {
         if (response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.UnprocessableEntity))
             return false;
 
         try
         {
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             return doc.RootElement.ValueKind == JsonValueKind.Object
                    && (GetString(doc.RootElement, "message") ?? GetString(doc.RootElement, "msg")) is not null;
         }
@@ -144,17 +144,17 @@ public sealed class GrampsAuthTokenProvider
                && _tokenExpiration - DateTime.UtcNow >= RefreshSkew;
     }
 
-    private async Task EnsureFreshTokenAsync()
+    private async Task EnsureFreshTokenAsync(CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(_accessToken))
         {
-            await RequestNewTokenAsync();
+            await RequestNewTokenAsync(cancellationToken);
             return;
         }
 
         try
         {
-            await RefreshCurrentTokenAsync();
+            await RefreshCurrentTokenAsync(cancellationToken);
         }
         // Gramps Web (flask-jwt-extended) answers 401 for an expired refresh token and 422 for
         // one it cannot verify, e.g. after the server's SECRET_KEY changed.
@@ -165,7 +165,7 @@ public sealed class GrampsAuthTokenProvider
                 "Token refresh rejected with {StatusCode}; clearing cached tokens and re-authenticating",
                 (int)ex.StatusCode);
             ClearCachedTokens();
-            await RequestNewTokenAsync();
+            await RequestNewTokenAsync(cancellationToken);
         }
     }
 
@@ -176,13 +176,13 @@ public sealed class GrampsAuthTokenProvider
         _tokenExpiration = DateTime.MinValue;
     }
 
-    private async Task RequestNewTokenAsync()
+    private async Task RequestNewTokenAsync(CancellationToken cancellationToken)
     {
         if (_config.UsesRefreshToken)
         {
             // No password login: exchange the configured refresh token for an access token.
             _logger.LogDebug("Exchanging configured refresh token at {Url}", _config.ApiUrl);
-            await ExchangeRefreshTokenAsync(_config.RefreshToken!);
+            await ExchangeRefreshTokenAsync(_config.RefreshToken!, cancellationToken);
             return;
         }
 
@@ -194,8 +194,8 @@ public sealed class GrampsAuthTokenProvider
 
         try
         {
-            using var response = await SendTokenRequestAsync(HttpMethod.Post, "/api/token/", content);
-            var body = await response.Content.ReadAsStringAsync();
+            using var response = await SendTokenRequestAsync(HttpMethod.Post, "/api/token/", content, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -213,29 +213,29 @@ public sealed class GrampsAuthTokenProvider
         }
     }
 
-    private async Task RefreshCurrentTokenAsync()
+    private async Task RefreshCurrentTokenAsync(CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(_refreshToken))
         {
-            await RequestNewTokenAsync();
+            await RequestNewTokenAsync(cancellationToken);
             return;
         }
 
         _logger.LogDebug("Refreshing JWT token");
-        await ExchangeRefreshTokenAsync(_refreshToken);
+        await ExchangeRefreshTokenAsync(_refreshToken, cancellationToken);
     }
 
     /// <summary>
     /// Gramps Web reads JWTs from the Authorization header only, so the refresh
     /// token is sent as a Bearer token rather than in the request body.
     /// </summary>
-    private async Task ExchangeRefreshTokenAsync(string refreshToken)
+    private async Task ExchangeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken)
     {
         try
         {
             using var response = await SendTokenRequestAsync(
-                HttpMethod.Post, "/api/token/refresh/", content: null, bearerToken: refreshToken);
-            var body = await response.Content.ReadAsStringAsync();
+                HttpMethod.Post, "/api/token/refresh/", content: null, cancellationToken, bearerToken: refreshToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -258,6 +258,7 @@ public sealed class GrampsAuthTokenProvider
         HttpMethod method,
         string path,
         HttpContent? content,
+        CancellationToken cancellationToken,
         string? bearerToken = null)
     {
         _logger.LogInformation("Gramps API auth request: {Method} {Path}", method.Method, path);
@@ -267,7 +268,7 @@ public sealed class GrampsAuthTokenProvider
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
 
         var startedAt = DateTime.UtcNow;
-        var response = await _httpClient.SendAsync(request);
+        var response = await _httpClient.SendAsync(request, cancellationToken);
         var elapsedMs = (DateTime.UtcNow - startedAt).TotalMilliseconds;
 
         _logger.LogInformation(

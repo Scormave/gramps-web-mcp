@@ -189,6 +189,86 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task ReadMedia_TimesOutWhenOnlyTheFilePrefixArrives()
+    {
+        var bytes = TestImages.Png();
+        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", bytes) });
+        var stall = new StallFirstFileRead();
+        await using var session = await McpSession.StartAsync(gramps.Config, apiHandler: () => stall);
+        var args = new { handle = media.GrampsId, mode = "file" };
+
+        var error = await session.CallErrorAsync("read_media", args);
+        Assert.Contains("Reading media from Gramps Web timed out after 30 seconds", error);
+        Assert.Equal(bytes[..8], stall.Prefix);
+        var retry = await session.CallToolAsync("read_media", args);
+        Assert.Equal(bytes, Assert.IsType<ImageContentBlock>(Assert.Single(retry.Content)).DecodedData.ToArray());
+    }
+
+    [IntegrationFact]
+    public async Task ReadMedia_McpCancellationStopsTheStalledDownload()
+    {
+        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", TestImages.Png()) });
+        var stall = new StallFirstFileRead();
+        await using var session = await McpSession.StartAsync(gramps.Config, apiHandler: () => stall);
+        using var caller = new CancellationTokenSource();
+        var read = session.Client.CallToolAsync("read_media",
+            new Dictionary<string, object?> { ["handle"] = media.Handle, ["mode"] = "thumbnail" }, cancellationToken: caller.Token);
+
+        await stall.WaitingForBytes.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.AsTask());
+        await stall.StreamCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    // Deliver the real response headers and the first eight bytes, then withhold the rest until cancellation.
+    private sealed class StallFirstFileRead : DelegatingHandler
+    {
+        public byte[]? Prefix { get; private set; }
+        public TaskCompletionSource WaitingForBytes { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource StreamCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (Prefix == null && request.RequestUri!.AbsolutePath.EndsWith("/file", StringComparison.Ordinal))
+            {
+                response.EnsureSuccessStatusCode();
+                using var original = response.Content;
+                var stream = await original.ReadAsStreamAsync(cancellationToken);
+                var prefix = new byte[8];
+                await stream.ReadExactlyAsync(prefix, cancellationToken);
+                var partial = new StreamContent(new StalledStream(prefix, this));
+                foreach (var header in original.Headers)
+                    partial.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                response.Content = partial;
+                Prefix = prefix;
+            }
+            return response;
+        }
+    }
+
+    private sealed class StalledStream(byte[] prefix, StallFirstFileRead stall) : MemoryStream(prefix)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position == Length)
+            {
+                stall.WaitingForBytes.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    stall.StreamCancelled.TrySetResult();
+                    throw;
+                }
+            }
+            return await base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+
+    [IntegrationFact]
     public async Task CreateMedia_AttachesRegion()
     {
         var person = await Session.CreateAsync("create_person", new { primaryName = new { first = "Anna", surname = TestNames.Surname() } });

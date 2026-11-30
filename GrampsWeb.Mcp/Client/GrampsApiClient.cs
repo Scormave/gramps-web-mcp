@@ -85,18 +85,18 @@ public class GrampsApiClient
     /// Ensures the client is authenticated. Obtains a new token or refreshes if needed.
     /// Refreshes if token expires in less than 2 minutes.
     /// </summary>
-    public async Task EnsureAuthenticatedAsync()
+    public async Task EnsureAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
-        _accessToken = await _tokenProvider.GetAccessTokenAsync();
+        _accessToken = await _tokenProvider.GetAccessTokenAsync(cancellationToken);
     }
 
     /// <summary>
     /// Performs a GET request and deserializes the response to T.
     /// Adds Authorization header and executes request.
     /// </summary>
-    public async Task<T> GetAsync<T>(string path)
+    public async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken = default)
     {
-        var body = await GrampsReadScope.ReadAsync(this, path, () => GetJsonBodyAsync(path));
+        var body = await GrampsReadScope.ReadAsync(this, path, () => GetJsonBodyAsync(path, cancellationToken));
         return Deserialize<T>(body);
     }
 
@@ -124,15 +124,17 @@ public class GrampsApiClient
         JsonSerializer.Deserialize<T>(body, GrampsJson.Options)
             ?? throw new InvalidOperationException($"Failed to deserialize response as {typeof(T).Name}");
 
-    private async Task<string> GetJsonBodyAsync(string path) => (await GetJsonResponseAsync(path)).Body;
+    private async Task<string> GetJsonBodyAsync(string path, CancellationToken cancellationToken = default) =>
+        (await GetJsonResponseAsync(path, cancellationToken)).Body;
 
-    private async Task<GrampsJsonResponse> GetJsonResponseAsync(string path)
+    private async Task<GrampsJsonResponse> GetJsonResponseAsync(string path, CancellationToken cancellationToken = default)
     {
         try
         {
             using var response = await SendAuthorizedAsync(
-                () => new HttpRequestMessage(HttpMethod.Get, path), request => SendWithLoggingAsync(request));
-            var body = await response.Content.ReadAsStringAsync();
+                () => new HttpRequestMessage(HttpMethod.Get, path),
+                request => SendWithLoggingAsync(request, cancellationToken: cancellationToken), cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -218,7 +220,28 @@ public class GrampsApiClient
     /// <summary>
     /// Performs a binary GET request without logging or converting the response body as text.
     /// </summary>
-    public async Task<GrampsBinaryResponse> GetBytesAsync(string path, long maxBytes)
+    public Task<GrampsBinaryResponse> GetBytesAsync(string path, long maxBytes, CancellationToken cancellationToken = default) =>
+        WithMediaReadTimeoutAsync(token => ReadMediaBytesAsync(path, maxBytes, token), cancellationToken);
+
+    internal async Task<T> WithMediaReadTimeoutAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_httpClient.Timeout);
+        try
+        {
+            deadline.Token.ThrowIfCancellationRequested();
+            var result = await read(deadline.Token);
+            deadline.Token.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested
+            && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
+        {
+            throw new TimeoutException($"Reading media from Gramps Web timed out after {_httpClient.Timeout.TotalSeconds:g} seconds.", ex);
+        }
+    }
+
+    internal async Task<GrampsBinaryResponse> ReadMediaBytesAsync(string path, long maxBytes, CancellationToken cancellationToken)
     {
         if (maxBytes <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxBytes), "Maximum byte count must be positive.");
@@ -226,11 +249,12 @@ public class GrampsApiClient
         try
         {
             using var response = await SendAuthorizedAsync(
-                () => new HttpRequestMessage(HttpMethod.Get, path), SendBinaryWithLoggingAsync);
+                () => new HttpRequestMessage(HttpMethod.Get, path),
+                request => SendBinaryWithLoggingAsync(request, cancellationToken), cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await response.Content.ReadAsStringAsync();
+                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
                 throw new GrampsApiException(response.StatusCode, errorBody);
             }
 
@@ -238,7 +262,7 @@ public class GrampsApiClient
             if (contentLength.HasValue && contentLength.Value > maxBytes)
                 throw MediaSizeLimitExceeded(contentLength.Value, maxBytes);
 
-            var bytes = await ReadBytesWithLimitAsync(response.Content, maxBytes);
+            var bytes = await ReadBytesWithLimitAsync(response.Content, maxBytes, cancellationToken);
             var mimeType = response.Content.Headers.ContentType?.MediaType;
             return new GrampsBinaryResponse(bytes, mimeType);
         }
@@ -417,7 +441,7 @@ public class GrampsApiClient
             var request = new HttpRequestMessage(HttpMethod.Get, path);
             request.Headers.Range = new RangeHeaderValue(0, 0);
             return request;
-        }, SendBinaryWithLoggingAsync);
+        }, request => SendBinaryWithLoggingAsync(request, CancellationToken.None));
         if (response.StatusCode == HttpStatusCode.NotFound)
             return false;
         response.EnsureSuccessStatusCode();
@@ -480,19 +504,28 @@ public class GrampsApiClient
     /// </summary>
     private async Task<HttpResponseMessage> SendAuthorizedAsync(
         Func<HttpRequestMessage> createRequest,
-        Func<HttpRequestMessage, Task<HttpResponseMessage>> send)
+        Func<HttpRequestMessage, Task<HttpResponseMessage>> send,
+        CancellationToken cancellationToken = default)
     {
-        await EnsureAuthenticatedAsync();
+        await EnsureAuthenticatedAsync(cancellationToken);
         var token = _accessToken!;
         var response = await send(WithBearer(createRequest(), token));
-        if (!await GrampsAuthTokenProvider.IsRejectedAccessTokenAsync(response))
-            return response;
+        try
+        {
+            if (!await GrampsAuthTokenProvider.IsRejectedAccessTokenAsync(response, cancellationToken))
+                return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
 
         _logger.LogWarning(
             "Gramps API rejected the access token with {StatusCode}; re-authenticating and retrying once",
             (int)response.StatusCode);
         response.Dispose();
-        token = await _tokenProvider.ReplaceRejectedAccessTokenAsync(token);
+        token = await _tokenProvider.ReplaceRejectedAccessTokenAsync(token, cancellationToken);
         _accessToken = token;
         return await send(WithBearer(createRequest(), token));
     }
@@ -548,11 +581,12 @@ public class GrampsApiClient
     /// </summary>
     private async Task<HttpResponseMessage> SendWithLoggingAsync(
         HttpRequestMessage request,
-        bool skipRequestBodyLogging = false)
+        bool skipRequestBodyLogging = false,
+        CancellationToken cancellationToken = default)
     {
         var requestBody = request.Content is null
             ? null
-            : await request.Content.ReadAsStringAsync();
+            : await request.Content.ReadAsStringAsync(cancellationToken);
 
         _logger.LogInformation(
             "Gramps API request: {Method} {Path} BodyLength={BodyLength}",
@@ -569,11 +603,11 @@ public class GrampsApiClient
                 skipRequestBodyLogging ? "<redacted>" : SanitizeAndLimitForLog(requestBody) ?? "<empty>");
         }
 
-        return await SendAndBufferResponseAsync(request);
+        return await SendAndBufferResponseAsync(request, cancellationToken);
     }
 
     /// <summary>
-    /// Like <see cref="SendWithLoggingAsync(HttpRequestMessage, bool)"/> for a request whose body is a file:
+    /// Like <see cref="SendWithLoggingAsync(HttpRequestMessage, bool, CancellationToken)"/> for a request whose body is a file:
     /// logs its MIME type and length, never the bytes.
     /// </summary>
     private async Task<HttpResponseMessage> SendUploadWithLoggingAsync(HttpRequestMessage request)
@@ -589,10 +623,10 @@ public class GrampsApiClient
     }
 
     /// <summary>Sends the request, logs the response and buffers its body as text for the caller.</summary>
-    private async Task<HttpResponseMessage> SendAndBufferResponseAsync(HttpRequestMessage request)
+    private async Task<HttpResponseMessage> SendAndBufferResponseAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
         var startedAt = DateTime.UtcNow;
-        var response = await _httpClient.SendAsync(request);
+        var response = await _httpClient.SendAsync(request, cancellationToken);
         var elapsedMs = (DateTime.UtcNow - startedAt).TotalMilliseconds;
         var responseBody = await response.Content.ReadAsStringAsync();
 
@@ -629,7 +663,7 @@ public class GrampsApiClient
         return response;
     }
 
-    private async Task<HttpResponseMessage> SendBinaryWithLoggingAsync(HttpRequestMessage request)
+    private async Task<HttpResponseMessage> SendBinaryWithLoggingAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         _logger.LogInformation(
             "Gramps API binary request: {Method} {Path}",
@@ -637,7 +671,7 @@ public class GrampsApiClient
             PathForLog(request.RequestUri));
 
         var startedAt = DateTime.UtcNow;
-        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         var elapsedMs = (DateTime.UtcNow - startedAt).TotalMilliseconds;
 
         _logger.LogInformation(
@@ -652,16 +686,16 @@ public class GrampsApiClient
         return response;
     }
 
-    private static async Task<byte[]> ReadBytesWithLimitAsync(HttpContent content, long maxBytes)
+    private static async Task<byte[]> ReadBytesWithLimitAsync(HttpContent content, long maxBytes, CancellationToken cancellationToken)
     {
-        await using var stream = await content.ReadAsStreamAsync();
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken);
         using var output = new MemoryStream();
         var buffer = new byte[81920];
         long total = 0;
 
         while (true)
         {
-            var read = await stream.ReadAsync(buffer);
+            var read = await stream.ReadAsync(buffer, cancellationToken);
             if (read == 0)
                 break;
 

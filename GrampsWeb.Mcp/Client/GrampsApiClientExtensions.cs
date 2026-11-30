@@ -27,12 +27,13 @@ public static class GrampsApiClientExtensions
     /// <summary>
     /// Like <see cref="GrampsApiClient.GetAsync{T}"/>, but returns <c>null</c> on HTTP 404 instead of throwing.
     /// </summary>
-    public static async Task<T?> GetOrNullIfNotFoundAsync<T>(this GrampsApiClient client, string path)
+    public static async Task<T?> GetOrNullIfNotFoundAsync<T>(this GrampsApiClient client, string path,
+        CancellationToken cancellationToken = default)
         where T : class
     {
         try
         {
-            return await client.GetAsync<T>(path);
+            return await client.GetAsync<T>(path, cancellationToken);
         }
         catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {

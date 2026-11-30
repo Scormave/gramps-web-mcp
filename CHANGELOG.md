@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `read_media` and the file and thumbnail resources now honor cancellation
+  and a single 30-second timeout through the last byte of the download.
+  A transfer that stalls after sending its headers now releases the connection.
 - `find_duplicates` now reads the requested person directly, including when
   their record falls outside the first 20,000 people. The result reports
   how many candidate records a limited scan covered.

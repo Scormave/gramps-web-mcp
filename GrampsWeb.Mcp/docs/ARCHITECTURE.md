@@ -316,8 +316,9 @@ The MCP SDK discovers prompts at startup via `WithPrompts<GrampsPrompts>()`.
   429 onto clear mutation error messages
 - request/response logging with sensitive field redaction
 - paged list support (`GetPagedListAsync<T>`)
-- binary GET support (`GetBytesAsync`) for media resources, with payload-free
-  logging and configured maximum-size enforcement
+- binary GET support for media tools and resources, with payload-free logging,
+  a configured byte limit, caller cancellation and one 30-second deadline
+  across lookup, authentication, any retry and the streamed response body
 - media file upload (`PostMediaFileAsync`, `PutMediaFileAsync`) through the
   mutation gate, logging content type and length but never the bytes
 

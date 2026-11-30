@@ -61,7 +61,7 @@ MCP resources remain disabled by the same setting; metadata remains readable.
 | `GET /api/repositories/{handle}` | Repository | `GrampsRepository` |
 | `GET /api/notes/{handle}` | Note | `GrampsNote` |
 | `GET /api/media/{handle}` | Media | `GrampsMedia` |
-| `GET /api/media/{handle}/file` | Binary | MCP resources `gramps://media/{handle}/file` and `gramps://media/{handle}/thumbnail/{size}` via `GetBytesAsync`; thumbnails are rendered locally by `MediaPreviewRenderer`; opt-in safeguards apply |
+| `GET /api/media/{handle}/file` | Binary | `read_media`, `gramps://media/{handle}/file` and `gramps://media/{handle}/thumbnail/{size}` share a cancellable download with a 30-second deadline. `MediaPreviewRenderer` renders thumbnails locally. Opt-in safeguards apply. |
 | `GET /api/media/{handle}/thumbnail/{size}` | Binary | Not used: Gramps Web always returns AVIF, which MCP clients cannot display |
 | `GET /api/tags/{handle}` | Tag | `GrampsTag` |
 | `GET /api/tags/` | Array | `GrampsTag[]` via `GetPagedListAsync<T>`: `update_tag` finds the tag by handle or name and checks that no other tag has the new name |

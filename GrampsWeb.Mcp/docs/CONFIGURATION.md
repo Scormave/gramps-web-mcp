@@ -149,6 +149,9 @@ Prefer `read_media(mode: "thumbnail")` or `gramps://media/{handle}/thumbnail/{si
 analysis. Full files can be large and sensitive, carry their original metadata,
 and are still subject to the size and private-record checks.
 
+Media reads have one 30-second deadline from the initial lookup through the
+last byte of the file. Cancelling the MCP request also stops the download.
+
 `GRAMPS_MEDIA_MAX_BYTES` limits what is returned to the client. To render a
 thumbnail, the server downloads the original from Gramps Web into memory, up to
 50 MiB or `GRAMPS_MEDIA_MAX_BYTES`, whichever is larger, and up to 100
