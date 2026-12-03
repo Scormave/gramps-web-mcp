@@ -14,8 +14,8 @@ public sealed class FlexibleChildRefList
         "or a custom one the tree already uses. " +
         "An object's citation_list and note_list (citation and note handles) cite and explain the child's link " +
         "to the family, such as the record of an adoption. " +
-        "JSON objects accept snake_case (frel, mrel, citation_list, note_list, tag_list) or camelCase " +
-        "(fatherRel, citationList, noteList, tagList, etc.).";
+        "JSON objects accept snake_case (frel, mrel, citation_list, note_list) or camelCase " +
+        "(fatherRel, motherRel, citationList, noteList); a child's link has no tags.";
 
     public required GrampsChildRef[] Items { get; init; }
 

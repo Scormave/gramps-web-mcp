@@ -48,6 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `replace` mode a stored child link keeps its own unless the link sends
   a list, and `[]` removes them; in `add` mode a link already stored,
   such as a child's link, gains the citations and notes it lacks.
+- `childRefs` no longer advertise `tag_list`. Gramps child references have
+  no tags, and Gramps Web refused the whole write with `unknown ChildRef
+  keys: 'tag_list'`. A child reference object with `tag_list`, or with any
+  other field the tools do not take, is now refused with the fields it
+  accepts, before anything is saved.
 
 ## [2.11.4] - 2026-11-23
 

@@ -9,6 +9,18 @@ namespace GrampsWeb.Mcp.Serialization;
 /// </summary>
 public sealed class GrampsChildRefJsonConverter : JsonConverter<GrampsChildRef?>
 {
+    internal static readonly string[] RefKeys = ["ref", "handle"];
+    internal static readonly string[] FatherRelKeys = ["frel", "fatherRel", "father_rel", "fatherRelationship"];
+    internal static readonly string[] MotherRelKeys = ["mrel", "motherRel", "mother_rel", "motherRelationship"];
+    internal static readonly string[] PrivateKeys = ["private"];
+    internal static readonly string[] CitationKeys = ["citation_list", "citationList"];
+    internal static readonly string[] NoteKeys = ["note_list", "noteList"];
+
+    /// <summary>Every key <see cref="Read"/> takes from a child reference object; matched case-insensitively.</summary>
+    internal static readonly IReadOnlySet<string> KnownKeys = new HashSet<string>(
+        [.. RefKeys, .. FatherRelKeys, .. MotherRelKeys, .. PrivateKeys, .. CitationKeys, .. NoteKeys],
+        StringComparer.OrdinalIgnoreCase);
+
     public override GrampsChildRef? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null)
@@ -23,15 +35,12 @@ public sealed class GrampsChildRefJsonConverter : JsonConverter<GrampsChildRef?>
             var root = doc.RootElement;
             return new GrampsChildRef
             {
-                Ref = JsonElementPropertyReader.GetString(root, "ref", "handle"),
-                FatherRelType = JsonElementPropertyReader.GetString(
-                    root, "frel", "fatherRel", "father_rel", "fatherRelationship"),
-                MotherRelType = JsonElementPropertyReader.GetString(
-                    root, "mrel", "motherRel", "mother_rel", "motherRelationship"),
-                Private = JsonElementPropertyReader.GetBool(root, "private"),
-                CitationList = JsonElementPropertyReader.GetStringArrayOrEmpty(root, "citation_list", "citationList"),
-                NoteList = JsonElementPropertyReader.GetStringArrayOrEmpty(root, "note_list", "noteList"),
-                TagList = JsonElementPropertyReader.GetStringArray(root, "tag_list", "tagList")
+                Ref = JsonElementPropertyReader.GetString(root, RefKeys),
+                FatherRelType = JsonElementPropertyReader.GetString(root, FatherRelKeys),
+                MotherRelType = JsonElementPropertyReader.GetString(root, MotherRelKeys),
+                Private = JsonElementPropertyReader.GetBool(root, PrivateKeys),
+                CitationList = JsonElementPropertyReader.GetStringArrayOrEmpty(root, CitationKeys),
+                NoteList = JsonElementPropertyReader.GetStringArrayOrEmpty(root, NoteKeys)
             };
         }
 
@@ -56,16 +65,16 @@ public sealed class GrampsChildRefJsonConverter : JsonConverter<GrampsChildRef?>
         if (value.Private)
             writer.WriteBoolean("private", true);
         // An empty citation or note list is written, so replacing a stored child link with one removes them.
-        WriteHandles(writer, "citation_list", value.CitationList, writeEmpty: true);
-        WriteHandles(writer, "note_list", value.NoteList, writeEmpty: true);
-        WriteHandles(writer, "tag_list", value.TagList, writeEmpty: false);
+        // Gramps child references have no tag_list: Gramps Web refuses an object with one.
+        WriteHandles(writer, "citation_list", value.CitationList);
+        WriteHandles(writer, "note_list", value.NoteList);
 
         writer.WriteEndObject();
     }
 
-    private static void WriteHandles(Utf8JsonWriter writer, string name, string[]? handles, bool writeEmpty)
+    private static void WriteHandles(Utf8JsonWriter writer, string name, string[]? handles)
     {
-        if (handles is null || (handles.Length == 0 && !writeEmpty))
+        if (handles is null)
             return;
         writer.WritePropertyName(name);
         writer.WriteStartArray();
