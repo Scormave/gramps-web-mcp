@@ -21,6 +21,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `pack-release.sh` prefers that copy. The MCP Registry job downloads a
   fixed `mcp-publisher` release and checks its SHA-256.
 
+### Security
+
+- The MCPB CLI that packs the release bundles now gets `tmp` 0.2.x
+  instead of 0.0.33 through an npm override in
+  `scripts/mcpb/package.json` (GHSA-ph9p-34f9-6g65,
+  GHSA-52f5-9888-hmc6). Only its interactive editor prompt used `tmp`,
+  and packing never shows that prompt.
+
 ## [2.11.5] - 2026-12-03
 
 ### Fixed
