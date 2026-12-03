@@ -11,8 +11,9 @@
 #   ./scripts/pack-release.sh linux-x64
 #   ./scripts/pack-release.sh linux-arm64 2.11.5
 #
-# Requires: .NET 10 SDK; zip or 7z for the win-x64 archive. Optional: npm global
-# @anthropic-ai/mcpb for validate/pack.
+# Requires: .NET 10 SDK; zip or 7z for the win-x64 archive. Optional: the MCPB
+# CLI for validate/pack, preferably the version pinned in scripts/mcpb
+# (npm ci --prefix scripts/mcpb --ignore-scripts), else mcpb on PATH.
 
 set -euo pipefail
 
@@ -85,10 +86,16 @@ sed \
 OUTPUT_NAME="gramps-web-mcp-claude-desktop-${RID}-v${VERSION}.mcpb"
 OUTPUT_PATH="$DIST/$OUTPUT_NAME"
 
+MCPB_CLI="$ROOT/scripts/mcpb/node_modules/.bin/mcpb"
+if [[ ! -f "$MCPB_CLI" ]]; then
+  MCPB_CLI="$(command -v mcpb || true)"
+fi
+
 echo "==> Packing $OUTPUT_NAME"
-if command -v mcpb >/dev/null 2>&1; then
-  mcpb validate "$STAGING/manifest.json"
-  mcpb pack "$STAGING" "$OUTPUT_PATH"
+if [[ -n "$MCPB_CLI" ]]; then
+  echo "Using MCPB CLI $("$MCPB_CLI" --version) at $MCPB_CLI"
+  "$MCPB_CLI" validate "$STAGING/manifest.json"
+  "$MCPB_CLI" pack "$STAGING" "$OUTPUT_PATH"
 else
   echo "mcpb CLI not found; creating zip archive (Claude Desktop accepts .mcpb zip bundles)"
   rm -f "$OUTPUT_PATH"

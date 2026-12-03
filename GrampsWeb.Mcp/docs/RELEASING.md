@@ -94,8 +94,9 @@ Its header lists every check. A manual run of the release assets workflow on
 `main` (`gh workflow run release-assets.yml`) packs and smoke-tests the
 bundles and archives on GitHub without a release.
 
-If you have the MCPB CLI installed, `pack-release.sh` validates the generated
-manifest before packing. The pack restores the project for one runtime, which
+If the MCPB CLI is installed, pinned in `scripts/mcpb`
+(`npm ci --prefix scripts/mcpb --ignore-scripts`) or on `PATH`,
+`pack-release.sh` validates the generated manifest before packing. The pack restores the project for one runtime, which
 adds runtime-only packages to `obj/project.assets.json`; run
 `dotnet restore gramps-web-mcp.sln` before testing again, or the
 third-party notices test fails.
