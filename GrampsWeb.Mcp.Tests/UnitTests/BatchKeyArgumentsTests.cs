@@ -18,6 +18,8 @@ public class BatchKeyArgumentsTests
     [InlineData("update_media", """{"attributes":[{"type":"Age","value":"25","citation_list":["#footnote"]}]}""", "attributes[0].citation_list[0]")]
     [InlineData("update_person", """{"primaryName":{"given":"Alice","noteList":["#footnote"]}}""", "primaryName.note_list[0]")]
     [InlineData("merge_records", """{"keep":"#footnote","duplicate":"existing"}""", "keep")]
+    [InlineData("update_family", """{"childRefs":[{"ref":"child","citationList":["#footnote"]}]}""", "childRefs[0].citation_list[0]")]
+    [InlineData("update_family", """{"childRefs":[{"ref":"child","note_list":["#footnote"]}]}""", "childRefs[0].note_list[0]")]
     public void RejectsOnlyTheReferenceAndNamesItsField(string tool, string json, string path)
     {
         var error = Assert.Throws<McpException>(() => BatchKeyArguments.Validate(tool, Arguments(json)));
@@ -27,6 +29,7 @@ public class BatchKeyArgumentsTests
 
     [Theory]
     [InlineData("create_records", """{"sources":[{"noteHandles":["#footnote"]}]}""")]
+    [InlineData("create_records", """{"families":[{"childRefs":[{"ref":"#kid","citation_list":["#footnote"]}]}]}""")]
     [InlineData("update_note", """{"text":"#footnote"}""")]
     [InlineData("update_tag", """{"color":"#ff0000"}""")]
     [InlineData("update_source", """{"repositoryHandles":"repo : #footnote","title":"#footnote"}""")]

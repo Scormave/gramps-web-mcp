@@ -109,7 +109,7 @@ public static class FamilyFormatter
     }
 
     /// <summary>
-    /// A child's line with the privacy and tags of its link, then the citations and notes on the link, each list on
+    /// A child's line with the privacy of its link, then the citations and notes on the link, each list on
     /// its own indented line and named by <paramref name="labels"/> where it has them.
     /// </summary>
     private static void AppendChildLine(StringBuilder sb, string line, GrampsChildRef? childRef,
@@ -117,9 +117,6 @@ public static class FamilyFormatter
     {
         if (childRef?.Private == true)
             line += " ⚠ private (child link)";
-        var tags = childRef?.TagList?.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).ToList();
-        if (tags is { Count: > 0 })
-            line += $" | tags on link: {string.Join(", ", tags)}";
         sb.AppendLine(line);
         if (HandleListFormatter.FormatInline(childRef?.CitationList, labels) is { } citations)
             sb.AppendLine($"    Citations on link: {citations}");

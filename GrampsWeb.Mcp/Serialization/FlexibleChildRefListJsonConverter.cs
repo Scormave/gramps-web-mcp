@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
@@ -51,7 +52,8 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Report an unknown field instead of treating the text as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
                 return null;
             }
@@ -103,8 +105,10 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
     private static FlexibleChildRefList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
     {
         var list = new List<GrampsChildRef>();
+        var position = 0;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
+            position++;
             switch (reader.TokenType)
             {
                 case JsonTokenType.String:
@@ -117,7 +121,9 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
                 }
                 case JsonTokenType.StartObject:
                 {
-                    var item = JsonSerializer.Deserialize<GrampsChildRef>(ref reader, options);
+                    using var doc = JsonDocument.ParseValue(ref reader);
+                    CheckFields(doc.RootElement, position);
+                    var item = doc.RootElement.Deserialize<GrampsChildRef>(options);
                     if (item != null)
                         list.Add(item);
                     break;
@@ -134,8 +140,10 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
     private static FlexibleChildRefList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)
     {
         var list = new List<GrampsChildRef>();
+        var position = 0;
         foreach (var element in array.EnumerateArray())
         {
+            position++;
             if (element.ValueKind == JsonValueKind.String)
             {
                 var segment = element.GetString();
@@ -145,6 +153,7 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
             }
             else if (element.ValueKind == JsonValueKind.Object)
             {
+                CheckFields(element, position);
                 var item = element.Deserialize<GrampsChildRef>(options);
                 if (item != null)
                     list.Add(item);
@@ -153,4 +162,34 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
 
         return new FlexibleChildRefList { Items = list.ToArray() };
     }
+
+    /// <summary>
+    /// Refuses a child reference object with a field the converter would drop without a word. Gramps child
+    /// references have no tags, so <c>tag_list</c> gets its own message.
+    /// </summary>
+    /// <param name="item">The child reference object.</param>
+    /// <param name="position">The object's 1-based position in the list.</param>
+    private static void CheckFields(JsonElement item, int position)
+    {
+        var unknown = item.EnumerateObject()
+            .Select(property => property.Name)
+            .Where(name => name != "_class" && !GrampsChildRefJsonConverter.KnownKeys.Contains(name))
+            .ToList();
+        if (unknown.Count == 0)
+            return;
+
+        var where = $"child reference {position}";
+        if (unknown.FirstOrDefault(IsTagField) is { } tagField)
+            throw new JsonInputException(
+                $"Field \"{tagField}\" in {where}: a child's link to a family has no tags in Gramps. " +
+                "Tag the child or the family through its own tagHandles instead.");
+        throw new JsonInputException(
+            $"Unknown {(unknown.Count == 1 ? "field" : "fields")} " +
+            $"{string.Join(", ", unknown.Select(name => $"\"{name}\""))} in {where}. " +
+            "Accepted fields: ref, frel (fatherRel), mrel (motherRel), citation_list (citationList), " +
+            "note_list (noteList) and private.");
+    }
+
+    private static bool IsTagField(string name) =>
+        name.Replace("_", "", StringComparison.Ordinal).ToLowerInvariant() is "taglist" or "tags" or "taghandles";
 }

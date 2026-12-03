@@ -161,6 +161,26 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task ChildLink_WithTags_IsRefusedBeforeWriting()
+    {
+        var surname = TestNames.Surname();
+        var child = await CreatePersonAsync("Petr", surname, "male");
+        var tag = await Session.CreateAsync("tags", new { name = TestNames.Unique("adopted") });
+
+        // Gramps child references have no tag_list; Gramps Web would refuse the whole family.
+        var error = await Session.CallErrorAsync("create_records", new
+        {
+            families = new[]
+            {
+                new { key = "family", childRefs = new[] { new { @ref = child.Handle, tag_list = new[] { tag.Handle } } } }
+            }
+        });
+
+        Assert.Contains("\"tag_list\" in child reference 1: a child's link to a family has no tags", error);
+        Assert.DoesNotContain("unknown ChildRef keys", error);
+    }
+
+    [IntegrationFact]
     public async Task PersonTree_ShowsAncestorsAndDescendants()
     {
         var family = await CreateFamilyAsync();

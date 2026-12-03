@@ -20,13 +20,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   person. Gramps Web keeps them; the reply names them under
   `Kept, but no record links to them now` with their handles and
   Gramps IDs, so the agent can ask the user whether to delete them too
-- A child's link to a family takes citations and notes: `childRefs` in
-  `create_records` and `update_family` accept `citation_list` and
-  `note_list` with handles, Gramps IDs or `"#key"`, such as the
-  adoption record behind `frel: "Adopted"`. `get_records` lists them
-  under the child as `Citations on link` and `Notes on link`. In `add`
-  mode a stored child link gains the ones it lacks; in `replace` mode
-  it keeps its own unless the link sends a list, and `[]` removes them
 - `get_records` shows the citations and notes of each name of a person
   under that name, and the name hints of `create_records` and
   `update_person` describe `citation_list` and `note_list`
@@ -227,39 +220,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on to Gramps Web unchanged
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
-- `get_media_image` and the file and thumbnail resources did not honor
-  cancellation, and their 30-second timeout did not cover the whole
-  download: a transfer that stalled after sending its headers held the
-  connection. One deadline now runs through the last byte
-- `find_duplicates` with `person` missed that person when their record
-  fell outside the first 20,000 people; it now reads them directly, and a
-  limited scan reports how many candidate records it covered
-- The Gramps ID lookup cache had no size limit and kept failed lookups; it
-  now holds up to 1,024 IDs that returned a handle, and missing IDs and
-  failed requests can be retried at once
-- A batch-local reference such as `#footnote` outside `create_records` was
-  saved as is: `update_source` could store the literal key in its list of
-  linked notes. Tools now reject it
-- Writes did not check `GRAMPS_TREE_ID`. They now require Gramps Web to
-  confirm it; a mismatch reports both IDs and makes the health check
-  unhealthy. The check reads `GET /api/metadata/` once per access token
-  and shares it with the health check and the minimum API version check.
-  The docs and the Claude Desktop setting describe the ID as that
-  `database.id`, not a UUID, shown under **Settings → System Information**
-- A typo in `GRAMPS_READ_ONLY` silently enabled writes; it now stops the
-  server at startup, and surrounding whitespace is ignored
-- Gramps IDs that differ only by case, such as `S_Abc` and `S_ABC`, could
-  resolve to the same record, so a read or update of one could target the
-  other
-- An update could overwrite an edit another client saved in the meantime.
-  Record updates now send `If-Match` on Gramps Web API 3.26 and later, and
-  a stale update reports a conflict; on older servers or without a strong
-  ETag, the tool rechecks the record right before writing
-- A private `upload_media` sent the file before the record was private.
-  It now saves and verifies the private record first, an interrupted
-  upload can be retried on the same record, and a public record with the
-  same checksum causes a conflict. `update_media` with `isPrivate: true`
-  also makes the record private before sending a replacement file
+
+## [2.11.5] - 2026-12-03
+
+### Fixed
+
+- `read_media` and the file and thumbnail resources now honor cancellation
+  and a single 30-second timeout through the last byte of the download.
+  A transfer that stalls after sending its headers now releases the connection.
+- `find_duplicates` now reads the requested person directly, including when
+  their record falls outside the first 20,000 people. The result reports
+  how many candidate records a limited scan covered.
+- The server now caches up to 1,024 Gramps ID lookups that returned a handle.
+  Concurrent lookups of the same ID share one request. Once it finishes,
+  missing IDs and failed requests can be retried immediately.
+- Tools now reject batch-local references such as `#footnote` outside
+  `create_records`. Previously, `update_source` could save the literal key
+  in its list of linked notes.
+- Writes now require Gramps Web to confirm the configured `GRAMPS_TREE_ID`.
+  A mismatch reports both IDs and makes the health check unhealthy. The
+  check reads `GET /api/metadata/` once per access token and shares it with
+  the health check and the API version lookup. The docs and the Claude
+  Desktop setting now describe the ID as that `database.id`, not a UUID,
+  and say that Gramps Web shows it under **Settings → System Information**.
+- A typo in `GRAMPS_READ_ONLY` now stops the server at startup. Previously
+  it silently enabled writes. Surrounding whitespace is now ignored.
+- Gramps IDs that differ only by case, such as `S_Abc` and `S_ABC`, now
+  resolve to separate records. Previously, looking up one could cause a
+  later read or update of the other to target the first record.
+- Record updates now send `If-Match` on Gramps Web API 3.26 and later.
+  If another client has already saved an edit, the stale update reports a
+  conflict. On older servers or without a strong ETag, the tool rechecks
+  the record immediately before writing.
+- Private media uploads now save and verify the private record before sending
+  the file. An interrupted upload can be retried on the same record. A public
+  record with the same checksum causes a conflict. Replacing a file while
+  making its record private also applies privacy before the transfer.
+- A child's link to a family keeps its citations and notes
+  ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)).
+  `childRefs` in `create_family`, `update_family` and `create_records`
+  silently dropped `citation_list` and `note_list`; they are now saved,
+  with handles or, in `create_records`, `"#key"`. `get_object` lists
+  them under the child as `Citations on link` and `Notes on link`. In
+  `replace` mode a stored child link keeps its own unless the link sends
+  a list, and `[]` removes them; in `add` mode a link already stored,
+  such as a child's link, gains the citations and notes it lacks.
+- `childRefs` no longer advertise `tag_list`. Gramps child references have
+  no tags, and Gramps Web refused the whole write with `unknown ChildRef
+  keys: 'tag_list'`. A child reference object with `tag_list`, or with any
+  other field the tools do not take, is now refused with the fields it
+  accepts, before anything is saved.
 
 ## [2.11.4] - 2026-11-23
 
@@ -1735,7 +1745,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...HEAD
+[2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
 [2.11.4]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...v2.11.4
 [2.11.3]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.2...v2.11.3
 [2.11.2]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.1...v2.11.2

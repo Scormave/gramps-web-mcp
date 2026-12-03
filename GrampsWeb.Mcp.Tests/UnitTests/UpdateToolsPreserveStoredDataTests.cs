@@ -209,6 +209,57 @@ public class UpdateToolsPreserveStoredDataTests
         AssertJsonEqual(expected, handler.Body);
     }
 
+    private const string StoredFamilyWithCitedChild = """
+        {
+          "_class": "Family", "handle": "h-family", "gramps_id": "F0100",
+          "child_ref_list": [
+            { "_class": "ChildRef", "ref": "i-adopted", "frel": "Adopted", "mrel": "Birth",
+              "citation_list": ["c-old"], "note_list": ["n-old"] },
+            { "_class": "ChildRef", "ref": "i-second", "frel": "Birth", "mrel": "Birth" }
+          ]
+        }
+        """;
+
+    [Fact]
+    public async Task UpdateFamily_Add_Cites_Stored_And_New_Child_Links_And_Keeps_Unsent_Fields()
+    {
+        var handler = new StoredObjectHandler(StoredFamilyWithCitedChild);
+
+        await FamilyTools.UpdateFamily("h-family",
+            childRefs: Deserialize<FlexibleChildRefList>("""
+                [{ "ref": "i-adopted", "frel": "Birth", "citation_list": ["c-old", "c-new"], "note_list": ["n-new"] },
+                 { "ref": "i-third", "frel": "Adopted", "mrel": "Adopted", "citationList": ["c-third"] }]
+                """),
+            client: CreateClient(handler), linkMode: "add");
+
+        // Add mode updates a stored link with the fields it sends: frel changes, mrel stays.
+        AssertJsonEqual(JsonNode.Parse("""
+            [{ "_class": "ChildRef", "ref": "i-adopted", "frel": "Birth", "mrel": "Birth",
+               "citation_list": ["c-old", "c-new"], "note_list": ["n-old", "n-new"] },
+             { "_class": "ChildRef", "ref": "i-second", "frel": "Birth", "mrel": "Birth" },
+             { "ref": "i-third", "frel": "Adopted", "mrel": "Adopted", "citation_list": ["c-third"] }]
+            """), handler.Body!["child_ref_list"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "ref": "i-adopted", "frel": "Adopted" }""", """["c-old"]""", """["n-old"]""")]
+    [InlineData("""{ "ref": "i-adopted", "frel": "Adopted", "citation_list": [] }""", "[]", """["n-old"]""")]
+    [InlineData("""{ "ref": "i-adopted", "frel": "Adopted", "citationList": ["c-new"], "noteList": [] }""", """["c-new"]""", "[]")]
+    public async Task UpdateFamily_Replace_Keeps_Child_Link_Citations_And_Notes_Unless_The_Link_Sends_Its_Own(
+        string child, string citations, string notes)
+    {
+        var handler = new StoredObjectHandler(StoredFamilyWithCitedChild);
+
+        await FamilyTools.UpdateFamily("h-family",
+            childRefs: Deserialize<FlexibleChildRefList>($"""[{child}, "i-second"]"""),
+            client: CreateClient(handler), linkMode: "replace");
+
+        var link = handler.Body!["child_ref_list"]![0]!;
+        Assert.Equal("Birth", link["mrel"]!.GetValue<string>());
+        AssertJsonEqual(JsonNode.Parse(citations), link["citation_list"]);
+        AssertJsonEqual(JsonNode.Parse(notes), link["note_list"]);
+    }
+
     [Fact]
     public async Task UpdateNote_Same_Text_Keeps_Styling_And_Links()
     {

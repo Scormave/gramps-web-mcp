@@ -84,7 +84,7 @@ internal sealed class LinkIds
         return this;
     }
 
-    /// <summary>Children with the tags of each child link.</summary>
+    /// <summary>Children with the citations and notes of each child link.</summary>
     public LinkIds ChildRefs(string field, GrampsChildRef[]? refs)
     {
         for (var i = 0; i < (refs?.Length ?? 0); i++)
@@ -92,7 +92,6 @@ internal sealed class LinkIds
             var childRef = refs![i];
             One(field, childRef.Ref, "people", handle => childRef.Ref = handle);
             CitationsAndNotes($"{field}[{i}]", childRef.CitationList, childRef.NoteList);
-            Handles($"{field}[{i}].tag_list", childRef.TagList, "tags");
         }
 
         return this;

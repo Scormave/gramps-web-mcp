@@ -103,6 +103,25 @@ public class FamilyFormatterTests
         Assert.Contains("  • [handle: marr-h] role: Family | link attributes: Father Age: 30; Mother Age: 19\n", handlesResult);
     }
 
+    [Fact]
+    public async Task ReadFamily_Shows_The_Citations_And_Notes_Of_A_Child_Link()
+    {
+        const string json = """
+            {
+              "handle": "fam-h", "gramps_id": "F0001",
+              "child_ref_list": [{ "ref": "son-h", "frel": "Adopted", "mrel": "Birth",
+                                   "citation_list": ["cit-h"], "note_list": ["note-h"] }]
+            }
+            """;
+
+        var result = (await FamilyTools.ReadFamilyAsync("fam-h", client: CreateClient(new FamilyHandler(json))))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains("  • [handle: son-h] | frel: Adopted, mrel: Birth\n    Citations on link: ", result);
+        Assert.Contains("[handle: cit-h]\n    Notes on link: ", result);
+        Assert.Contains("[handle: note-h]\n", result);
+    }
+
     private static GrampsApiClient CreateClient(HttpMessageHandler handler)
     {
         var config = new GrampsConfig("https://gramps-web.test", "user", "pass", "tree");

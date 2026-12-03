@@ -13,8 +13,8 @@ public sealed class FlexibleChildRefList
         "A relation must be a standard Gramps one (Birth, Adopted, Stepchild, Sponsored, Foster, Unknown, None) " +
         "or a custom one the tree already uses. citation_list and note_list (handles or Gramps IDs) cite and explain " +
         "the child's link to this family, such as an adoption record. " +
-        "JSON objects accept snake_case (frel, mrel, citation_list, note_list, tag_list) or camelCase (fatherRel, " +
-        "citationList, tagList, etc.).";
+        "JSON objects accept snake_case (frel, mrel, citation_list, note_list) or camelCase " +
+        "(fatherRel, motherRel, citationList, noteList); a child's link has no tags.";
 
     public required GrampsChildRef[] Items { get; init; }
 
