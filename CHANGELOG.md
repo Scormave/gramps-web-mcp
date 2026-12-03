@@ -23,6 +23,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- Update SixLabors.ImageSharp from 4.1.3 to 4.1.4. All five advisories
+  fixed in 4.1.4 reach the thumbnails that `read_media` and the media
+  thumbnail resource render from originals, since the server decodes
+  every format ImageSharp reads. A TIFF whose JPEG strip refers to
+  itself overflowed the stack and ended the server process
+  (GHSA-hh64-22wf-5398). A forged palette size in BMP, ICO and CUR files
+  could allocate memory past the allocator limits (GHSA-728h-j83x-rx28),
+  the tile buffer size of fax-compressed TIFF could overflow
+  (GHSA-29m3-m8cq-vcwf), and legacy EXIF and IPTC profiles in PNG could
+  exhaust memory or stall decoding (GHSA-44ch-5xxf-8g8f). The EXR RLE
+  and B44 decoders could return uninitialized memory
+  (GHSA-rqf5-2vx8-xhrm).
 - The MCPB CLI that packs the release bundles now gets `tmp` 0.2.x
   instead of 0.0.33 through an npm override in
   `scripts/mcpb/package.json` (GHSA-ph9p-34f9-6g65,
