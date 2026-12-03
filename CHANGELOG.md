@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.11.5] - 2026-12-03
+
 ### Fixed
 
 - `read_media` and the file and thumbnail resources now honor cancellation
@@ -1528,7 +1530,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...HEAD
+[2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
 [2.11.4]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...v2.11.4
 [2.11.3]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.2...v2.11.3
 [2.11.2]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.1...v2.11.2
