@@ -161,6 +161,31 @@ public class RecordBatchToolsTests
     }
 
     [Fact]
+    public async Task CreateRecords_Cites_A_Child_Link_With_Records_Of_The_Call()
+    {
+        var handler = new TreeHandler();
+
+        await CreateRecords("""
+            {
+              "sources": [{ "key": "book", "title": "Adoption register" }],
+              "citations": [{ "key": "cit", "sourceHandle": "#book", "page": "No. 7" }],
+              "notes": [{ "key": "why", "text": "Taken in after the parents died." }],
+              "people": [{ "key": "kid", "primaryName": "Ivan Petrov" }],
+              "families": [{ "childRefs": [{ "ref": "#kid", "frel": "Adopted", "mrel": "Adopted",
+                                            "citation_list": ["#cit"], "noteList": ["#why"] }] }]
+            }
+            """, handler);
+
+        var body = handler.Body!.AsArray();
+        string Handle(string type) => body.Single(o => o!["_class"]!.GetValue<string>() == type)!["handle"]!.GetValue<string>();
+        var child = body.Single(o => o!["_class"]!.GetValue<string>() == "Family")!["child_ref_list"]![0]!;
+        Assert.Equal(Handle("Person"), child["ref"]!.GetValue<string>());
+        Assert.Equal("Adopted", child["frel"]!.GetValue<string>());
+        Assert.Equal(Handle("Citation"), Assert.Single(child["citation_list"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(Handle("Note"), Assert.Single(child["note_list"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task CreateRecords_Lists_Ids_Existing_People_Linked_Back_And_What_Still_Needs_A_Link()
     {
         var handler = new TreeHandler

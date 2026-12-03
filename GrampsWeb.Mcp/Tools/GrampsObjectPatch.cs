@@ -20,6 +20,9 @@ internal sealed class GrampsObjectPatch
     /// <summary>Keys GET adds only when asked for them; they are not part of the stored object.</summary>
     private static readonly string[] ResponseOnlyKeys = ["extended", "profile", "backlinks", "formatted"];
 
+    /// <summary>The handle lists of a link that add mode adds to a link already stored.</summary>
+    private static readonly string[] LinkHandleLists = ["citation_list", "note_list"];
+
     private readonly string _path;
     private readonly GrampsJsonResponse _original;
 
@@ -83,7 +86,8 @@ internal sealed class GrampsObjectPatch
     /// as they are. In replace mode a supplied object whose ref matches a stored entry is laid over that entry,
     /// so metadata the caller did not send (privacy, citations, notes, crop rectangle, …) stays;
     /// several references to the same handle are matched in order. Link attributes are matched by type and value
-    /// (see <see cref="ReplaceAttributes"/>); in add mode the attributes of a link already stored are added to it.
+    /// (see <see cref="ReplaceAttributes"/>); in add mode the attributes, citations and notes of a link already
+    /// stored are added to it.
     /// </summary>
     public void ApplyLinks(string key, IEnumerable<JsonNode?>? supplied, string mode)
     {
@@ -92,7 +96,7 @@ internal sealed class GrampsObjectPatch
         var stored = (Root[key] as JsonArray)?.ToArray();
         var suppliedArray = supplied.ToArray();
         if (mode == "add" && stored is not null)
-            AddAttributesToStoredLinks(stored, suppliedArray);
+            AddToStoredLinks(stored, suppliedArray);
         var result = LinkUpdates.Apply(stored, suppliedArray, mode, LinkKey);
         if (result is null || ReferenceEquals(result, stored))
             return;
@@ -102,20 +106,42 @@ internal sealed class GrampsObjectPatch
     }
 
     /// <summary>
-    /// Adds the attributes of each supplied link whose handle is stored to that stored link: the one with the same
-    /// role when there is one, otherwise the first. <see cref="LinkUpdates"/> leaves links already stored as they are.
+    /// Adds the attributes, citations and notes of each supplied link whose handle is stored to that stored link: the
+    /// one with the same role when there is one, otherwise the first. <see cref="LinkUpdates"/> leaves links already
+    /// stored as they are.
     /// </summary>
-    private static void AddAttributesToStoredLinks(JsonNode?[] stored, JsonNode?[] supplied)
+    private static void AddToStoredLinks(JsonNode?[] stored, JsonNode?[] supplied)
     {
         foreach (var link in supplied.OfType<JsonObject>())
         {
-            if (link["attribute_list"] is not JsonArray { Count: > 0 } attributes || LinkKey(link) is not { Length: > 0 } handle)
+            var attributes = link["attribute_list"] as JsonArray;
+            var lists = LinkHandleLists.Where(name => link[name] is JsonArray { Count: > 0 }).ToArray();
+            if ((attributes is not { Count: > 0 } && lists.Length == 0) || LinkKey(link) is not { Length: > 0 } handle)
                 continue;
             var matches = stored.OfType<JsonObject>().Where(o => LinkKey(o) == handle).ToArray();
             var role = TypeString(link["role"]);
             var target = matches.FirstOrDefault(o => role is not null && TypeString(o["role"]) == role) ?? matches.FirstOrDefault();
-            if (target is not null)
-                AddAttributes(target, attributes);
+            if (target is null)
+                continue;
+            AddAttributes(target, attributes);
+            foreach (var name in lists)
+                AddMissing(target, name, (JsonArray)link[name]!);
+        }
+    }
+
+    /// <summary>Appends to the list <paramref name="name"/> of <paramref name="link"/> the items it does not have yet.</summary>
+    private static void AddMissing(JsonObject link, string name, JsonArray items)
+    {
+        if (link[name] is not JsonArray existing)
+        {
+            existing = new JsonArray();
+            link[name] = existing;
+        }
+
+        foreach (var item in items)
+        {
+            if (!existing.Any(stored => JsonNode.DeepEquals(stored, item)))
+                existing.Add(item?.DeepClone());
         }
     }
 

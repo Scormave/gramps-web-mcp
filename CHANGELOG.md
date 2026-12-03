@@ -39,6 +39,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the file. An interrupted upload can be retried on the same record. A public
   record with the same checksum causes a conflict. Replacing a file while
   making its record private also applies privacy before the transfer.
+- A child's link to a family keeps its citations and notes
+  ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)).
+  `childRefs` in `create_family`, `update_family` and `create_records`
+  silently dropped `citation_list` and `note_list`; they are now saved,
+  with handles or, in `create_records`, `"#key"`. `get_object` lists
+  them under the child as `Citations on link` and `Notes on link`. In
+  `replace` mode a stored child link keeps its own unless the link sends
+  a list, and `[]` removes them; in `add` mode a link already stored,
+  such as a child's link, gains the citations and notes it lacks.
 
 ## [2.11.4] - 2026-11-23
 

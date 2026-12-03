@@ -87,4 +87,21 @@ public class FlexibleChildRefListTests
         Assert.NotNull(v);
         Assert.Equal(new[] { "t1" }, v!.Items[0].TagList);
     }
+
+    [Fact]
+    public void Json_Object_Citations_And_Notes_Read_In_Both_Spellings_And_Write_Empty_Lists_But_Not_Missing_Ones()
+    {
+        var v = Deserialize("""
+            [{"ref":"h1","frel":"Adopted","citationList":["c1"],"noteList":["n1"]},
+             {"ref":"h2","citation_list":[],"note_list":["n2"]},
+             "h3"]
+            """)!;
+
+        Assert.Equal(new[] { "c1" }, v.Items[0].CitationList);
+        Assert.Equal(new[] { "n1" }, v.Items[0].NoteList);
+        Assert.Equal("""{"ref":"h1","frel":"Adopted","citation_list":["c1"],"note_list":["n1"]}""",
+            JsonSerializer.Serialize(v.Items[0]));
+        Assert.Equal("""{"ref":"h2","citation_list":[],"note_list":["n2"]}""", JsonSerializer.Serialize(v.Items[1]));
+        Assert.Equal("""{"ref":"h3","frel":"Birth","mrel":"Birth"}""", JsonSerializer.Serialize(v.Items[2]));
+    }
 }

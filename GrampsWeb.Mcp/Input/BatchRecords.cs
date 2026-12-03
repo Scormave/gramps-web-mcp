@@ -172,7 +172,8 @@ public sealed class FamilyRecord : BatchRecord
 
     [JsonPropertyName("childRefs")]
     [Description("Children in birth order: handles or #keys, each optionally with a relation as \"#key::Adopted\" " +
-                 "or {ref, frel, mrel} (default Birth).")]
+                 "or {ref, frel, mrel} (default Birth). An object's citation_list and note_list (handles or #keys) " +
+                 "cite and explain the child's link to the family, such as the record of an adoption.")]
     public FlexibleChildRefList? ChildRefs { get; init; }
 
     [JsonPropertyName("eventRefs")]

@@ -106,7 +106,9 @@ update_family(handle: "FAMILY_HANDLE", childRefs: ["CHILD_HANDLE"], linkMode: "r
 
 Use actual handles in link lists. `add` appends missing handles in input order
 and leaves existing links and their metadata unchanged, except that an event or
-media link already there gains the link attributes it lacks. `remove` removes all
+media link already there gains the link attributes it lacks, and a link already
+there gains the citations and notes it lacks, such as a citation on a child's
+link to the family. `remove` removes all
 references matching a supplied handle, regardless of role or other metadata;
 missing handles are harmless. Omitted lists stay unchanged; `[]` clears only
 in `replace` mode. In `replace` mode a reference that stays keeps its stored
@@ -726,7 +728,7 @@ not passed, the `update_family` calls that add them with `linkMode: "add"`.
 | `fatherHandle` | `string?` | no | — | Father person handle |
 | `motherHandle` | `string?` | no | — | Mother person handle |
 | `relationshipType` | `string?` | no | `"Unknown"` | Married, Unmarried, Civil Union, Unknown; Unknown by default, as in Gramps, so pass Married when a source records the marriage |
-| `childRefs` | `FlexibleChildRefList?` | no | — | Child refs (`{ref, frel, mrel}` or `"HANDLE::RelType"`; default: `Birth`, sets both `frel`/`mrel`); relations are checked against `child_reference_types` |
+| `childRefs` | `FlexibleChildRefList?` | no | — | Child refs (`{ref, frel, mrel, citation_list, note_list}` or `"HANDLE::RelType"`; default: `Birth`, sets both `frel`/`mrel`); relations are checked against `child_reference_types`; `citation_list` and `note_list` (citation and note handles) cite and explain the child's link to the family, such as an adoption record |
 | `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Family`); an object may carry the link's own `attributes`; see [Link attributes](#link-attributes) |
 | `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles, or `{ref, region, attributes}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `citationHandles`, `noteHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Linked object handles |

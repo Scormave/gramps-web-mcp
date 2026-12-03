@@ -489,7 +489,7 @@ public sealed class GrampsResources
         link_mode = new
         {
             replace = "Default. Each supplied link list replaces the entire existing list; [] clears it. A reference that stays keeps its stored privacy, citations, notes, crop, and other metadata; fields the call sends (including the default role or relationship of a bare handle) overwrite them. Several references to the same handle are matched in order. List every reference that should stay, even when changing only one.",
-            add = "Append only missing handles. Existing references and their role, relationship, crop, and other metadata stay unchanged, except that an event or media link already there gains the link attributes it lacks. [] does nothing.",
+            add = "Append only missing handles. Existing references and their role, relationship, crop, and other metadata stay unchanged, except that an event or media link already there gains the link attributes it lacks, and a link already there gains the citations and notes it lacks, such as a citation on a child's link to the family. [] does nothing.",
             remove = "Remove every reference matching each supplied handle; other references and metadata stay unchanged. [] does nothing."
         },
         rules = new[]
@@ -504,6 +504,7 @@ public sealed class GrampsResources
             "update_person(handle: \"PERSON_HANDLE\", noteHandles: [\"NOTE_HANDLE\"], linkMode: \"add\")",
             "update_person(handle: \"PERSON_HANDLE\", eventRefs: [{ref: \"EVENT_HANDLE\", role: \"Primary\", attributes: [\"Age: 65\"]}], linkMode: \"add\")",
             "update_family(handle: \"FAMILY_HANDLE\", childRefs: [\"CHILD_HANDLE\"], linkMode: \"remove\")",
+            "update_family(handle: \"FAMILY_HANDLE\", childRefs: [{ref: \"CHILD_HANDLE\", citation_list: [\"CITATION_HANDLE\"]}], linkMode: \"add\")",
             "update_event(handle: \"EVENT_HANDLE\", citationHandles: [\"CITATION_HANDLE\"], linkMode: \"add\")"
         }
     };

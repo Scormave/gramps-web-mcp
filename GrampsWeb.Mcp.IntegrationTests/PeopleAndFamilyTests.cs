@@ -90,6 +90,49 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task ChildLink_CarriesCitationsAndNotes()
+    {
+        var surname = TestNames.Surname();
+        var father = await CreatePersonAsync("Ivan", surname, "male");
+        var child = await CreatePersonAsync("Petr", surname, "male");
+        var source = await Session.CreateAsync("create_source", new { title = surname + " adoption record" });
+        var citation = await Session.CreateAsync("create_citation", new { sourceHandle = source.Handle, page = "f. 7" });
+        var note = await Session.CreateAsync("create_note", new { text = TestNames.Unique("adoption") });
+
+        var family = await Session.CreateAsync("create_family", new
+        {
+            fatherHandle = father.Handle,
+            childRefs = new[]
+            {
+                new
+                {
+                    @ref = child.Handle,
+                    frel = "Adopted",
+                    mrel = "Adopted",
+                    citation_list = new[] { citation.Handle },
+                    note_list = new[] { note.Handle }
+                }
+            }
+        });
+
+        var stored = await Session.CallAsync("get_object", new { identifier = family.GrampsId });
+        Assert.Matches($@"Citations on link: .*\[handle: {citation.Handle}\]", stored);
+        Assert.Matches($@"Notes on link: .*\[handle: {note.Handle}\]", stored);
+
+        // Replace mode: a link without citation_list keeps its citations, and note_list [] removes the notes.
+        await Session.CallAsync("update_family", new
+        {
+            handle = family.Handle,
+            childRefs = new[] { new { @ref = child.Handle, frel = "Adopted", mrel = "Birth", note_list = Array.Empty<string>() } }
+        });
+
+        var updated = await Session.CallAsync("get_object", new { identifier = family.GrampsId });
+        Assert.Contains("frel: Adopted, mrel: Birth", updated);
+        Assert.Matches($@"Citations on link: .*\[handle: {citation.Handle}\]", updated);
+        Assert.DoesNotContain("Notes on link:", updated);
+    }
+
+    [IntegrationFact]
     public async Task PersonTree_ShowsAncestorsAndDescendants()
     {
         var family = await CreateFamilyAsync();

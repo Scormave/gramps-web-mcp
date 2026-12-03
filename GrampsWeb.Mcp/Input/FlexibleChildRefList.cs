@@ -12,7 +12,10 @@ public sealed class FlexibleChildRefList
         "(sets both frel and mrel; default: Birth), comma/pipe/newline-separated, or a single handle. " +
         "A relation must be a standard Gramps one (Birth, Adopted, Stepchild, Sponsored, Foster, Unknown, None) " +
         "or a custom one the tree already uses. " +
-        "JSON objects accept snake_case (frel, mrel, tag_list) or camelCase (fatherRel, tagList, etc.).";
+        "An object's citation_list and note_list (citation and note handles) cite and explain the child's link " +
+        "to the family, such as the record of an adoption. " +
+        "JSON objects accept snake_case (frel, mrel, citation_list, note_list, tag_list) or camelCase " +
+        "(fatherRel, citationList, noteList, tagList, etc.).";
 
     public required GrampsChildRef[] Items { get; init; }
 
