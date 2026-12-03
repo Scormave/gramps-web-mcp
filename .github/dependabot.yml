@@ -1,8 +1,8 @@
 # Weekly version-update pull requests for NuGet packages, GitHub Actions, the
-# Gramps Web image the integration tests run against and the npm package of
-# the tool definition lint. Security updates are switched on separately, in
-# the repository's Code security settings, and are not delayed by the
-# cooldown below.
+# Gramps Web image the integration tests run against and the npm packages of
+# the tool definition lint and the MCPB CLI. Security updates are switched on
+# separately, in the repository's Code security settings, and are not delayed
+# by the cooldown below.
 #
 # The server's Docker base images are not listed: the Dockerfile uses the
 # floating 10.0-noble and 10.0-noble-chiseled tags, so every image build
@@ -72,9 +72,12 @@ updates:
       prefix: test
       include: scope
 
-  # mcp-tdqs, which lints the tool definitions in CI (scripts/lint-tools.sh).
+  # mcp-tdqs, which lints the tool definitions in CI (scripts/lint-tools.sh),
+  # and the MCPB CLI, which packs the release bundles (scripts/pack-release.sh).
   - package-ecosystem: npm
-    directory: /scripts/tdqs
+    directories:
+      - /scripts/tdqs
+      - /scripts/mcpb
     schedule:
       interval: weekly
     cooldown:

@@ -14,6 +14,8 @@ extension (`.mcpb` / MCP Bundle).
 
 Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Optional:
 [`@anthropic-ai/mcpb`](https://www.npmjs.com/package/@anthropic-ai/mcpb) for validation.
+`npm ci --prefix scripts/mcpb --ignore-scripts` installs the version the release
+workflow uses, which `pack-release.sh` prefers to an `mcpb` on `PATH`.
 
 ```bash
 # macOS Apple Silicon

@@ -209,6 +209,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   built from stored ones put a patronymic after the surname. Reads
   that carry names now send `name_format`; `search` reads its people
   and families again by handle, since `/api/search/` does not take it
+- Workflow lint: CI runs actionlint, which checks the workflows' syntax,
+  expressions and `run:` scripts (with shellcheck), and zizmor, which
+  checks them for security problems, and fails on any finding. Every
+  action is now pinned to a commit, with its version in a comment that
+  Dependabot updates together with the commit; checkouts keep no token
+  in `.git/config`; in the release assets workflow only the job that
+  publishes the release can write; and workflow values reach `run:`
+  scripts through environment variables. The MCPB CLI is pinned with
+  its dependencies in `scripts/mcpb/package-lock.json`, installed
+  without running their scripts and updated by Dependabot, and
+  `pack-release.sh` prefers that copy. The MCP Registry job downloads a
+  fixed `mcp-publisher` release and checks its SHA-256
 
 ### Fixed
 

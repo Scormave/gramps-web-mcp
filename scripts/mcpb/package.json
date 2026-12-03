@@ -1,0 +1,8 @@
+{
+  "name": "gramps-web-mcp-mcpb",
+  "private": true,
+  "description": "The MCPB CLI that validates and packs the Claude Desktop bundles, run by scripts/pack-release.sh",
+  "dependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}
