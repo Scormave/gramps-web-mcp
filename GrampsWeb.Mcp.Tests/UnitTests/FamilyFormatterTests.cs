@@ -61,6 +61,22 @@ public class FamilyFormatterTests
     }
 
     [Fact]
+    public async Task ReadFamily_Shows_Members_With_An_Empty_Name_By_Gramps_Id()
+    {
+        // A GEDCOM import can leave a person without a name; the profile still names their Gramps ID.
+        var json = FamilyWithProfile
+            .Replace("\"name_display\": \"Petrov, Ivan\"", "\"name_display\": \"\"")
+            .Replace("\"name_display\": \"Petrov, Oleg\"", "\"name_display\": \" \"");
+
+        var result = (await FamilyTools.ReadFamilyAsync("fam-h", client: CreateClient(new FamilyHandler(json))))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains("Father: I0001 [handle: father-h]\n", result);
+        Assert.Contains("  • [handle: gone-h] | frel: Birth, mrel: Birth\n", result);
+        Assert.Contains("  • I0003 [handle: son-h] | frel: Adopted, mrel: Birth\n", result);
+    }
+
+    [Fact]
     public async Task ReadFamily_Without_Profile_Shows_Handles_And_Skips_Missing_Parent()
     {
         const string json = """

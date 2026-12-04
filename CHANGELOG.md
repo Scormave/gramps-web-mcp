@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A person with an empty name, which a GEDCOM import can leave, is now
+  shown by Gramps ID
+  ([#40](https://github.com/Scormave/gramps-web-mcp/issues/40), reported
+  by @ziwachow). `get_object` showed such a parent or child of a family
+  by handle alone, as if the person were missing; it now shows
+  `Father: I0005 [handle: …]`, also for the children in an extended
+  person. Event participants and the partners of a family in `search`
+  results left such a person out and now name the Gramps ID. In
+  `get_timeline` a relative's event read as the person's own, without
+  the relative and with the person's age; it now names the relative by
+  Gramps ID with the relative's age.
+
 ## [2.11.6] - 2026-12-04
 
 ### Changed

@@ -83,6 +83,58 @@ public class EventParticipantsTests
     }
 
     [Fact]
+    public async Task PersonTimeline_Shows_A_Relative_With_An_Empty_Name_By_Gramps_Id()
+    {
+        // The row is the relative's event with the relative's age, not the timeline person's own event.
+        var handler = new PathHandler(new Dictionary<string, string>
+        {
+            ["/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false"] = """
+                [
+                  { "handle": "dad-death", "label": "Death (Father)", "type": "Death", "date": "1880", "role": "Primary",
+                    "age": "40 years", "person": { "handle": "dad", "gramps_id": "I0009", "name_display": "", "age": "65 years",
+                    "relationship": "father" } },
+                  { "handle": "dad-census", "label": "Census (Father)", "type": "Census", "date": "1870", "role": "Informant",
+                    "age": "30 years", "person": { "handle": "dad", "gramps_id": "I0009", "name_display": "", "age": "55 years",
+                    "relationship": "father" } }
+                ]
+                """,
+        });
+
+        var result = (await TimelineTools.GetTimeline("person", "anchor-handle-0001", client: CreateClient(handler)))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains(
+            "  1870: Census (Father): I0009 [Informant], age 55 years  [event: dad-census]\n" +
+            "  1880: Death (Father): I0009, age 65 years  [event: dad-death]\n",
+            result);
+        Assert.Equal(
+            ["/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false"],
+            handler.Requests);
+    }
+
+    [Fact]
+    public void Participants_With_An_Empty_Name_Are_Shown_By_Gramps_Id()
+    {
+        var participants = JsonSerializer.Deserialize<GrampsEventParticipants>("""
+            {
+              "people": [
+                { "role": "Witness", "person": { "handle": "witness", "gramps_id": "I0005", "name_display": "" } },
+                { "role": "Primary", "person": {} }
+              ],
+              "families": [
+                { "role": "Family", "family": { "gramps_id": "F0060",
+                  "father": { "handle": "groom", "gramps_id": "I0007", "name_display": " " },
+                  "mother": { "handle": "bride", "gramps_id": "I0008", "name_display": "Petrova, Maria" } } }
+              ]
+            }
+            """, GrampsJson.Options);
+
+        Assert.Equal(
+            "I0005 [Witness], I0007 and Petrova, Maria (F0060)",
+            EventParticipantsFormatter.FormatParticipants(participants));
+    }
+
+    [Fact]
     public async Task ExtendedPerson_Names_The_Others_In_Events_Under_Another_Role()
     {
         var handler = new PathHandler(new Dictionary<string, string>
