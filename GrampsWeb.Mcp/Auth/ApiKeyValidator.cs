@@ -15,22 +15,27 @@ internal sealed class ApiKeyValidator
             .ToArray();
     }
 
-    public bool IsValid(string presented)
+    /// <summary>
+    /// The 1-based position of the configured key that <paramref name="presented"/> matches, or 0 when it matches
+    /// none. Every key is compared, so the time taken does not tell which one matched.
+    /// </summary>
+    public int Match(string presented)
     {
         if (string.IsNullOrEmpty(presented))
         {
-            return false;
+            return 0;
         }
 
         var presentedHash = SHA256.HashData(Encoding.UTF8.GetBytes(presented));
-        foreach (var keyHash in _keyHashes)
+        var match = 0;
+        for (var i = 0; i < _keyHashes.Length; i++)
         {
-            if (CryptographicOperations.FixedTimeEquals(presentedHash, keyHash))
+            if (CryptographicOperations.FixedTimeEquals(presentedHash, _keyHashes[i]) && match == 0)
             {
-                return true;
+                match = i + 1;
             }
         }
 
-        return false;
+        return match;
     }
 }

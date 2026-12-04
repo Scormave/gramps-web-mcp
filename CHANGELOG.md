@@ -21,6 +21,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `pack-release.sh` prefers that copy. The MCP Registry job downloads a
   fixed `mcp-publisher` release and checks its SHA-256.
 
+### Fixed
+
+- Over stateless Streamable HTTP (`MCP_STATELESS=true`, the default for
+  `http`), `delete_object`, `merge_objects` and `undo_change` no longer
+  refuse every change in clients that declare elicitation
+  ([#38](https://github.com/Scormave/gramps-web-mcp/issues/38), reported
+  by @jhuettner). The server tried to show its confirmation dialog,
+  which stateless HTTP cannot send, and under the default
+  `GRAMPS_CONFIRMATION=when-supported` returned `action: not_confirmed`
+  with a reply that named `required`. It now never asks over stateless
+  HTTP: `when-supported` makes the change as in clients without
+  elicitation, and `required` refuses with a reply that names
+  `MCP_STATELESS=false`.
+- `MCP_STATELESS=false` now works with `MCP_API_KEY` (#38). The SDK
+  refused every request with 403, because a client signed in with a key
+  had no user identifier to bind its session to. Each key now names its
+  client by its position in `MCP_API_KEY`, never by the key itself, and
+  a session belongs to the key that opened it.
+
 ### Security
 
 - Update SixLabors.ImageSharp from 4.1.3 to 4.1.4. All five advisories

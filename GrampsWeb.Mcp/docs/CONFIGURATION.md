@@ -89,9 +89,12 @@ changes nothing. Dry runs and refusals do not ask.
 | `GRAMPS_REQUIRE_USER_INTERACTION` | `true` publishes the three tools with the `anthropic/requiresUserInteraction` tool metadata, so clients that honour it ask their own permission on every call; `false` leaves the metadata out, and the client's permission settings decide | `true` |
 
 - Stateless Streamable HTTP (`MCP_STATELESS=true`, the default) cannot send
-  requests to the client, so it never asks, and `required` refuses every
-  delete, merge and undo there. Set `MCP_STATELESS=false` to confirm over
-  HTTP; stdio and legacy SSE keep a session and can ask.
+  requests to the client, so it never asks, not even clients that declare
+  elicitation: `when-supported` makes the change as in clients without
+  elicitation, and `required` refuses every delete, merge and undo there
+  with a reply that names `MCP_STATELESS`. Set `MCP_STATELESS=false` to
+  confirm over HTTP, with or without `MCP_API_KEY`; stdio and legacy SSE
+  keep a session and can ask.
 - Some clients declare elicitation but decline every dialog at once without
   showing it, such as the Code tab of the Claude desktop app. The server
   takes a decline with no answer that comes back within 250 ms as a dialog
@@ -227,6 +230,10 @@ Generate a key:
 ```bash
 openssl rand -base64 32
 ```
+
+With `MCP_STATELESS=false`, a session belongs to the key that opened it, and
+a request with another key from the list is refused with 403. A client whose
+key was rotated out starts a new session with its new key.
 
 Without a key, the server still starts (backward compatible). If the listen
 address is not loopback-only, a warning is logged recommending that you set

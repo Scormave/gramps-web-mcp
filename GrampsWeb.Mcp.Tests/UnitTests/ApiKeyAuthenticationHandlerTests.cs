@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Encodings.Web;
 using GrampsWeb.Mcp.Auth;
 using GrampsWeb.Mcp.Config;
@@ -117,6 +118,37 @@ public class ApiKeyAuthenticationHandlerTests
         var result = await handler.AuthenticateAsync();
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_Names_The_Key_For_Stateful_Sessions_Without_Revealing_It()
+    {
+        var primary = await AuthenticateAsync([PrimaryKey, SecondaryKey], PrimaryKey);
+        var secondary = await AuthenticateAsync([PrimaryKey, SecondaryKey], SecondaryKey);
+        var again = await AuthenticateAsync([PrimaryKey, SecondaryKey], PrimaryKey);
+
+        var primaryId = primary.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var secondaryId = secondary.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        Assert.False(string.IsNullOrEmpty(primaryId));
+        Assert.False(string.IsNullOrEmpty(secondaryId));
+        Assert.NotEqual(primaryId, secondaryId);
+        Assert.Equal(primaryId, again.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+        Assert.DoesNotContain(PrimaryKey, primaryId);
+        Assert.DoesNotContain(SecondaryKey, secondaryId);
+    }
+
+    private static async Task<AuthenticateResult> AuthenticateAsync(string[] keys, string presented)
+    {
+        var handler = CreateHandler(keys);
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Authorization = $"Bearer {presented}";
+
+        await handler.InitializeAsync(new AuthenticationScheme(
+            ApiKeyAuthenticationDefaults.Scheme,
+            null,
+            typeof(ApiKeyAuthenticationHandler)), context);
+
+        return await handler.AuthenticateAsync();
     }
 
     private static ApiKeyAuthenticationHandler CreateHandler(string[] keys)

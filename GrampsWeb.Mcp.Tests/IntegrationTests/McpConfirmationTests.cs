@@ -4,8 +4,12 @@ using System.Text;
 using System.Text.Json;
 using GrampsWeb.Mcp.Config;
 using GrampsWeb.Mcp.Hosting;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -13,14 +17,36 @@ using Xunit;
 namespace GrampsWeb.Mcp.Tests.IntegrationTests;
 
 /// <summary>
-/// delete_object over a stdio-like session with the SDK's own client: the confirmation reaches the
-/// client's elicitation handler, and only a ticked accept deletes. A decline without content that comes
-/// back at once was never shown to the user, so the client is treated like one without elicitation.
+/// delete_object over a stdio-like session, or over Streamable HTTP, with the SDK's own client: the
+/// confirmation reaches the client's elicitation handler, and only a ticked accept deletes. A decline without
+/// content that comes back at once was never shown to the user, so the client is treated like one without
+/// elicitation, and so is a client the transport cannot send the question to.
 /// </summary>
 public class McpConfirmationTests
 {
     /// <summary>Longer than <c>UserConfirmation.NotShownWithin</c>, as a person takes to answer.</summary>
     private static readonly TimeSpan PersonAnswers = TimeSpan.FromMilliseconds(400);
+
+    private const string ApiKey = "0123456789abcdef";
+
+    /// <summary>
+    /// The last revision with the initialize handshake. Without a revision the SDK's client speaks the latest one,
+    /// which sends the client's capabilities with every request.
+    /// </summary>
+    private const string HandshakeRevision = "2025-11-25";
+
+    /// <summary>How the client reaches the server.</summary>
+    public enum Transport
+    {
+        /// <summary>A stdio-like stream pair.</summary>
+        Stream,
+
+        /// <summary>Stateless Streamable HTTP (MCP_STATELESS=true, the default).</summary>
+        StatelessHttp,
+
+        /// <summary>Stateful Streamable HTTP (MCP_STATELESS=false).</summary>
+        StatefulHttp
+    }
 
     [Fact]
     public async Task DeleteObject_AsksTheClient_AndDeletesOnATickedAccept()
@@ -112,6 +138,57 @@ public class McpConfirmationTests
         Assert.True(call.Deleted);
     }
 
+    [Fact]
+    public async Task DeleteObject_OverStatefulHttpWithAnApiKey_AsksTheClient()
+    {
+        var call = await DeleteNoteAsync(ConfirmationMode.WhenSupported, Answer("accept", ticked: true),
+            Transport.StatefulHttp, HandshakeRevision);
+
+        Assert.Single(call.Questions);
+        Assert.Contains("action: deleted", call.Text);
+        Assert.True(call.Deleted);
+    }
+
+    [Fact]
+    public async Task DeleteObject_OverStatefulHttp_DeletesNothingOnADecline()
+    {
+        var call = await DeleteNoteAsync(ConfirmationMode.WhenSupported, Answer("decline", ticked: null, slow: true),
+            Transport.StatefulHttp, HandshakeRevision);
+
+        Assert.Single(call.Questions);
+        Assert.Contains("action: declined", call.Text);
+        Assert.False(call.Deleted);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(HandshakeRevision)]
+    public async Task DeleteObject_OverStatelessHttp_DeletesWithoutAsking(string? revision)
+    {
+        var call = await DeleteNoteAsync(ConfirmationMode.WhenSupported, Answer("decline", ticked: null, slow: true),
+            Transport.StatelessHttp, revision);
+
+        Assert.Empty(call.Questions);
+        Assert.Contains("action: deleted", call.Text);
+        Assert.True(call.Deleted);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(HandshakeRevision)]
+    public async Task DeleteObject_OverStatelessHttp_WhenConfirmationIsRequired_RefusesAndNamesTheTransport(
+        string? revision)
+    {
+        var call = await DeleteNoteAsync(ConfirmationMode.Required, Answer("accept", ticked: true),
+            Transport.StatelessHttp, revision);
+
+        Assert.Empty(call.Questions);
+        Assert.Contains("action: not_confirmed", call.Text);
+        Assert.Contains("stateless HTTP", call.Text);
+        Assert.Contains("MCP_STATELESS=false", call.Text);
+        Assert.False(call.Deleted);
+    }
+
     private sealed record DeleteCall(string Text, List<ElicitRequestParams> Questions, bool Deleted);
 
     /// <summary>
@@ -135,10 +212,12 @@ public class McpConfirmationTests
 
     /// <summary>
     /// Deletes note N0001 through a client that answers confirmations with <paramref name="answer"/>,
-    /// or that does not support them when it is null.
+    /// or that does not support them when it is null. Over HTTP the client sends an API key and speaks
+    /// <paramref name="protocolVersion"/>, or the latest revision when it is null.
     /// </summary>
     private static async Task<DeleteCall> DeleteNoteAsync(
-        ConfirmationMode mode, Func<ElicitRequestParams, CancellationToken, Task<ElicitResult>>? answer)
+        ConfirmationMode mode, Func<ElicitRequestParams, CancellationToken, Task<ElicitResult>>? answer,
+        Transport transport = Transport.Stream, string? protocolVersion = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var gramps = new NoteServer();
@@ -146,17 +225,35 @@ public class McpConfirmationTests
         var toServer = new Pipe();
         var toClient = new Pipe();
 
-        var builder = Host.CreateEmptyApplicationBuilder(settings: null);
-        builder.Services.AddGrampsMcpCore(config);
-        builder.Services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => gramps));
-        builder.Services.AddMcpServer()
-            .WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())
-            .WithGrampsToolProfile(config);
-        using var host = builder.Build();
-        await host.StartAsync(timeout.Token);
+        IHost host;
+        IClientTransport clientTransport;
+        if (transport == Transport.Stream)
+        {
+            var builder = Host.CreateEmptyApplicationBuilder(settings: null);
+            builder.Services.AddGrampsMcpCore(config);
+            builder.Services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => gramps));
+            builder.Services.AddMcpServer()
+                .WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())
+                .WithGrampsToolProfile(config);
+            host = builder.Build();
+            await host.StartAsync(timeout.Token);
+            clientTransport = new StreamClientTransport(toServer.Writer.AsStream(), toClient.Reader.AsStream());
+        }
+        else
+        {
+            var app = await StartHttpServerAsync(config, gramps, transport == Transport.StatelessHttp, timeout.Token);
+            host = app;
+            var http = app.GetTestClient();
+            clientTransport = new HttpClientTransport(new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(http.BaseAddress!, "/mcp"),
+                TransportMode = HttpTransportMode.StreamableHttp,
+                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {ApiKey}" }
+            }, http, ownsHttpClient: true);
+        }
 
         var questions = new List<ElicitRequestParams>();
-        var options = new McpClientOptions();
+        var options = new McpClientOptions { ProtocolVersion = protocolVersion };
         if (answer is not null)
         {
             options.Handlers.ElicitationHandler = async (request, cancellationToken) =>
@@ -167,9 +264,7 @@ public class McpConfirmationTests
         }
 
         string text;
-        await using (var client = await McpClient.CreateAsync(
-                         new StreamClientTransport(toServer.Writer.AsStream(), toClient.Reader.AsStream()),
-                         options, cancellationToken: timeout.Token))
+        await using (var client = await McpClient.CreateAsync(clientTransport, options, cancellationToken: timeout.Token))
         {
             var result = await client.CallToolAsync("delete_object",
                 new Dictionary<string, object?> { ["objectType"] = "note", ["handle"] = "n1" },
@@ -180,7 +275,35 @@ public class McpConfirmationTests
 
         await toServer.Writer.CompleteAsync();
         await host.StopAsync(timeout.Token);
+        if (host is IAsyncDisposable disposable)
+            await disposable.DisposeAsync();
+        else
+            host.Dispose();
         return new DeleteCall(text, questions, gramps.Deleted);
+    }
+
+    /// <summary>The server as Program.cs starts it for MCP_TRANSPORT=http with MCP_API_KEY set.</summary>
+    private static async Task<WebApplication> StartHttpServerAsync(
+        GrampsConfig config, NoteServer gramps, bool stateless, CancellationToken cancellationToken)
+    {
+        var transport = new McpTransportConfig(McpListenMode.Http, "/mcp", stateless, EnableLegacySse: false);
+        var auth = new McpAuthConfig([ApiKey], WarnAboutAnonymousAccess: false);
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services
+            .AddGrampsMcpCore(config)
+            .AddGrampsMcpAuth(auth)
+            .AddSingleton(transport);
+        builder.Services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => gramps));
+        builder.Services.AddMcpServer()
+            .WithHttpTransport(options => options.Stateless = transport.Stateless)
+            .WithGrampsToolProfile(config);
+
+        var app = builder.Build();
+        app.MapGrampsMcpEndpoints(transport, auth, McpOriginConfig.Create(null, McpListenMode.Http));
+        await app.StartAsync(cancellationToken);
+        return app;
     }
 
     /// <summary>Gramps Web with note N0001 and no backlinks to it.</summary>
