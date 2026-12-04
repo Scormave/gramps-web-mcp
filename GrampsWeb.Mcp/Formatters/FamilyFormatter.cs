@@ -20,6 +20,8 @@ public static class FamilyFormatter
         [
             ("tags", family.TagList),
             ("media", GrampsMediaRef.ToHandleStrings(family.MediaList)),
+            ("citations", GrampsMediaRef.CitationHandles(family.MediaList)),
+            ("notes", GrampsMediaRef.NoteHandles(family.MediaList)),
             ("notes", family.NoteList),
             ("citations", family.CitationList),
             ("citations", family.ChildRefList?.SelectMany(child => child.CitationList ?? [])),

@@ -69,6 +69,8 @@ public static class PersonFormatter
             ("families", person.FamilyList),
             ("events", person.EventRefList?.Select(er => er.Ref!)),
             ("media", GrampsMediaRef.ToHandleStrings(person.MediaList)),
+            ("citations", GrampsMediaRef.CitationHandles(person.MediaList)),
+            ("notes", GrampsMediaRef.NoteHandles(person.MediaList)),
             ("notes", person.NoteList),
             ("citations", person.CitationList),
             ("people", person.PersonRefList?.Select(pr => pr.Ref!)),

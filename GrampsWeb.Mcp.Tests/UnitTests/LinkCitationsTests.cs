@@ -11,13 +11,14 @@ using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Serialization;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol;
 using Xunit;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
 
 /// <summary>
-/// A child's link to a family and a person's names carry citations and notes (Gramps <c>ChildRef</c> and
-/// <c>Name</c>): the tools accept them, keep them on update and show them.
+/// A child's link to a family, a link to a media object and a person's names carry citations and notes (Gramps
+/// <c>ChildRef</c>, <c>MediaRef</c> and <c>Name</c>): the tools accept them, keep them on update and show them.
 /// </summary>
 public class LinkCitationsTests
 {
@@ -196,6 +197,157 @@ public class LinkCitationsTests
         Assert.Contains("[handle: h-cit]\n    Notes on link: ", result);
         Assert.Contains("[handle: h-note]\n", result);
     }
+
+    [Fact]
+    public void MediaLink_Reads_Both_Spellings_And_Writes_Empty_Lists_But_Not_Missing_Ones()
+    {
+        var links = Links("""
+            [{ "ref": "m1", "citationList": [" c1 ", ""], "noteList": ["n1"] },
+             { "ref": "m2", "citation_list": [], "note_list": ["n2"] },
+             "m3"]
+            """);
+
+        Assert.Equal(["c1"], links.Items[0].Citations!);
+        Assert.Equal(["n1"], links.Items[0].Notes!);
+        Assert.Empty(links.Items[1].Citations!);
+        Assert.Null(links.Items[2].Citations);
+        Assert.Null(links.Items[2].Notes);
+        Assert.Equal(
+            """[{"ref":"m1","citation_list":["c1"],"note_list":["n1"]},{"ref":"m2","citation_list":[],"note_list":["n2"]},"m3"]""",
+            JsonSerializer.Serialize(links));
+    }
+
+    [Fact]
+    public async Task CreateRecords_Cites_A_Media_Link_With_Records_Of_The_Batch()
+    {
+        var handler = new RecordingHandler();
+
+        await CreateRecordsCall.RunAsync("""
+            { "sources": [{ "key": "book", "title": "Parish register" }],
+              "citations": [{ "key": "cit", "sourceHandle": "#book", "page": "No. 7" }],
+              "notes": [{ "key": "entry", "text": "Entry 14 on this page." }],
+              "people": [{ "primaryName": { "given": "Ivan", "surname": "Petrov" },
+                           "mediaHandles": [{ "ref": "102a49c11b31375183b9ad45a991", "region": [10, 20, 60, 45],
+                                              "citation_list": ["#cit"], "note_list": ["#entry"] }] }] }
+            """, CreateClient(handler));
+
+        var link = CreateRecordsCall.Saved(handler.PostBody, "Person")["media_list"]![0]!;
+        Assert.Equal("102a49c11b31375183b9ad45a991", link["ref"]!.GetValue<string>());
+        AssertJsonEqual("[10, 20, 60, 45]", link["rect"]);
+        Assert.Equal([CreateRecordsCall.Saved(handler.PostBody, "Citation")["handle"]!.GetValue<string>()],
+            link["citation_list"]!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Equal([CreateRecordsCall.Saved(handler.PostBody, "Note")["handle"]!.GetValue<string>()],
+            link["note_list"]!.AsArray().Select(n => n!.GetValue<string>()));
+    }
+
+    private const string StoredMediaPerson = """
+        { "_class": "Person", "handle": "h-person", "gramps_id": "I0301", "gender": 1,
+          "media_list": [{ "_class": "MediaRef", "ref": "h-media-1", "rect": [5, 50, 95, 75],
+                           "citation_list": ["h-cit-old"], "note_list": ["h-note-old"] }] }
+        """;
+
+    [Fact]
+    public async Task UpdatePerson_Add_Gives_Media_Links_The_Citations_And_Notes_They_Lack_By_Gramps_Id()
+    {
+        var handler = new TreeHandler(StoredMediaPerson, new Dictionary<string, string>
+        {
+            ["/api/citations/?gramps_id=C0311&pagesize=1"] = """[{ "handle": "h-cit-new" }]""",
+            ["/api/notes/?gramps_id=N0311&pagesize=1"] = """[{ "handle": "h-note-new" }]"""
+        });
+
+        await PersonTools.UpdatePerson("h-person",
+            mediaHandles: Links("""
+                [{ "ref": "h-media-1", "citation_list": ["h-cit-old", "C0311"], "note_list": ["N0311"] },
+                 { "ref": "h-media-2", "citation_list": ["C0311"] }]
+                """),
+            client: CreateClient(handler), linkMode: "add");
+
+        AssertJsonEqual("""
+            [{ "_class": "MediaRef", "ref": "h-media-1", "rect": [5, 50, 95, 75],
+               "citation_list": ["h-cit-old", "h-cit-new"], "note_list": ["h-note-old", "h-note-new"] },
+             { "_class": "MediaRef", "ref": "h-media-2", "citation_list": ["h-cit-new"] }]
+            """, handler.Body!["media_list"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "ref": "h-media-1" }""", """["h-cit-old"]""", """["h-note-old"]""")]
+    [InlineData("""{ "ref": "h-media-1", "citation_list": [] }""", "[]", """["h-note-old"]""")]
+    [InlineData("""{ "ref": "h-media-1", "citation_list": ["h-cit-new"], "note_list": [] }""", """["h-cit-new"]""", "[]")]
+    public async Task UpdatePerson_Replace_Keeps_Media_Link_Citations_And_Notes_Unless_The_Link_Sends_Its_Own(
+        string media, string citations, string notes)
+    {
+        var handler = new TreeHandler(StoredMediaPerson);
+
+        await PersonTools.UpdatePerson("h-person", mediaHandles: Links($"[{media}]"), client: CreateClient(handler),
+            linkMode: "replace");
+
+        var stored = Assert.Single(handler.Body!["media_list"]!.AsArray())!;
+        AssertJsonEqual("[5, 50, 95, 75]", stored["rect"]);
+        AssertJsonEqual(citations, stored["citation_list"]);
+        AssertJsonEqual(notes, stored["note_list"]);
+    }
+
+    [Fact]
+    public async Task UpdatePerson_Names_An_Unknown_Citation_Of_A_Media_Link_And_Changes_Nothing()
+    {
+        var handler = new TreeHandler(StoredMediaPerson);
+
+        var error = await Assert.ThrowsAsync<McpException>(() => PersonTools.UpdatePerson("h-person",
+            mediaHandles: Links("""[{ "ref": "h-media-1", "citation_list": ["C0399"] }]"""),
+            client: CreateClient(handler), linkMode: "add"));
+
+        Assert.Equal("Error: mediaHandles[0].citation_list: there is no citation C0399. Nothing was changed.", error.Message);
+        Assert.Null(handler.Body);
+    }
+
+    [Fact]
+    public void Media_Sections_Show_The_Citations_And_Notes_Of_A_Link()
+    {
+        var links = JsonSerializer.Deserialize<GrampsMediaRef[]>(
+            """[{"ref":"m1","rect":[10,20,60,45],"citation_list":["h-cit"],"note_list":["h-note"]},{"ref":"m2"}]""",
+            GrampsJson.Options)!;
+        var section = new StringBuilder();
+        var gallery = new StringBuilder();
+
+        MediaFormatter.AppendMediaLinkSection(section, "Media", links,
+            new Dictionary<string, string> { ["m1"] = "Page 12", ["h-cit"] = "No. 7" });
+        MediaFormatter.AppendExtendedMediaSection(gallery,
+            [new GrampsMedia { Handle = "m1", Description = "Page 12" }, new GrampsMedia { Handle = "m2", Description = "Page 13" }],
+            links);
+
+        Assert.Equal(
+            "\nMedia (2):\n" +
+            "  • Page 12 [handle: m1] region [10, 20, 60, 45]\n" +
+            "    Citations on link: No. 7 [handle: h-cit]\n" +
+            "    Notes on link: [handle: h-note]\n" +
+            "  • [handle: m2]\n",
+            section.ToString().Replace("\r\n", "\n"));
+        Assert.Equal(
+            "\nGallery (media) (2):\n" +
+            "  • Page 12 [handle: m1] region [10, 20, 60, 45]\n" +
+            "    Citations on link: [handle: h-cit]\n" +
+            "    Notes on link: [handle: h-note]\n" +
+            "  • Page 13 [handle: m2]\n",
+            gallery.ToString().Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public async Task ReadFamily_Shows_The_Citations_And_Notes_Of_A_Media_Link()
+    {
+        const string family = """
+            { "handle": "h-family", "gramps_id": "F0300",
+              "media_list": [{ "ref": "h-media-1", "citation_list": ["h-cit"], "note_list": ["h-note"] }] }
+            """;
+
+        var result = (await FamilyTools.ReadFamilyAsync("h-family", client: CreateClient(new TreeHandler(family))))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains("[handle: h-media-1]\n    Citations on link: ", result);
+        Assert.Contains("[handle: h-cit]\n    Notes on link: ", result);
+        Assert.Contains("[handle: h-note]\n", result);
+    }
+
+    private static FlexibleMediaLinkList Links(string json) => JsonSerializer.Deserialize<FlexibleMediaLinkList>(json)!;
 
     private static GrampsApiClient CreateClient(HttpMessageHandler handler)
     {

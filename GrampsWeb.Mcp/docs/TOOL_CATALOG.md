@@ -206,9 +206,19 @@ repeating a call changes nothing; an event linked twice in different roles gains
 them on the link with the role given. Records show each link's attributes next
 to it, and an event shows them by each person who took part.
 
+A media link can also cite sources and carry notes of its own, such as the
+citation of the register entry a region shows: `mediaHandles` and `attachTo`
+take `citation_list` and `note_list` next to `ref` and `region`, with citation
+and note handles or Gramps IDs, and in `create_records` also `"#key"`. They
+follow the rule of the attributes: an entry without the list keeps the stored
+ones, `[]` removes them in `replace` mode, and `add` mode (and always
+`attachTo`) gives a link already there the ones it lacks. Records list them
+under the link as `Citations on link` and `Notes on link`.
+
 ```text
 update_person(identifier: "PERSON_HANDLE", eventRefs: [{"ref": "EVENT_HANDLE", "role": "Primary", "attributes": ["Age: 65"]}], linkMode: "add")
 upload_media(filePath: "page12.jpg", attachTo: [{"ref": "C0001", "region": [5, 50, 95, 75], "attributes": ["Description: entry 14"]}])
+upload_media(filePath: "page12.jpg", attachTo: [{"ref": "I0001", "region": [5, 50, 95, 75], "citation_list": ["C0001"]}])
 ```
 
 ### Updates keep stored data
@@ -869,7 +879,7 @@ its file, with `update_media`; check a region with `get_media_image`.
 | `file` | `FileReference?` | one of `filePath`, `file` | — | A file attached in the chat: `{download_url, file_id, mime_type, file_name}`, as ChatGPT passes it |
 | `description` | `string?` | no | file name without extension | Description (caption) |
 | `date` | `string?` | no | — | Date of the photo or document |
-| `attachTo` | `FlexibleMediaLinkList?` | no | — | Records to show the media on: Gramps IDs (`I`, `F`, `E`, `P`, `S`, `C`) or handles, or `{ref, region, attributes}` objects |
+| `attachTo` | `FlexibleMediaLinkList?` | no | — | Records to show the media on: Gramps IDs (`I`, `F`, `E`, `P`, `S`, `C`) or handles, or `{ref, region, attributes, citation_list, note_list}` objects |
 | `citationHandles`, `noteHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Links on the media record itself: handles or Gramps IDs, tags by handle |
 | `attributes` | `FlexibleAttributeList?` | no | — | Attributes, each with optional citations, notes and private flag |
 | `isPrivate` | `bool` | no | `false` | Mark private |
@@ -1074,7 +1084,7 @@ places, existing or of the call. Events link a place through `placeHandle`.
 | `nameDate` | `string?` | no | — | When the primary name applies, same date rules as `alternateNames` (`from 1937-02-10`, `1918-1937`). Gramps shows the first name, primary first, whose date is empty or matches the event date, so an undated primary name hides dated alternate names |
 | `alternateNames` | `FlexiblePlaceNameList?` | no | — | Alternate names `{value, lang?, date?}`. Dashes → span; open `1991-` → From; English months / ISO day ranges / mixed `1703-1914-08-31` supported. Unrecognized dates fail validation |
 | `noteHandles`, `citationHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Handles or Gramps IDs; tags by handle |
-| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
+| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `code` | `string?` | no | — | Place code / postal reference |
 | `isPrivate` | `bool` | no | `false` | Mark private |
 
@@ -1095,7 +1105,7 @@ on its citation. `repositoryHandles` may name repositories of the call.
 | `abbrev` | `string?` | no | — | Abbreviation |
 | `repositoryHandles` | `FlexibleRepositoryRefList?` | no | — | Repository refs: handles or Gramps IDs, `"Ref : CallNumber : MediaType"` strings, or `{ref, callNumber, mediaType}` objects (snake_case also accepted); media types are checked against `source_media_types` |
 | `noteHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Handles or Gramps IDs; tags by handle |
-| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
+| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `attributes` | `FlexibleAttributeList?` | no | — | Attributes: type, value and private only (no citations or notes) |
 | `isPrivate` | `bool` | no | `false` | Mark private |
 
@@ -1124,7 +1134,7 @@ link it through `citationHandles`.
 | `confidence` | `string` | no | `"Normal"` | Very Low / Low / Normal / High / Very High |
 | `date` | `string?` | no | — | Access or reference date |
 | `noteHandles` | `FlexibleHandleList?` | no | — | Note handles or Gramps IDs |
-| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
+| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `tagHandles` | `FlexibleHandleList?` | no | — | Tag handles |
 | `attributes` | `FlexibleAttributeList?` | no | — | Attributes: type, value and private only (no citations or notes) |
 | `isPrivate` | `bool` | no | `false` | Mark private |
@@ -1150,7 +1160,7 @@ details, such as their Age, go in the `attributes` of that person's
 | `placeHandle` | `string?` | no | — | An existing place by handle or Gramps ID, or `"#key"` of a place of the call |
 | `description` | `string?` | no | — | Event description |
 | `citationHandles`, `noteHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Handles or Gramps IDs; tags by handle |
-| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
+| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `attributes` | `FlexibleAttributeList?` | no | — | Attributes, each with optional citations, notes and private flag |
 | `isPrivate` | `bool` | no | `false` | Mark private |
 
@@ -1165,7 +1175,7 @@ Gramps.
 | `gender` | `string` | no | `"Unknown"` | Female, Male, or Unknown |
 | `alternateNames` | `FlexibleAlternateNameList?` | no | — | Alternate names |
 | `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs by handle or Gramps ID, with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Primary`); an object may carry the link's own `attributes`, such as an Age; see [Link attributes](#link-attributes) |
-| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes}` objects to show part of an image or describe the link; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
+| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects to show part of an image or describe the link; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `citationHandles` | `FlexibleHandleList?` | no | — | Citation handles or Gramps IDs |
 | `noteHandles` | `FlexibleHandleList?` | no | — | Note handles or Gramps IDs |
 | `tagHandles` | `FlexibleHandleList?` | no | — | Tag handles |
@@ -1190,7 +1200,7 @@ does not exist, so nothing is saved. Children keep the order given in
 | `relationshipType` | `string?` | no | `"Unknown"` | Married, Unmarried, Civil Union, Unknown; Unknown by default, as in Gramps, so pass Married when a source records the marriage |
 | `childRefs` | `FlexibleChildRefList?` | no | — | Child refs by handle or Gramps ID (`{ref, frel, mrel, citation_list, note_list}` or `"HANDLE::RelType"`; default: `Birth`, sets both `frel`/`mrel`); relations are checked against `child_reference_types`; `citation_list` and `note_list` (handles, Gramps IDs or `"#key"`) cite and explain the child's link to the family, such as an adoption record; any other field, such as `tag_list` (a child's link has no tags), is refused |
 | `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs by handle or Gramps ID, with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Family`); an object may carry the link's own `attributes`; see [Link attributes](#link-attributes) |
-| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
+| `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `citationHandles`, `noteHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Handles or Gramps IDs; tags by handle |
 | `attributes` | `FlexibleAttributeList?` | no | — | Attributes, each with optional citations, notes and private flag |
 | `isPrivate` | `bool` | no | `false` | Mark private |

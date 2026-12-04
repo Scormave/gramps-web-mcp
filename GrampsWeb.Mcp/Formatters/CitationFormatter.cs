@@ -32,7 +32,13 @@ public static class CitationFormatter
         IReadOnlyList<BacklinkGroup>? backlinks = null)
     {
         var labelsTask = LinkedObjectLabels.LoadAsync(client,
-            [("notes", citation.NoteList), ("media", GrampsMediaRef.ToHandleStrings(citation.MediaList)), ("tags", citation.TagList)],
+            [
+                ("notes", citation.NoteList),
+                ("media", GrampsMediaRef.ToHandleStrings(citation.MediaList)),
+                ("citations", GrampsMediaRef.CitationHandles(citation.MediaList)),
+                ("notes", GrampsMediaRef.NoteHandles(citation.MediaList)),
+                ("tags", citation.TagList),
+            ],
             backlinks);
         var sb = new StringBuilder();
         sb.AppendLine($"CITATION [handle: {citation.Handle}] (gramps_id: {citation.GrampsId})");

@@ -15,6 +15,8 @@ public class BatchKeyArgumentsTests
     [InlineData("update_person", """{"eventRefs":"event::Primary|#footnote::Witness"}""", "eventRefs[1].ref")]
     [InlineData("update_person", """{"eventRefs":[{"ref":"event","noteList":["#footnote"]}]}""", "eventRefs[0].note_list[0]")]
     [InlineData("upload_media", """{"attachTo":[{"id":"#footnote"}]}""", "attachTo[0]")]
+    [InlineData("update_person", """{"mediaHandles":[{"ref":"media","citation_list":["#footnote"]}]}""", "mediaHandles[0].citation_list[0]")]
+    [InlineData("update_media", """{"attachTo":[{"ref":"I0001","noteList":["#footnote"]}]}""", "attachTo[0].note_list[0]")]
     [InlineData("update_media", """{"attributes":[{"type":"Age","value":"25","citation_list":["#footnote"]}]}""", "attributes[0].citation_list[0]")]
     [InlineData("update_person", """{"primaryName":{"given":"Alice","noteList":["#footnote"]}}""", "primaryName.note_list[0]")]
     [InlineData("merge_records", """{"keep":"#footnote","duplicate":"existing"}""", "keep")]

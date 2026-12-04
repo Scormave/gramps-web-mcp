@@ -189,22 +189,31 @@ internal sealed class GrampsObjectPatch
         }
     }
 
-    /// <summary>Appends to the list <paramref name="name"/> of <paramref name="link"/> the items it does not have yet.</summary>
-    private static void AddMissing(JsonObject link, string name, JsonArray items)
+    /// <summary>
+    /// Appends to the list <paramref name="name"/> of <paramref name="link"/> the items it does not have yet; true
+    /// when it appended any.
+    /// </summary>
+    private static bool AddMissing(JsonObject link, string name, JsonArray items)
     {
         if (items.Count == 0)
-            return;
+            return false;
         if (link[name] is not JsonArray existing)
         {
             existing = new JsonArray();
             link[name] = existing;
         }
 
+        var changed = false;
         foreach (var item in items)
         {
             if (!existing.Any(stored => JsonNode.DeepEquals(stored, item)))
+            {
                 existing.Add(item?.DeepClone());
+                changed = true;
+            }
         }
+
+        return changed;
     }
 
     /// <summary>Appends to <paramref name="link"/> the attributes whose type and value it does not have yet.</summary>
@@ -239,8 +248,9 @@ internal sealed class GrampsObjectPatch
     /// <summary>
     /// Applies media links to <c>media_list</c>, whose entries are <c>MediaRef</c> objects. A link with a region
     /// sets the stored <c>rect</c> (the whole image clears it); a link without one keeps the stored region.
-    /// In add mode a media already shown keeps its link and takes the region and the missing attributes given;
-    /// a region for a media whose links all took one already adds another link, so one image can show several regions.
+    /// In add mode a media already shown keeps its link and takes the region and the missing attributes, citations and
+    /// notes given; a region for a media whose links all took one already adds another link, so one image can show
+    /// several regions.
     /// </summary>
     public void ApplyMediaLinks(MediaLink[]? links, string mode, string argument = "mediaHandles")
     {
@@ -279,7 +289,6 @@ internal sealed class GrampsObjectPatch
         foreach (var link in links)
         {
             var handle = link.Ref.Trim();
-            var attributes = AttributesNode(link);
             if (link.Region is null)
             {
                 if (shown.Add(handle))
@@ -288,14 +297,14 @@ internal sealed class GrampsObjectPatch
                     changed = true;
                 }
                 else if (list.OfType<JsonObject>().FirstOrDefault(o => LinkKey(o) == handle) is { } existing)
-                    changed |= AddAttributes(existing, attributes);
+                    changed |= AddDetails(existing, link);
                 continue;
             }
 
             if (showing.TryGetValue(link, out var shownAt))
             {
                 if (stored[shownAt] is JsonObject same)
-                    changed |= AddAttributes(same, attributes);
+                    changed |= AddDetails(same, link);
                 continue;
             }
 
@@ -304,7 +313,7 @@ internal sealed class GrampsObjectPatch
             {
                 used[index] = true;
                 match["rect"] = RectNode(link.Region);
-                AddAttributes(match, attributes);
+                AddDetails(match, link);
                 changed = true;
                 continue;
             }
@@ -318,6 +327,10 @@ internal sealed class GrampsObjectPatch
             Root["media_list"] = list;
     }
 
+    /// <summary>
+    /// A new <c>MediaRef</c>, or the fields a replace lays over a stored one: each list given, an empty one included,
+    /// replaces the stored list, and a list left out keeps it.
+    /// </summary>
     private static JsonObject MediaRefNode(MediaLink link)
     {
         var node = new JsonObject { ["_class"] = "MediaRef", ["ref"] = link.Ref.Trim() };
@@ -325,11 +338,29 @@ internal sealed class GrampsObjectPatch
             node["rect"] = RectNode(link.Region);
         if (AttributesNode(link) is { } attributes)
             node["attribute_list"] = attributes;
+        if (HandlesNode(link.Citations) is { } citations)
+            node["citation_list"] = citations;
+        if (HandlesNode(link.Notes) is { } notes)
+            node["note_list"] = notes;
         return node;
+    }
+
+    /// <summary>Adds to a stored media link the attributes, citations and notes of <paramref name="link"/> it lacks.</summary>
+    private static bool AddDetails(JsonObject stored, MediaLink link)
+    {
+        var changed = AddAttributes(stored, AttributesNode(link));
+        if (HandlesNode(link.Citations) is { } citations)
+            changed |= AddMissing(stored, "citation_list", citations);
+        if (HandlesNode(link.Notes) is { } notes)
+            changed |= AddMissing(stored, "note_list", notes);
+        return changed;
     }
 
     private static JsonArray? AttributesNode(MediaLink link) =>
         link.Attributes is null ? null : GrampsAttributeJson.ToNode(link.Attributes);
+
+    private static JsonArray? HandlesNode(string[]? handles) =>
+        handles is null ? null : new JsonArray(handles.Select(handle => (JsonNode?)handle).ToArray());
 
     /// <summary>The stored <c>rect</c>: the region's edges, or null for the whole image, as Gramps stores a link without one.</summary>
     private static JsonNode? RectNode(MediaRegion region) =>

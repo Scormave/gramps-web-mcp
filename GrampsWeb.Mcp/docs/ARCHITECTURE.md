@@ -486,7 +486,7 @@ writes empty collections, so `PutMutationAsync` can clear a list.
 
 `Flexible*` wrapper types let agents pass arguments in multiple formats:
 - `FlexibleHandleList`: JSON array, single string, comma-separated, `{ref}` objects
-- `FlexibleMediaLinkList`: the same, plus `{ref, region}` objects for part of an image
+- `FlexibleMediaLinkList`: the same, plus `{ref, region, attributes, citation_list, note_list}` objects for part of an image and the link's own attributes, citations and notes
 - `FlexibleGrampsName`: full JSON or shorthand string notation
 - `FlexibleAttributeList`: objects or `"Type: Value"` strings
 - etc.

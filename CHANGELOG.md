@@ -23,6 +23,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `get_records` shows the citations and notes of each name of a person
   under that name, and the name hints of `create_records` and
   `update_person` describe `citation_list` and `note_list`
+- A link to a media object cites sources and carries notes of its own,
+  such as the citation of the register entry a region of a page scan
+  shows ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)).
+  `mediaHandles` and `attachTo` take `citation_list` and `note_list`
+  next to `ref`, `region` and `attributes`, with handles or Gramps IDs
+  and, in `create_records`, `"#key"`; an unknown Gramps ID stops the
+  call before anything is saved. A link without the list keeps the
+  stored ones, `[]` removes them in `replace` mode, and `add` mode and
+  `attachTo` give a link already there those it lacks. `get_records`
+  lists them under the link as `Citations on link` and `Notes on link`.
+  Before, a media link object's two lists were ignored
 - A [migration guide from 2.x](GrampsWeb.Mcp/docs/MIGRATING_TO_3.md)
   maps every renamed and removed tool and argument to its 3.0 call,
   shows which saved `update_*` calls need `linkMode: "replace"`, and

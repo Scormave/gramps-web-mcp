@@ -8,10 +8,14 @@ namespace GrampsWeb.Mcp.Serialization;
 /// <summary>
 /// Deserializes <see cref="FlexibleMediaLinkList"/> from a JSON string, array, or null. Strings are read as
 /// handle lists (<see cref="FlexibleHandleListJsonConverter"/>); array entries may be handles or objects with
-/// <c>ref</c> / <c>handle</c> / <c>id</c>, <c>region</c> / <c>rect</c> and the link's <c>attributes</c>.
+/// <c>ref</c> / <c>handle</c> / <c>id</c>, <c>region</c> / <c>rect</c> and the link's <c>attributes</c>,
+/// <c>citation_list</c> and <c>note_list</c>. An empty citation or note list stays empty, so replace mode can clear one.
 /// </summary>
 public sealed class FlexibleMediaLinkListJsonConverter : JsonConverter<FlexibleMediaLinkList?>
 {
+    private static readonly string[] CitationKeys = ["citation_list", "citationList"];
+    private static readonly string[] NoteKeys = ["note_list", "noteList"];
+
     public override FlexibleMediaLinkList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         switch (reader.TokenType)
@@ -42,7 +46,7 @@ public sealed class FlexibleMediaLinkListJsonConverter : JsonConverter<FlexibleM
         writer.WriteStartArray();
         foreach (var link in value.Items)
         {
-            if (link.Region is null && link.Attributes is null)
+            if (link.Region is null && link.Attributes is null && link.Citations is null && link.Notes is null)
             {
                 writer.WriteStringValue(link.Ref);
                 continue;
@@ -65,9 +69,22 @@ public sealed class FlexibleMediaLinkListJsonConverter : JsonConverter<FlexibleM
                 GrampsAttributeJson.ToNode(link.Attributes).WriteTo(writer);
             }
 
+            WriteHandles(writer, "citation_list", link.Citations);
+            WriteHandles(writer, "note_list", link.Notes);
             writer.WriteEndObject();
         }
 
+        writer.WriteEndArray();
+    }
+
+    private static void WriteHandles(Utf8JsonWriter writer, string name, string[]? handles)
+    {
+        if (handles is null)
+            return;
+        writer.WritePropertyName(name);
+        writer.WriteStartArray();
+        foreach (var handle in handles)
+            writer.WriteStringValue(handle);
         writer.WriteEndArray();
     }
 
@@ -118,14 +135,25 @@ public sealed class FlexibleMediaLinkListJsonConverter : JsonConverter<FlexibleM
         if (string.IsNullOrWhiteSpace(handle))
             return null;
 
-        var attributes = GrampsAttributeJson.ReadProperty(element, options);
+        var link = new MediaLink(
+            handle.Trim(),
+            Attributes: GrampsAttributeJson.ReadProperty(element, options),
+            Citations: ReadHandles(element, CitationKeys),
+            Notes: ReadHandles(element, NoteKeys));
         var regionElement = FindProperty(element, "region", "rect");
         if (regionElement is null)
-            return new MediaLink(handle.Trim(), Attributes: attributes);
+            return link;
         return MediaRegion.TryRead(regionElement.Value, out var region, out var error)
-            ? new MediaLink(handle.Trim(), region, Attributes: attributes)
-            : new MediaLink(handle.Trim(), RegionError: error, Attributes: attributes);
+            ? link with { Region = region }
+            : link with { RegionError = error };
     }
+
+    /// <summary>The trimmed, non-empty handles of a list property; an empty list when it is sent as [], null when absent.</summary>
+    private static string[]? ReadHandles(JsonElement element, string[] names) =>
+        JsonElementPropertyReader.GetStringArrayOrEmpty(element, names)
+            ?.Select(handle => handle.Trim())
+            .Where(handle => handle.Length > 0)
+            .ToArray();
 
     private static JsonElement? FindProperty(JsonElement element, params string[] names)
     {

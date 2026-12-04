@@ -19,6 +19,8 @@ public static class EventFormatter
                 ("citations", evt.CitationList),
                 ("notes", evt.NoteList),
                 ("media", GrampsMediaRef.ToHandleStrings(evt.MediaList)),
+                ("citations", GrampsMediaRef.CitationHandles(evt.MediaList)),
+                ("notes", GrampsMediaRef.NoteHandles(evt.MediaList)),
                 ("tags", evt.TagList),
             ]);
         var typeDisplay = await GrampsDefaultTypeLabels.FormatEventTypeAsync(client, evt.Type);

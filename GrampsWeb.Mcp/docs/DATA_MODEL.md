@@ -187,7 +187,7 @@ canonical model type.
 | Type | Target type | Agent-friendly formats |
 |------|-------------|----------------------|
 | `FlexibleHandleList` | `string[]` | JSON array; single string; comma/semicolon/pipe/newline-separated; `{ref}`/`{handle}` objects |
-| `FlexibleMediaLinkList` | `MediaLink[]` | As `FlexibleHandleList`, plus objects `{ref, region}` (`rect` alias) with a region as a 4-number array or `"l,t,r,b"` string; an unreadable region is kept in `RegionError` for the tool to report |
+| `FlexibleMediaLinkList` | `MediaLink[]` | As `FlexibleHandleList`, plus objects `{ref, region, attributes, citation_list, note_list}` (`rect` alias) with a region as a 4-number array or `"l,t,r,b"` string; an unreadable region is kept in `RegionError` for the tool to report |
 | `FlexibleGrampsName` | `GrampsName` | Full JSON; shorthand `"Given Surname"` or `"Given :: Surname"` with `\|`-separated fields |
 | `FlexibleAlternateNameList` | `GrampsName[]` | Array of names (objects or strings); newline-separated strings |
 | `FlexibleAttributeList` | `GrampsAttribute[]` | Object array; `"Type: Value"` strings; multiline/pipe-separated |

@@ -47,6 +47,8 @@ public static class PlaceFormatter
                 ("citations", place.CitationList),
                 ("notes", place.NoteList),
                 ("media", GrampsMediaRef.ToHandleStrings(place.MediaList)),
+                ("citations", GrampsMediaRef.CitationHandles(place.MediaList)),
+                ("notes", GrampsMediaRef.NoteHandles(place.MediaList)),
                 ("tags", place.TagList),
             ]);
         var sb = new StringBuilder();

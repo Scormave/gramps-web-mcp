@@ -17,7 +17,8 @@ public static class MediaFormatter
     /// <summary>
     /// Uses resolved <paramref name="extendedMedia"/> when present, which Gramps lists in the order of
     /// <paramref name="links"/>; otherwise handle bullets from <paramref name="links"/>. Either way a link that shows
-    /// part of its image is followed by its region, and a link with attributes by those.
+    /// part of its image is followed by its region, a link with attributes by those, and a link with citations or
+    /// notes by an indented line for each.
     /// </summary>
     public static void AppendExtendedMediaSection(
         StringBuilder sb,
@@ -38,6 +39,7 @@ public static class MediaFormatter
                 var mh = string.IsNullOrWhiteSpace(m.Handle) ? "—" : m.Handle.Trim();
                 var link = links is not null && i < links.Length && links[i].ResolvedRef == mh ? links[i] : null;
                 sb.AppendLine($"  • {label} [handle: {mh}]{RegionSuffix(link?.Rect)}{AttributesSuffix(link)}");
+                AppendLinkHandles(sb, link, labels: null);
             }
             return;
         }
@@ -47,7 +49,8 @@ public static class MediaFormatter
 
     /// <summary>
     /// Media links as handle bullets (<see cref="HandleListFormatter.FormatBullet"/>), each followed by
-    /// <c>region [left, top, right, bottom]</c> when it shows only part of its image, and by its attributes.
+    /// <c>region [left, top, right, bottom]</c> when it shows only part of its image, by its attributes, and by an
+    /// indented line each for its citations and notes.
     /// </summary>
     public static void AppendMediaLinkSection(
         StringBuilder sb,
@@ -62,7 +65,19 @@ public static class MediaFormatter
         sb.AppendLine();
         sb.AppendLine($"{title} ({shown.Count}):");
         foreach (var link in shown)
+        {
             sb.AppendLine(HandleListFormatter.FormatBullet(link.ResolvedRef!, labels) + RegionSuffix(link.Rect) + AttributesSuffix(link));
+            AppendLinkHandles(sb, link, labels);
+        }
+    }
+
+    /// <summary>The citations and notes of a media link, each list on its own indented line, named by <paramref name="labels"/>.</summary>
+    private static void AppendLinkHandles(StringBuilder sb, GrampsMediaRef? link, IReadOnlyDictionary<string, string>? labels)
+    {
+        if (HandleListFormatter.FormatInline(link?.CitationList, labels) is { } citations)
+            sb.AppendLine($"    Citations on link: {citations}");
+        if (HandleListFormatter.FormatInline(link?.NoteList, labels) is { } notes)
+            sb.AppendLine($"    Notes on link: {notes}");
     }
 
     private static string RegionSuffix(int[]? rect) =>

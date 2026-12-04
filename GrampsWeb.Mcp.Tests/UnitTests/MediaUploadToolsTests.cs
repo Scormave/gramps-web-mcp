@@ -350,6 +350,32 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateMedia_AttachTo_Gives_A_Shown_Scan_Link_Citations_And_Notes_Once()
+    {
+        var server = new FakeGramps();
+        server.Objects["/api/media/h-media-000000001"] = """{"_class":"Media","handle":"h-media-000000001","gramps_id":"O0100","checksum":"0ld","desc":"Page 12"}""";
+        server.Lists["/api/people/?gramps_id=I0002&pagesize=1"] = """[{"handle":"h-person","gramps_id":"I0002"}]""";
+        server.Lists["/api/citations/?gramps_id=C0003&pagesize=1"] = """[{"handle":"h-citation-0000001","gramps_id":"C0003"}]""";
+        server.Objects["/api/people/h-person"] =
+            """{"_class":"Person","handle":"h-person","gramps_id":"I0002","media_list":[{"_class":"MediaRef","ref":"h-media-000000001","rect":[5,50,95,75]}]}""";
+        var attachTo = LinksJson("""
+            [{"ref":"I0002","region":[5,50,95,75],"citation_list":["C0003"]},
+             {"ref":"I0002","region":[5,50,95,75],"citation_list":["h-citation-0000001"],"note_list":["h-note-00000000001"]}]
+            """);
+
+        await MediaTools.UpdateMedia("h-media-000000001", client: server.Client(), config: Config(), attachTo: attachTo);
+
+        Assert.Equal(
+            """[{"_class":"MediaRef","ref":"h-media-000000001","rect":[5,50,95,75],"citation_list":["h-citation-0000001"],"note_list":["h-note-00000000001"]}]""",
+            server.Saved["/api/people/h-person"]["media_list"]!.ToJsonString());
+
+        server.Requests.Clear();
+        await MediaTools.UpdateMedia("h-media-000000001", client: server.Client(), config: Config(), attachTo: attachTo);
+
+        Assert.DoesNotContain(server.Requests, r => r.StartsWith("PUT", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task UpdateMedia_AttachTo_Saves_Metadata_Then_Links()
     {
         var server = new FakeGramps();

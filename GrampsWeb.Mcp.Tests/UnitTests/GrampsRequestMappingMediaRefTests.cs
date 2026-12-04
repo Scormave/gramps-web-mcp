@@ -41,6 +41,18 @@ public class GrampsRequestMappingMediaRefTests
     }
 
     [Fact]
+    public void ToMediaRefRequests_Sends_The_Citations_And_Notes_Of_A_Link_And_Leaves_Out_Empty_Lists()
+    {
+        var arr = GrampsRequestMapping.ToMediaRefRequests(
+            [new MediaLink("h1", Citations: ["c1"], Notes: ["n1"]), new MediaLink("h2", Citations: [], Notes: [])]);
+
+        Assert.Equal(["c1"], arr![0].CitationList!);
+        Assert.Equal(["n1"], arr[0].NoteList!);
+        Assert.Null(arr[1].CitationList);
+        Assert.Null(arr[1].NoteList);
+    }
+
+    [Fact]
     public void ToMediaRefRequests_Rejects_An_Unreadable_Region()
     {
         var ex = Assert.Throws<ModelContextProtocol.McpException>(() =>

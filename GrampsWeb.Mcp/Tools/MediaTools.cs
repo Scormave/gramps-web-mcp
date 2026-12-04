@@ -113,8 +113,9 @@ public static class MediaTools
         "To show only part of the image, such as one record on a page scan, give an object {\"ref\":\"I0001\",\"region\":[left, top, right, bottom]} " +
         "in place of the ID. " + MediaRegion.DescriptionHint + " A record already showing the media keeps its link and takes the region; " +
         "list a record twice to show two regions. Check a region with get_media_image first. " +
-        "The object may also carry \"attributes\" of the link (not of the media), such as [\"Page: 12\"]; " +
-        "a link already there gains the ones it lacks.";
+        "The object may also carry \"attributes\" of the link (not of the media), such as [\"Page: 12\"], and the link's own " +
+        "\"citation_list\" and \"note_list\" (citation and note handles or Gramps IDs, such as the citation of the record " +
+        "the region shows); a link already there gains the ones it lacks.";
 
     private const string AttachedFileDescription =
         "A file the user attached in the chat, as clients that support file arguments (openai/fileParams, such as ChatGPT) pass it: " +
@@ -518,9 +519,9 @@ public static class MediaTools
 
             var same = attachments.FindIndex(a => a.Owner.Handle == owner.Handle && a.Region == link.Region);
             if (same < 0)
-                attachments.Add(new MediaAttachment(owner, link.Region, link.Attributes));
-            else if (link.Attributes is not null)
-                attachments[same] = attachments[same] with { Attributes = [.. attachments[same].Attributes ?? [], .. link.Attributes] };
+                attachments.Add(new MediaAttachment(owner, link.Region, link.Attributes, link.Citations, link.Notes));
+            else
+                attachments[same] = attachments[same].Join(link);
         }
 
         return attachments;
@@ -589,7 +590,7 @@ public static class MediaTools
                 var patch = await GrampsObjectPatch.LoadAsync(client, owner.Path)
                     ?? throw new InvalidOperationException($"the {owner.Type.Kind} no longer exists.");
                 var before = patch.Root["media_list"]?.ToJsonString();
-                patch.ApplyMediaLinks(group.Select(a => new MediaLink(mediaHandle, a.Region, Attributes: a.Attributes)).ToArray(), "add", "attachTo");
+                patch.ApplyMediaLinks(group.Select(a => a.ToLink(mediaHandle)).ToArray(), "add", "attachTo");
                 if (patch.Root["media_list"]?.ToJsonString() != before)
                     await patch.SaveAsync(client);
                 attached.AddRange(group.Select(a => a.Label));
@@ -613,10 +614,27 @@ public static class MediaTools
     }
 
     /// <summary>
-    /// One attachTo entry: the record, the region it shows (null keeps a stored region) and the attributes of its link.
+    /// One attachTo entry: the record, the region it shows (null keeps a stored region) and the attributes, citations
+    /// and notes of its link.
     /// </summary>
-    private sealed record MediaAttachment(MediaOwner Owner, MediaRegion? Region, GrampsAttribute[]? Attributes = null)
+    private sealed record MediaAttachment(
+        MediaOwner Owner,
+        MediaRegion? Region,
+        GrampsAttribute[]? Attributes = null,
+        string[]? Citations = null,
+        string[]? Notes = null)
     {
+        /// <summary>This entry with the attributes, citations and notes of another link to the same record and region.</summary>
+        public MediaAttachment Join(MediaLink link) => this with
+        {
+            Attributes = link.Attributes is null ? Attributes : [.. Attributes ?? [], .. link.Attributes],
+            Citations = link.Citations is null ? Citations : [.. (Citations ?? []).Union(link.Citations, StringComparer.Ordinal)],
+            Notes = link.Notes is null ? Notes : [.. (Notes ?? []).Union(link.Notes, StringComparer.Ordinal)]
+        };
+
+        public MediaLink ToLink(string mediaHandle) =>
+            new(mediaHandle, Region, Attributes: Attributes, Citations: Citations, Notes: Notes);
+
         public string Label => Region switch
         {
             null => Owner.Label,

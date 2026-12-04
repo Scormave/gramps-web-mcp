@@ -66,7 +66,9 @@ internal static class GrampsRequestMapping
         {
             Ref = string.IsNullOrWhiteSpace(link.Ref) ? link.Ref : link.Ref.Trim(),
             Rect = link.Region is { IsWholeImage: false } region ? region.ToArray() : null,
-            AttributeList = link.Attributes is { Length: > 0 } ? ToAttributeRequests(link.Attributes) : null
+            AttributeList = link.Attributes is { Length: > 0 } ? ToAttributeRequests(link.Attributes) : null,
+            CitationList = link.Citations is { Length: > 0 } ? link.Citations : null,
+            NoteList = link.Notes is { Length: > 0 } ? link.Notes : null
         }).ToArray();
     }
 

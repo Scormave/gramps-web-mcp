@@ -132,8 +132,8 @@ internal sealed class LinkIds
     }
 
     /// <summary>
-    /// Media links with the citations and notes of their attributes. With <paramref name="refs"/> false only the
-    /// attributes are resolved, for links whose targets the caller resolves itself, such as attachTo.
+    /// Media links with their own citations and notes and those of their attributes. With <paramref name="refs"/>
+    /// false the links' targets are left alone, for links whose targets the caller resolves itself, such as attachTo.
     /// </summary>
     public LinkIds MediaLinks(string field, MediaLink[]? links, bool refs = true)
     {
@@ -142,7 +142,8 @@ internal sealed class LinkIds
             var index = i;
             if (refs)
                 One(field, links![i].Ref, "media", handle => links[index] = links[index] with { Ref = handle });
-            Attributes($"{field}[{i}].attributes", links![i].Attributes);
+            CitationsAndNotes($"{field}[{i}]", links![i].Citations, links[i].Notes);
+            Attributes($"{field}[{i}].attributes", links[i].Attributes);
         }
 
         return this;
