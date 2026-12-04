@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.11.6] - 2026-12-04
+
 ### Changed
 
 - Workflow lint: CI runs actionlint, which checks the workflows' syntax,
@@ -1584,7 +1586,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...HEAD
+[2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6
 [2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
 [2.11.4]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...v2.11.4
 [2.11.3]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.2...v2.11.3

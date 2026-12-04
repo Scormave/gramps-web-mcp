@@ -21,7 +21,7 @@ Components
    software, so the Six Labors Split License, Version 1.0, grants it these
    terms.
    ImageSharp contains further third-party code, listed in its own notices:
-   https://github.com/SixLabors/ImageSharp/blob/v4.1.3/THIRD-PARTY-NOTICES.TXT
+   https://github.com/SixLabors/ImageSharp/blob/v4.1.4/THIRD-PARTY-NOTICES.TXT
    Packages:
    - SixLabors.ImageSharp
 
@@ -30,7 +30,7 @@ Components
    Copyright (c) Model Context Protocol a Series of LF Projects, LLC.
    License: Apache License, Version 2.0
    The SDK contains further third-party code, listed in its own notices:
-   https://github.com/modelcontextprotocol/csharp-sdk/blob/v2.3.0/THIRD-PARTY-NOTICES.txt
+   https://github.com/modelcontextprotocol/csharp-sdk/blob/v2.4.0/THIRD-PARTY-NOTICES.txt
    Packages:
    - ModelContextProtocol
    - ModelContextProtocol.AspNetCore

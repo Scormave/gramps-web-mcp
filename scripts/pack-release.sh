@@ -7,9 +7,9 @@
 #
 # Examples:
 #   ./scripts/pack-release.sh osx-arm64
-#   ./scripts/pack-release.sh win-x64 2.11.5
+#   ./scripts/pack-release.sh win-x64 2.11.6
 #   ./scripts/pack-release.sh linux-x64
-#   ./scripts/pack-release.sh linux-arm64 2.11.5
+#   ./scripts/pack-release.sh linux-arm64 2.11.6
 #
 # Requires: .NET 10 SDK; zip or 7z for the win-x64 archive. Optional: the MCPB
 # CLI for validate/pack, preferably the version pinned in scripts/mcpb
