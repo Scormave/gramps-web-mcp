@@ -82,20 +82,33 @@ public static class TimelineFormatter
     /// alone does not say whose birth it is.
     /// </summary>
     internal static bool IsOwnEventInAnotherRole(GrampsTimelineEntry entry) =>
-        string.IsNullOrWhiteSpace(entry.Person?.NameDisplay) && IsShownRole(entry.Role);
+        !NamesAnotherPerson(entry.Person) && IsShownRole(entry.Role);
+
+    /// <summary>
+    /// The row belongs to someone other than the timeline person: for the timeline person's own events the
+    /// API sends only the relationship, while a relative with an empty name still comes with a Gramps ID
+    /// and handle.
+    /// </summary>
+    private static bool NamesAnotherPerson(GrampsTimelinePersonProfile? person) =>
+        !string.IsNullOrWhiteSpace(person?.NameDisplay)
+        || !string.IsNullOrWhiteSpace(person?.GrampsId)
+        || !string.IsNullOrWhiteSpace(person?.Handle);
 
     /// <summary>
     /// The API omits the person for the timeline person's own events, so a name appears only for
-    /// relatives, family members, and place participants.
+    /// relatives, family members, and place participants. A relative with an empty name is shown by
+    /// Gramps ID.
     /// </summary>
     private static string FormatWho(GrampsTimelineEntry entry)
     {
         var person = entry.Person;
+        var id = person?.GrampsId?.Trim();
         if (!string.IsNullOrWhiteSpace(person?.NameDisplay))
-        {
-            var id = string.IsNullOrWhiteSpace(person.GrampsId) ? "" : $" ({person.GrampsId.Trim()})";
-            return $": {person.NameDisplay.Trim()}{id}";
-        }
+            return string.IsNullOrEmpty(id) ? $": {person.NameDisplay.Trim()}" : $": {person.NameDisplay.Trim()} ({id})";
+        if (!string.IsNullOrEmpty(id))
+            return $": {id}";
+        if (!string.IsNullOrWhiteSpace(person?.Handle))
+            return $": [handle: {person.Handle.Trim()}]";
 
         return string.IsNullOrWhiteSpace(entry.Participants) ? "" : $": {entry.Participants.Trim()}";
     }
@@ -105,12 +118,12 @@ public static class TimelineFormatter
         !string.IsNullOrWhiteSpace(role) && !role.Trim().Equals("Primary", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Age of the named person; for the timeline person's own events, their age. A zero age
+    /// Age of the person the row names; for the timeline person's own events, their age. A zero age
     /// ("0 days" on birth rows) is left out.
     /// </summary>
     private static string FormatAge(GrampsTimelineEntry entry)
     {
-        var age = !string.IsNullOrWhiteSpace(entry.Person?.NameDisplay) ? entry.Person.Age : entry.Age;
+        var age = NamesAnotherPerson(entry.Person) ? entry.Person!.Age : entry.Age;
         return string.IsNullOrWhiteSpace(age) || IsZeroAge(age) ? "" : $", age {age.Trim()}";
     }
 

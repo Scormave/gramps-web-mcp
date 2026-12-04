@@ -378,7 +378,10 @@ from the person request, and names the others in each event the person takes
 part in under another role, such as the child of a `[Father]` birth, in one
 more batch. Without it, a family names its parents and children and lists its
 events with type, date, and place, and a place names its enclosing places and
-full hierarchy, each in one request. Without it, every card also names the
+full hierarchy, each in one request. A family member with an empty name, which
+a GEDCOM import can leave, shows as Gramps ID and handle (`I0005 [handle: …]`),
+and event participants, timeline rows and the partners of a family in `search`
+results show such a person by Gramps ID. Without it, every card also names the
 citations, notes, media, tags, and repositories it links to, as in `search`
 results (`• [General] Born at home [handle: …]`); a person also names its
 families, events, and associated people, and events, places, sources,

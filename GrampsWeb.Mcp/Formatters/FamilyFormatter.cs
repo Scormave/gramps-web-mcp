@@ -11,8 +11,9 @@ public static class FamilyFormatter
 {
     /// <summary>
     /// Family card. Names, life dates and event summaries come from <see cref="GrampsFamily.Profile"/>
-    /// (<c>?profile=self,events</c>) when present; otherwise members and events are shown by handle.
-    /// Tags, media, notes and citations are named by <see cref="LinkedObjectLabels"/>.
+    /// (<c>?profile=self,events</c>) when present; otherwise members and events are shown by handle. A member
+    /// with an empty name is shown by Gramps ID and handle, as <see cref="PersonFormatter.FormatRelationPerson"/>
+    /// does. Tags, media, notes and citations are named by <see cref="LinkedObjectLabels"/>.
     /// </summary>
     public static async Task<string> FormatFamilyFullAsync(GrampsFamily family, GrampsApiClient client)
     {
@@ -53,9 +54,7 @@ public static class FamilyFormatter
                 var child = family.ChildRefList[i];
                 var frel = child.FatherRelType ?? "Birth";
                 var mrel = child.MotherRelType ?? "Birth";
-                var who = FindProfile(profile?.Children, i, child.Ref) is { } childProfile
-                    ? PersonFormatter.FormatProfilePerson(childProfile, child.Ref!)
-                    : $"[handle: {child.Ref}]";
+                var who = PersonFormatter.FormatRelationPerson(FindProfile(profile?.Children, i, child.Ref), child.Ref ?? "");
                 AppendChildLine(sb, $"  • {who} | frel: {frel}, mrel: {mrel}", child, labels);
             }
         }
@@ -102,10 +101,7 @@ public static class FamilyFormatter
     {
         if (string.IsNullOrWhiteSpace(handle))
             return;
-        var who = !string.IsNullOrWhiteSpace(profile?.NameDisplay)
-            ? PersonFormatter.FormatProfilePerson(profile, handle)
-            : $"[handle: {handle.Trim()}]";
-        sb.AppendLine($"{label}: {who}");
+        sb.AppendLine($"{label}: {PersonFormatter.FormatRelationPerson(profile, handle)}");
     }
 
     /// <summary>
@@ -124,15 +120,17 @@ public static class FamilyFormatter
             sb.AppendLine($"    Notes on link: {notes}");
     }
 
-    /// <summary>Profile children line up with child_ref_list; the handle confirms the match.</summary>
+    /// <summary>
+    /// Profile children line up with child_ref_list; the handle confirms the match. A child with an empty
+    /// name keeps its profile, so it is still shown by its Gramps ID.
+    /// </summary>
     internal static GrampsPersonProfile? FindProfile(GrampsPersonProfile[]? profiles, int index, string? handle)
     {
         if (profiles == null || string.IsNullOrWhiteSpace(handle))
             return null;
-        var match = index < profiles.Length && profiles[index].Handle == handle
+        return index < profiles.Length && profiles[index].Handle == handle
             ? profiles[index]
             : profiles.FirstOrDefault(p => p.Handle == handle);
-        return string.IsNullOrWhiteSpace(match?.NameDisplay) ? null : match;
     }
 
     public static async Task<string> FormatFamilyExtended(GrampsFamilyExtended family, GrampsApiClient client)
