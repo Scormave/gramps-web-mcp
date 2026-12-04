@@ -29,14 +29,21 @@ internal sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<Authen
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        if (!_validator.IsValid(apiKey))
+        var keyNumber = _validator.Match(apiKey);
+        if (keyNumber == 0)
         {
             Logger.LogWarning("MCP API key authentication failed for {Path}", Context.Request.Path);
             return Task.FromResult(AuthenticateResult.Fail("Invalid API key"));
         }
 
+        // The SDK binds stateful sessions (MCP_STATELESS=false) to the user's NameIdentifier and refuses
+        // authenticated users without one. The key's position in MCP_API_KEY names the client without revealing
+        // the key.
         var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, "mcp-client")],
+            [
+                new Claim(ClaimTypes.Name, "mcp-client"),
+                new Claim(ClaimTypes.NameIdentifier, $"mcp-api-key-{keyNumber}")
+            ],
             Scheme.Name);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, Scheme.Name);

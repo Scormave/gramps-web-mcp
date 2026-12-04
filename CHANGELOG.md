@@ -209,18 +209,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   built from stored ones put a patronymic after the surname. Reads
   that carry names now send `name_format`; `search` reads its people
   and families again by handle, since `/api/search/` does not take it
-- Workflow lint: CI runs actionlint, which checks the workflows' syntax,
-  expressions and `run:` scripts (with shellcheck), and zizmor, which
-  checks them for security problems, and fails on any finding. Every
-  action is now pinned to a commit, with its version in a comment that
-  Dependabot updates together with the commit; checkouts keep no token
-  in `.git/config`; in the release assets workflow only the job that
-  publishes the release can write; and workflow values reach `run:`
-  scripts through environment variables. The MCPB CLI is pinned with
-  its dependencies in `scripts/mcpb/package-lock.json`, installed
-  without running their scripts and updated by Dependabot, and
-  `pack-release.sh` prefers that copy. The MCP Registry job downloads a
-  fixed `mcp-publisher` release and checks its SHA-256
 
 ### Fixed
 
@@ -232,6 +220,62 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on to Gramps Web unchanged
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
+
+## [2.11.6] - 2026-12-04
+
+### Changed
+
+- Workflow lint: CI runs actionlint, which checks the workflows' syntax,
+  expressions and `run:` scripts (with shellcheck), and zizmor, which
+  checks them for security problems, and fails on any finding. Every
+  action is now pinned to a commit, with its version in a comment that
+  Dependabot updates together with the commit; checkouts keep no token
+  in `.git/config`; in the release assets workflow only the job that
+  publishes the release can write; and workflow values reach `run:`
+  scripts through environment variables. The MCPB CLI is pinned with
+  its dependencies in `scripts/mcpb/package-lock.json`, installed
+  without running their scripts and updated by Dependabot, and
+  `pack-release.sh` prefers that copy. The MCP Registry job downloads a
+  fixed `mcp-publisher` release and checks its SHA-256.
+
+### Fixed
+
+- Over stateless Streamable HTTP (`MCP_STATELESS=true`, the default for
+  `http`), `delete_object`, `merge_objects` and `undo_change` no longer
+  refuse every change in clients that declare elicitation
+  ([#38](https://github.com/Scormave/gramps-web-mcp/issues/38), reported
+  by @jhuettner). The server tried to show its confirmation dialog,
+  which stateless HTTP cannot send, and under the default
+  `GRAMPS_CONFIRMATION=when-supported` returned `action: not_confirmed`
+  with a reply that named `required`. It now never asks over stateless
+  HTTP: `when-supported` makes the change as in clients without
+  elicitation, and `required` refuses with a reply that names
+  `MCP_STATELESS=false`.
+- `MCP_STATELESS=false` now works with `MCP_API_KEY` (#38). The SDK
+  refused every request with 403, because a client signed in with a key
+  had no user identifier to bind its session to. Each key now names its
+  client by its position in `MCP_API_KEY`, never by the key itself, and
+  a session belongs to the key that opened it.
+
+### Security
+
+- Update SixLabors.ImageSharp from 4.1.3 to 4.1.4. All five advisories
+  fixed in 4.1.4 reach the thumbnails that `read_media` and the media
+  thumbnail resource render from originals, since the server decodes
+  every format ImageSharp reads. A TIFF whose JPEG strip refers to
+  itself overflowed the stack and ended the server process
+  (GHSA-hh64-22wf-5398). A forged palette size in BMP, ICO and CUR files
+  could allocate memory past the allocator limits (GHSA-728h-j83x-rx28),
+  the tile buffer size of fax-compressed TIFF could overflow
+  (GHSA-29m3-m8cq-vcwf), and legacy EXIF and IPTC profiles in PNG could
+  exhaust memory or stall decoding (GHSA-44ch-5xxf-8g8f). The EXR RLE
+  and B44 decoders could return uninitialized memory
+  (GHSA-rqf5-2vx8-xhrm).
+- The MCPB CLI that packs the release bundles now gets `tmp` 0.2.x
+  instead of 0.0.33 through an npm override in
+  `scripts/mcpb/package.json` (GHSA-ph9p-34f9-6g65,
+  GHSA-52f5-9888-hmc6). Only its interactive editor prompt used `tmp`,
+  and packing never shows that prompt.
 
 ## [2.11.5] - 2026-12-03
 
@@ -1757,7 +1801,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...HEAD
+[2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6
 [2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
 [2.11.4]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...v2.11.4
 [2.11.3]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.2...v2.11.3

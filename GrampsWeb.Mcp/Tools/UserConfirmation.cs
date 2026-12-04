@@ -32,7 +32,12 @@ internal enum ConfirmationAnswer
     /// <summary>
     /// <c>GRAMPS_CONFIRMATION=required</c>, but the client declined at once without showing the question.
     /// </summary>
-    NotShown
+    NotShown,
+
+    /// <summary>
+    /// <c>GRAMPS_CONFIRMATION=required</c>, but the server runs stateless HTTP, which cannot send the question.
+    /// </summary>
+    StatelessTransport
 }
 
 /// <summary>
@@ -79,22 +84,30 @@ internal static class UserConfirmation
             return None;
 
         var mode = server.Services?.GetService<GrampsConfig>()?.Confirmation ?? ConfirmationMode.WhenSupported;
-        var supported = server.ClientCapabilities?.Elicitation?.Form is not null;
+
+        // Stateless Streamable HTTP answers each request on its own and has no channel for requests from the server,
+        // so even a client that declares elicitation cannot be asked there. The SDK refuses ElicitAsync with
+        // InvalidOperationException. Stdio registers no transport settings.
+        var stateless = server.Services?.GetService<McpTransportConfig>()
+            is { Mode: not McpListenMode.Stdio, Stateless: true };
+        var supported = !stateless && server.ClientCapabilities?.Elicitation?.Form is not null;
         var logger = server.Services?.GetService<ILoggerFactory>()?.CreateLogger(typeof(UserConfirmation).FullName!)
             ?? NullLogger.Instance;
         var client = $"{server.ClientInfo?.Name ?? "unknown client"} {server.ClientInfo?.Version}".Trim();
         var asks = mode == ConfirmationMode.Required || (mode == ConfirmationMode.WhenSupported && supported);
 
-        if (LoggedClients.TryAdd($"{client}|{mode}|{supported}", 0))
+        if (LoggedClients.TryAdd($"{client}|{mode}|{supported}|{stateless}", 0))
         {
             logger.LogInformation(
-                "Client {Client} {Support} elicitation; delete_records, merge_records and undo_change {Behaviour} (GRAMPS_CONFIRMATION={Mode})",
-                client, supported ? "supports" : "does not support",
+                "Client {Client} {Support}; delete_records, merge_records and undo_change {Behaviour} (GRAMPS_CONFIRMATION={Mode})",
+                client,
+                stateless ? "cannot be asked over stateless HTTP (MCP_STATELESS=true)"
+                    : supported ? "supports elicitation" : "does not support elicitation",
                 !asks ? "run without asking" : supported ? "ask the user to confirm" : "refuse to change the tree",
                 ModeName(mode));
         }
 
-        return asks ? new ElicitationConfirmation(server, mode, supported, toolName, client, logger) : None;
+        return asks ? new ElicitationConfirmation(server, mode, supported, stateless, toolName, client, logger) : None;
     }
 
     /// <summary>
@@ -116,6 +129,11 @@ internal static class UserConfirmation
             "The server requires the user to confirm this change (GRAMPS_CONFIRMATION=required), but this client " +
             "declined the confirmation dialog at once without showing it to the user, so nothing was changed. Tell the " +
             "user; the server administrator can set GRAMPS_CONFIRMATION=when-supported to rely on the confirmation in chat.",
+        ConfirmationAnswer.StatelessTransport =>
+            "The server requires the user to confirm this change (GRAMPS_CONFIRMATION=required), but it runs stateless " +
+            "HTTP, which cannot send confirmation dialogs (MCP elicitation) to the client, so nothing was changed. Tell " +
+            "the user; the server administrator can set MCP_STATELESS=false to show the dialog, or " +
+            "GRAMPS_CONFIRMATION=when-supported to rely on the confirmation in chat.",
         _ => throw new ArgumentOutOfRangeException(nameof(answer), answer, "Confirmed needs no explanation.")
     };
 
@@ -143,18 +161,23 @@ internal static class UserConfirmation
     }
 
     private sealed class ElicitationConfirmation(
-        McpServer server, ConfirmationMode mode, bool supported, string toolName, string client, ILogger logger)
+        McpServer server, ConfirmationMode mode, bool supported, bool stateless, string toolName, string client,
+        ILogger logger)
         : IUserConfirmation
     {
         public bool Asks => true;
 
         public async Task<ConfirmationAnswer> AskAsync(string message, CancellationToken cancellationToken)
         {
-            var answer = supported ? await RequestAsync(message, cancellationToken) : ConfirmationAnswer.Unavailable;
+            var answer = supported ? await RequestAsync(message, cancellationToken)
+                : stateless ? ConfirmationAnswer.StatelessTransport
+                : ConfirmationAnswer.Unavailable;
             logger.LogInformation("Confirmation for {Tool} from {Client}: {Answer}", toolName, client, answer);
 
-            // when-supported runs as for a client without elicitation when the question was never shown.
-            return answer == ConfirmationAnswer.NotShown && mode == ConfirmationMode.WhenSupported
+            // when-supported runs as for a client without elicitation when the question could not be sent or was
+            // never shown.
+            return answer is ConfirmationAnswer.NotShown or ConfirmationAnswer.Unavailable
+                && mode == ConfirmationMode.WhenSupported
                 ? ConfirmationAnswer.Confirmed
                 : answer;
         }

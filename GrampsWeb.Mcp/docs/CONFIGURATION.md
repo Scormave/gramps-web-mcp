@@ -102,9 +102,12 @@ changes nothing. Dry runs and refusals show no card and do not ask, and
 | `GRAMPS_REQUIRE_USER_INTERACTION` | `true` publishes `delete_records`, `merge_records` and `undo_change` with the `anthropic/requiresUserInteraction` tool metadata, so clients that honour it ask their own permission on every call; `false` leaves the metadata out, and the client's permission settings decide. Clients that show change cards never get it, since the user confirms in the card | `true` |
 
 - Stateless Streamable HTTP (`MCP_STATELESS=true`, the default) cannot send
-  requests to the client, so it never asks, and `required` refuses every
-  delete, merge and undo there that no card shows. Set `MCP_STATELESS=false`
-  to confirm over HTTP; stdio and legacy SSE keep a session and can ask.
+  requests to the client, so it never asks, not even clients that declare
+  elicitation: `when-supported` makes the change as in clients without
+  elicitation, and `required` refuses every delete, merge and undo there
+  that no card shows, with a reply that names `MCP_STATELESS`. Set
+  `MCP_STATELESS=false` to confirm over HTTP, with or without `MCP_API_KEY`;
+  stdio and legacy SSE keep a session and can ask.
 - Stateless HTTP keeps no session either, so the server knows that a client
   shows cards only when the client declares its capabilities with every
   request, as MCP protocol 2026-07-28 does. Clients on an earlier protocol
@@ -258,6 +261,10 @@ Generate a key:
 ```bash
 openssl rand -base64 32
 ```
+
+With `MCP_STATELESS=false`, a session belongs to the key that opened it, and
+a request with another key from the list is refused with 403. A client whose
+key was rotated out starts a new session with its new key.
 
 Without a key, the server still starts (backward compatible). If the listen
 address is not loopback-only, a warning is logged recommending that you set

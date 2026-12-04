@@ -57,8 +57,9 @@ public class MediaPreviewRendererTests
     {
         var source = TestImages.Jpeg(300, 200, image =>
         {
-            image.Metadata.ExifProfile = new ExifProfile();
-            image.Metadata.ExifProfile.SetValue(ExifTag.Orientation, (ushort)6);
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Orientation, (ushort)6);
+            image.Metadata.ExifProfile = exif;
         });
 
         var preview = MediaPreviewRenderer.Render(source, 1568, new MediaRegion(0, 0, 100, 50));
@@ -93,8 +94,9 @@ public class MediaPreviewRendererTests
     {
         var source = TestImages.Jpeg(width, height, image =>
         {
-            image.Metadata.ExifProfile = new ExifProfile();
-            image.Metadata.ExifProfile.SetValue(ExifTag.Orientation, (ushort)6);
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Orientation, (ushort)6);
+            image.Metadata.ExifProfile = exif;
         });
 
         var preview = MediaPreviewRenderer.Render(source, size);
@@ -108,11 +110,13 @@ public class MediaPreviewRendererTests
     {
         var source = TestImages.Jpeg(200, 100, image =>
         {
-            image.Metadata.ExifProfile = new ExifProfile();
-            image.Metadata.ExifProfile.SetValue(ExifTag.Artist, "SecretArtist");
-            image.Metadata.ExifProfile.SetValue(ExifTag.GPSLatitudeRef, "N");
-            image.Metadata.IptcProfile = new IptcProfile();
-            image.Metadata.IptcProfile.SetValue(IptcTag.Caption, "SecretCaption");
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Artist, "SecretArtist");
+            exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+            image.Metadata.ExifProfile = exif;
+            var iptc = new IptcProfile();
+            iptc.SetValue(IptcTag.Caption, "SecretCaption");
+            image.Metadata.IptcProfile = iptc;
             image.Metadata.XmpProfile = new XmpProfile(Encoding.UTF8.GetBytes(
                 "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><s>SecretXmp</s></x:xmpmeta>"));
         });
