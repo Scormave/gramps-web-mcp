@@ -179,6 +179,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   table from Gramps QL to GOQL. The citations of a source
   (`sourceHandle`) and the checksum lookup of `upload_media` always
   filter with `MatchesQuery`
+- **Breaking:** the objects in list arguments no longer lose fields
+  without a word
+  ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)). In
+  event, child, media, person, repository and place links, place
+  names, addresses, URLs, attributes and the `{ref}` objects of handle
+  lists, a field the object does not take, a value of the wrong kind,
+  a link without `ref` and a list entry that is neither a string nor an
+  object are refused before anything is saved, with an error that
+  names the entry and lists the fields it takes, as name objects
+  already were. Before, `{"ref": "O0001", "regoin": [10, 20, 60, 45]}`
+  linked the whole image, a number in `tagHandles` was skipped, and
+  `citation_list` on an event link was dropped; that one is now
+  refused with a hint to cite the event. An address line with an
+  unknown field, such as `"town: Novi Sad"`, now reaches the agent
+  instead of a bare "An error occurred invoking". Field names match in
+  any case and `_class` is accepted. Records read from Gramps Web are
+  not checked
 - `urls` takes a bare link such as `https://archive.example.org` as a
   Web Home link, on people and repositories alike; before, its scheme
   was read as the link type and the link was refused

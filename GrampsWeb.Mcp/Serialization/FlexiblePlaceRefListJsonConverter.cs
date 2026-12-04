@@ -1,15 +1,28 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Dates;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Requests;
 
 namespace GrampsWeb.Mcp.Serialization;
 
+/// <summary>
+/// Deserializes <see cref="FlexiblePlaceRefList"/> from a JSON array, a string of <c>HANDLE::date</c> segments, or
+/// null. A reference object with another field, a field of the wrong kind or no handle is refused, as is an entry
+/// that is neither a string nor an object.
+/// </summary>
 public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePlaceRefList?>
 {
     private static readonly char[] Delimiters = [',', '|', '\n', '\r'];
+
+    private static readonly InputShape Shape = new(
+        "ref (handle) and date",
+        [
+            new InputField(InputValueKind.Text, "ref", "handle") { Required = true },
+            new InputField(InputValueKind.Date, "date")
+        ]);
 
     public override FlexiblePlaceRefList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -20,7 +33,10 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
             case JsonTokenType.String:
                 return ParseFromString(reader.GetString(), options);
             case JsonTokenType.StartArray:
-                return ReadArray(ref reader, options);
+            {
+                using var doc = JsonDocument.ParseValue(ref reader);
+                return ReadFromJsonArray(doc.RootElement, options);
+            }
             default:
                 throw new JsonException(
                     $"Unexpected token {reader.TokenType} for place reference list; use JSON array, string, or null.");
@@ -53,7 +69,8 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Report a refused place reference instead of treating the text as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
                 return null;
             }
@@ -98,42 +115,15 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
         };
     }
 
-    private static FlexiblePlaceRefList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
-    {
-        var list = new List<PlaceRefRequest>();
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-        {
-            switch (reader.TokenType)
-            {
-                case JsonTokenType.String:
-                {
-                    var seg = reader.GetString();
-                    if (string.IsNullOrWhiteSpace(seg))
-                        break;
-                    list.Add(ParsePlaceRefLine(seg)!);
-                    break;
-                }
-                case JsonTokenType.StartObject:
-                {
-                    var item = ReadPlaceRefObject(ref reader, options);
-                    if (item != null)
-                        list.Add(item);
-                    break;
-                }
-                default:
-                    reader.Skip();
-                    break;
-            }
-        }
-
-        return new FlexiblePlaceRefList { Items = list.ToArray() };
-    }
-
     private static FlexiblePlaceRefList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)
     {
         var list = new List<PlaceRefRequest>();
+        var position = 0;
         foreach (var element in array.EnumerateArray())
         {
+            position++;
+            var where = $"place reference {position}";
+            InputShape.CheckEntry(element.ValueKind, where);
             if (element.ValueKind == JsonValueKind.String)
             {
                 var segment = element.GetString();
@@ -143,6 +133,7 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
             }
             else if (element.ValueKind == JsonValueKind.Object)
             {
+                Shape.Check(element, where);
                 var item = ReadPlaceRefFromElement(element, options);
                 if (item != null)
                     list.Add(item);
@@ -150,12 +141,6 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
         }
 
         return new FlexiblePlaceRefList { Items = list.ToArray() };
-    }
-
-    private static PlaceRefRequest? ReadPlaceRefObject(ref Utf8JsonReader reader, JsonSerializerOptions options)
-    {
-        using var doc = JsonDocument.ParseValue(ref reader);
-        return ReadPlaceRefFromElement(doc.RootElement, options);
     }
 
     internal static PlaceRefRequest? ReadPlaceRefFromElement(JsonElement element, JsonSerializerOptions options)
@@ -168,7 +153,7 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
             return null;
 
         DateRequest? date = null;
-        if (element.TryGetProperty("date", out var dateEl))
+        if (JsonElementPropertyReader.FindProperty(element, "date") is { } dateEl)
         {
             if (dateEl.ValueKind == JsonValueKind.String)
                 date = AgentDateParser.ToDateRequestOrNull(dateEl.GetString(), DateComponentOrder.Iso);

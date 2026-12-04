@@ -72,6 +72,29 @@ public class McpToolArgumentTests
             Assert.EndsWith(" At $[0].primaryName.", content);
     }
 
+    [Theory]
+    [InlineData("""{"mediaHandles":["m1",{"Ref":"m2","region":[0,0,50,50]}],"tagHandles":"t1, t2","addresses":[{"City":"Novi Sad"}]}""", false,
+        "links m1 m2 | t1 t2 | Novi Sad")]
+    [InlineData("""{"mediaHandles":[{"ref":"m1","regoin":[0,0,50,50]}]}""", true,
+        "An error occurred invoking 'link_probe': Unknown field \"regoin\" in media link 1. Accepted fields: ref (handle, id)")]
+    [InlineData("""{"mediaHandles":"[{\"ref\":\"m1\",\"regoin\":[0,0,50,50]}]"}""", true,
+        "An error occurred invoking 'link_probe': Unknown field \"regoin\" in media link 1. Accepted fields: ref (handle, id)")]
+    [InlineData("""{"mediaHandles":[{"ref":"m1","attributes":[{"type":"Age","valeu":"35"}]}]}""", true,
+        "An error occurred invoking 'link_probe': Unknown field \"valeu\" in attribute 1 of media link 1.")]
+    [InlineData("""{"tagHandles":["t1",2]}""", true,
+        "An error occurred invoking 'link_probe': Handle list entry 2 must be a string or an object, not a number.")]
+    [InlineData("""{"addresses":[{"town":"Novi Sad"}]}""", true,
+        "An error occurred invoking 'link_probe': Unknown field \"town\" in address 1.")]
+    [InlineData("""{"addresses":"town: Novi Sad"}""", true,
+        "An error occurred invoking 'link_probe': Unknown address field \"town\".")]
+    public async Task McpPipeline_Explains_A_Link_It_Would_Read_Only_In_Part(string arguments, bool isError, string text)
+    {
+        var (error, content) = await CallAsync("link_probe", arguments);
+
+        Assert.Equal(isError, error);
+        Assert.StartsWith(text, content);
+    }
+
     [Fact]
     public async Task McpPipeline_Explains_An_Unsupported_Server()
     {
@@ -130,6 +153,13 @@ public class McpToolArgumentTests
         [Description("Echoes an update.")]
         public static string UpdateProbe(string identifier, string? date = null, bool? isPrivate = null, string linkMode = "replace") =>
             $"updated {identifier} {date} {isPrivate}".TrimEnd();
+
+        [McpServerTool(Name = "link_probe", ReadOnly = true)]
+        [Description("Echoes link lists.")]
+        public static string LinkProbe(
+            FlexibleMediaLinkList? mediaHandles = null, FlexibleHandleList? tagHandles = null, FlexibleAddressList? addresses = null) =>
+            $"links {string.Join(" ", mediaHandles?.Items.Select(link => link.Ref) ?? [])} | " +
+            $"{string.Join(" ", tagHandles?.Handles ?? [])} | {string.Join(" ", addresses?.Items.Select(address => address.City) ?? [])}";
 
         [McpServerTool(Name = "old_server_probe", ReadOnly = true)]
         [Description("Fails as on a server that is too old.")]

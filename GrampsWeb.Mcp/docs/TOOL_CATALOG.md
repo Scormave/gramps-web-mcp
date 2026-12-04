@@ -372,6 +372,27 @@ record of `create_records` ends with where it is:
 An error occurred invoking 'create_records': Unknown field "maidenName" in name object. Accepted fields: given (or first_name), surname, … At $[0].primaryName.
 ```
 
+The objects in list arguments are checked the same way: the links of
+`eventRefs`, `childRefs`, `mediaHandles`, `attachTo`, `personAssociations`,
+`repositoryHandles` and `enclosedBy`, the place names of `alternateNames`, the
+entries of `addresses`, `urls` and `attributes` (those of links too), the
+`{ref}` objects of the `…Handles` lists, and the `{ref}` objects in the
+`citation_list` and `note_list` of these. A field the object does not take,
+such as `regoin` for `region`, a value of the wrong kind, such as a number for
+an event role or a string for `citation_list`, a link with no `ref`, and a list
+entry that is neither a string nor an object, such as a number in
+`tagHandles`, are refused with an error that names the entry, by its place in
+the list, and lists the fields it takes, instead of being dropped while the
+rest is saved. `citation_list` on an event link is refused with a hint to cite
+the event itself: the server does not send citations on an event link. Field
+names match in any case, and `_class` is accepted, so a link copied from
+Gramps Web's JSON reads as it is. An address line with an unknown field, such
+as `"town: Novi Sad"`, is refused too.
+
+```text
+An error occurred invoking 'update_person': Unknown field "regoin" in media link 1. Accepted fields: ref (handle, id), region (rect), attributes (attribute_list), citation_list (citationList) and note_list (noteList).
+```
+
 ```text
 An error occurred invoking 'get_records': Unknown argument: extend (did you mean extended?). Parameters: identifiers (array of strings, required), objectType (string), extended (boolean).
 ```

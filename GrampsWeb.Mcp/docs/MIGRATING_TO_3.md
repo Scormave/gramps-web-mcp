@@ -245,6 +245,28 @@ attributes, addresses and links that no citation or note has; 2.x saved it
 unchecked, leaving a link to nothing. Tags have no Gramps ID, so a tag field
 takes handles only.
 
+## Fix fields that list arguments refuse
+
+2.x read only the fields it knew in the objects of list arguments and saved
+the entry without the rest: a misspelled `regoin` on a media link linked the
+whole image, an attribute with `valeu` was saved without a value, a number in
+`tagHandles` and a media link without `ref` were skipped, and `citation_list`
+on an event link was dropped. 3.0 refuses such a call before anything is
+saved, with an error that names the entry and lists the fields it takes:
+
+```text
+Unknown field "regoin" in media link 1. Accepted fields: ref (handle, id), region (rect), attributes (attribute_list), citation_list (citationList) and note_list (noteList).
+```
+
+This covers the links of `eventRefs`, `childRefs`, `mediaHandles`,
+`attachTo`, `personAssociations`, `repositoryHandles` and `enclosedBy`, the
+place names of `alternateNames`, the entries of `addresses`, `urls` and
+`attributes`, and the `{ref}` objects of the `…Handles` lists; see
+[Argument validation](TOOL_CATALOG.md#argument-validation). A 2.x call that
+sent only known fields needs no change. A saved call that is now refused lost
+that field in 2.x: correct the field the error names. To cite an event, put the
+citation in the event's own `citationHandles`.
+
 ## Confirm changes in the card
 
 In clients that show
@@ -289,7 +311,9 @@ See [Change cards](TOOL_CATALOG.md#change-cards) and
    `GRAMPS_CONFIRMATION=off` for unattended runs.
 6. Test a read (`get_records`), a `create_records` call and an
    `update_*` call on a test record before resuming automated edits, and
-   remove the test records with `undo_change`.
+   remove the test records with `undo_change`. A saved call refused for a
+   field it does not take lost that field in 2.x: correct the field the error
+   names.
 7. If an integration parses tool responses, review the replies of
    `get_records`, `create_records` and `delete_records` as well as the tool
    names.

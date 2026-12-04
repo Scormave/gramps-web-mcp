@@ -1,4 +1,6 @@
 using System.Text.Json;
+using GrampsWeb.Mcp.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using Xunit;
 
@@ -74,5 +76,33 @@ public class FlexibleHandleListTests
     {
         var json = JsonSerializer.Serialize(new FlexibleHandleList { Handles = ["p", "q"] });
         Assert.Equal("""["p","q"]""", json);
+    }
+
+    [Theory]
+    [InlineData("""["h1", 1]""", "Handle list entry 2 must be a string or an object, not a number.")]
+    [InlineData("""[["h1"]]""", "Handle list entry 1 must be a string or an object, not an array.")]
+    [InlineData("""[{"ref":"h1","role":"Primary"}]""", "Unknown field \"role\" in handle list entry 1. Accepted fields: ref (handle);")]
+    [InlineData("""[{"handle":" "}]""", "Handle list entry 1 has no \"ref\".")]
+    [InlineData("""[{"ref":5}]""", "Field \"ref\" in handle list entry 1 must be a string, not a number.")]
+    public void An_Entry_It_Would_Skip_Is_Refused(string json, string message)
+    {
+        var ex = Assert.Throws<JsonInputException>(() => Deserialize(json));
+        Assert.StartsWith(message, ex.Message);
+        ex = Assert.Throws<JsonInputException>(() => Deserialize(JsonSerializer.Serialize(json)));
+        Assert.StartsWith(message, ex.Message);
+    }
+
+    [Fact]
+    public void Known_Fields_In_Any_Case_And_The_Class_Are_Accepted()
+    {
+        var v = Deserialize("""[{"_class":"Ref","Handle":"h1"}, {"REF":"h2"}, null, "h3"]""");
+        Assert.Equal(new[] { "h1", "h2", "h3" }, v!.Handles);
+    }
+
+    [Fact]
+    public void A_Sort_List_Is_Not_Checked_As_Handles()
+    {
+        // Sort keys share the string reader; only handle list arguments are checked.
+        Assert.Null(Record.Exception(() => FlexibleHandleListJsonConverter.ParseFromString("""[1, {"key": "name"}]""")));
     }
 }

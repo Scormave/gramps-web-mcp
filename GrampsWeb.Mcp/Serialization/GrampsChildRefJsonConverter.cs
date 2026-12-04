@@ -16,11 +16,6 @@ public sealed class GrampsChildRefJsonConverter : JsonConverter<GrampsChildRef?>
     internal static readonly string[] CitationKeys = ["citation_list", "citationList"];
     internal static readonly string[] NoteKeys = ["note_list", "noteList"];
 
-    /// <summary>Every key <see cref="Read"/> takes from a child reference object; matched case-insensitively.</summary>
-    internal static readonly IReadOnlySet<string> KnownKeys = new HashSet<string>(
-        [.. RefKeys, .. FatherRelKeys, .. MotherRelKeys, .. PrivateKeys, .. CitationKeys, .. NoteKeys],
-        StringComparer.OrdinalIgnoreCase);
-
     public override GrampsChildRef? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null)

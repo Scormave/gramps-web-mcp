@@ -1,13 +1,29 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
 namespace GrampsWeb.Mcp.Serialization;
 
+/// <summary>
+/// Deserializes <see cref="FlexibleRepositoryRefList"/> from a JSON string, array, or null. A link object with
+/// another field, a field of the wrong kind or no handle is refused, as is an entry that is neither a string nor an
+/// object.
+/// </summary>
 public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<FlexibleRepositoryRefList?>
 {
     private static readonly char[] LineDelimiters = ['|', '\n', '\r'];
+
+    private static readonly InputShape LinkShape = new(
+        "ref (handle), call_number (callNumber), media_type (mediaType), note_list (noteList) and private",
+        [
+            new InputField(InputValueKind.Text, "ref", "handle") { Required = true },
+            new InputField(InputValueKind.Text, "call_number", "callNumber"),
+            new InputField(InputValueKind.Text, "media_type", "mediaType"),
+            new InputField(InputValueKind.Handles, "note_list", "noteList"),
+            new InputField(InputValueKind.Flag, "private")
+        ]);
 
     public override FlexibleRepositoryRefList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -18,7 +34,10 @@ public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<Flexi
             case JsonTokenType.String:
                 return ParseFromString(reader.GetString(), options);
             case JsonTokenType.StartArray:
-                return ReadArray(ref reader, options);
+            {
+                using var doc = JsonDocument.ParseValue(ref reader);
+                return ReadFromJsonArray(doc.RootElement, options);
+            }
             default:
                 throw new JsonException(
                     $"Unexpected token {reader.TokenType} for repository ref list; use JSON array, string, or null.");
@@ -51,7 +70,8 @@ public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<Flexi
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Report a refused link instead of treating the text as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
                 return null;
             }
@@ -94,42 +114,15 @@ public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<Flexi
         };
     }
 
-    private static FlexibleRepositoryRefList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
-    {
-        var list = new List<GrampsRepositoryRef>();
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-        {
-            switch (reader.TokenType)
-            {
-                case JsonTokenType.String:
-                {
-                    var seg = reader.GetString();
-                    if (string.IsNullOrWhiteSpace(seg))
-                        break;
-                    list.Add(ParseRepositoryRefLine(seg)!);
-                    break;
-                }
-                case JsonTokenType.StartObject:
-                {
-                    var rr = JsonSerializer.Deserialize<GrampsRepositoryRef>(ref reader, options);
-                    if (rr != null)
-                        list.Add(rr);
-                    break;
-                }
-                default:
-                    reader.Skip();
-                    break;
-            }
-        }
-
-        return new FlexibleRepositoryRefList { Items = list.ToArray() };
-    }
-
     private static FlexibleRepositoryRefList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)
     {
         var list = new List<GrampsRepositoryRef>();
+        var position = 0;
         foreach (var el in array.EnumerateArray())
         {
+            position++;
+            var where = $"repository link {position}";
+            InputShape.CheckEntry(el.ValueKind, where);
             if (el.ValueKind == JsonValueKind.String)
             {
                 var seg = el.GetString();
@@ -139,6 +132,7 @@ public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<Flexi
             }
             else if (el.ValueKind == JsonValueKind.Object)
             {
+                LinkShape.Check(el, where);
                 var rr = el.Deserialize<GrampsRepositoryRef>(options);
                 if (rr != null)
                     list.Add(rr);

@@ -1,11 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
 namespace GrampsWeb.Mcp.Serialization;
 
-/// <summary>Deserializes <see cref="FlexibleAttributeList"/> from JSON array, string, or null.</summary>
+/// <summary>
+/// Deserializes <see cref="FlexibleAttributeList"/> from JSON array, string, or null. In a tool argument an attribute
+/// object with another field or a field of the wrong kind is refused (<see cref="InputShape.Attribute"/>), as is an
+/// entry that is neither a string nor an object; <see cref="ReadElement"/> reads without that check.
+/// </summary>
 public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleAttributeList?>
 {
     private static readonly char[] LineDelimiters = ['|', '\n', '\r'];
@@ -17,9 +22,13 @@ public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleA
             case JsonTokenType.Null:
                 return null;
             case JsonTokenType.String:
-                return ParseFromString(reader.GetString(), options);
+                return ParseFromString(reader.GetString(), options, check: true);
             case JsonTokenType.StartArray:
-                return ReadArray(ref reader, options);
+            {
+                using var doc = JsonDocument.ParseValue(ref reader);
+                InputShape.CheckAttributes(doc.RootElement, null);
+                return ReadFromJsonArray(doc.RootElement, options);
+            }
             default:
                 throw new JsonException(
                     $"Unexpected token {reader.TokenType} for attribute list; use JSON array, string, or null.");
@@ -39,19 +48,21 @@ public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleA
 
     /// <summary>
     /// Reads an attribute list nested in another object, such as the attributes of an event link: null and an empty
-    /// string give null, an array or a string the attributes they hold.
+    /// string give null, an array or a string the attributes they hold. Gramps Web responses are read this way too,
+    /// so the fields are not checked here: a tool argument's link checks its attributes through its
+    /// <see cref="InputShape"/>.
     /// </summary>
     internal static GrampsAttribute[]? ReadElement(JsonElement element, JsonSerializerOptions options) =>
         element.ValueKind switch
         {
             JsonValueKind.Null or JsonValueKind.Undefined => null,
-            JsonValueKind.String => ParseFromString(element.GetString(), options)?.Items,
+            JsonValueKind.String => ParseFromString(element.GetString(), options, check: false)?.Items,
             JsonValueKind.Array => ReadFromJsonArray(element, options).Items,
             _ => throw new JsonException(
                 $"Unexpected {element.ValueKind} for attributes; use a JSON array, a string, or null.")
         };
 
-    private static FlexibleAttributeList? ParseFromString(string? s, JsonSerializerOptions options)
+    private static FlexibleAttributeList? ParseFromString(string? s, JsonSerializerOptions options, bool check)
     {
         if (string.IsNullOrWhiteSpace(s))
             return null;
@@ -64,9 +75,12 @@ public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleA
                 using var doc = JsonDocument.Parse(s);
                 if (doc.RootElement.ValueKind != JsonValueKind.Array)
                     return null;
+                if (check)
+                    InputShape.CheckAttributes(doc.RootElement, null);
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Report a refused attribute instead of treating the text as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
                 return null;
             }
@@ -107,37 +121,6 @@ public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleA
             throw new JsonException($"Attribute type cannot be empty. Line: \"{line}\"");
 
         return new GrampsAttribute { Type = type, Value = value };
-    }
-
-    private static FlexibleAttributeList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
-    {
-        var list = new List<GrampsAttribute>();
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-        {
-            switch (reader.TokenType)
-            {
-                case JsonTokenType.String:
-                {
-                    var seg = reader.GetString();
-                    if (string.IsNullOrWhiteSpace(seg))
-                        break;
-                    list.Add(ParseTypeValueLine(seg)!);
-                    break;
-                }
-                case JsonTokenType.StartObject:
-                {
-                    var attr = JsonSerializer.Deserialize<GrampsAttribute>(ref reader, options);
-                    if (attr != null)
-                        list.Add(attr);
-                    break;
-                }
-                default:
-                    reader.Skip();
-                    break;
-            }
-        }
-
-        return new FlexibleAttributeList { Items = list.ToArray() };
     }
 
     private static FlexibleAttributeList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)

@@ -1,9 +1,11 @@
 using System.Text;
 using System.Text.Json;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Serialization;
+using ModelContextProtocol;
 using Xunit;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
@@ -84,7 +86,7 @@ public class MediaRegionTests
     [Fact]
     public void Link_List_Reads_Handles_Objects_And_Rect_Alias()
     {
-        var links = Deserialize("""["m1", {"ref": "m2", "region": [10, 20, 60, 45]}, {"handle": "m3", "Rect": "0,0,100,100"}, {"id": "m4"}, "", {"region": [1, 2, 3, 4]}]""");
+        var links = Deserialize("""["m1", {"ref": "m2", "region": [10, 20, 60, 45]}, {"handle": "m3", "Rect": "0,0,100,100"}, {"id": "m4"}, ""]""");
 
         Assert.Equal(
             new[]
@@ -96,6 +98,43 @@ public class MediaRegionTests
             },
             links.Items);
         Assert.True(links.Items[2].Region!.IsWholeImage);
+    }
+
+    [Theory]
+    [InlineData("""[{"region": [1, 2, 3, 4]}]""", "Media link 1 has no \"ref\".")]
+    [InlineData("""["m1", {"ref": " ", "region": [1, 2, 3, 4]}]""", "Media link 2 has no \"ref\".")]
+    [InlineData("""["m1", 7]""", "Media link 2 must be a string or an object, not a number.")]
+    [InlineData("""[{"ref": "m1", "regoin": [1, 2, 3, 4]}]""", "Unknown field \"regoin\" in media link 1.")]
+    [InlineData("""[{"ref": "m1", "citation_list": "C0001"}]""", "Field \"citation_list\" in media link 1 must be a JSON array")]
+    [InlineData("""[{"ref": "m1", "note_list": [5]}]""", "Entry 1 in field \"note_list\" of media link 1 must be a handle or Gramps ID string, not a number.")]
+    [InlineData("""[{"ref": "m1", "attributes": [{"type": "Age", "valeu": "35"}]}]""", "Unknown field \"valeu\" in attribute 1 of media link 1.")]
+    [InlineData("""[{"ref": "m1", "attributes": "[{\"type\": \"Age\", \"valeu\": \"35\"}]"}]""", "Unknown field \"valeu\" in attribute 1 of media link 1.")]
+    [InlineData("""[{"ref": "m1", "attributes": 35}]""", "Field \"attributes\" in media link 1 must be a JSON array of attributes")]
+    public void Link_List_Refuses_A_Link_It_Would_Read_Only_In_Part(string json, string message)
+    {
+        AssertRefused(json, message);
+        AssertRefused(JsonSerializer.Serialize(json), message);
+    }
+
+    [Fact]
+    public void Link_List_Accepts_Known_Fields_In_Any_Case_And_The_Class_As_Tool_Arguments()
+    {
+        // Tool arguments are read with the MCP SDK's options, which match the attributes' fields in any case.
+        var links = JsonSerializer.Deserialize<FlexibleMediaLinkList>(
+            """[{"_class": "MediaRef", "Handle": "m1", "RECT": [0, 0, 100, 100], "CitationList": ["c1"], "noteList": [], "Attribute_List": [{"_class": "Attribute", "Type": "Age", "Value": "35"}]}]""",
+            McpJsonUtilities.DefaultOptions)!;
+
+        var link = Assert.Single(links.Items);
+        Assert.Equal("m1", link.Ref);
+        Assert.Equal(new[] { "c1" }, link.Citations);
+        Assert.Empty(link.Notes!);
+        Assert.Equal("35", Assert.Single(link.Attributes!).Value);
+    }
+
+    private static void AssertRefused(string json, string message)
+    {
+        var ex = Assert.Throws<JsonInputException>(() => Deserialize(json));
+        Assert.StartsWith(message, ex.Message);
     }
 
     [Theory]

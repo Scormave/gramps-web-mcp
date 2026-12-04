@@ -1,13 +1,28 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Requests;
 
 namespace GrampsWeb.Mcp.Serialization;
 
+/// <summary>
+/// Deserializes <see cref="FlexibleEventRefList"/> from a JSON string, array, or null. A link object with another
+/// field, a field of the wrong kind or no handle is refused, as is an entry that is neither a string nor an object.
+/// </summary>
 public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEventRefList?>
 {
     private static readonly char[] Delimiters = [',', '|', '\n', '\r'];
+
+    private static readonly InputShape LinkShape = new(
+        "ref (handle), role, note_list (noteList) and attributes (attribute_list)",
+        [
+            new InputField(InputValueKind.Text, "ref", "handle") { Required = true },
+            new InputField(InputValueKind.TypeName, "role"),
+            new InputField(InputValueKind.Handles, "note_list", "noteList"),
+            new InputField(InputValueKind.Attributes, "attributes", "attribute_list", "attributeList")
+        ],
+        CitationFieldMessage);
 
     public override FlexibleEventRefList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -18,7 +33,10 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
             case JsonTokenType.String:
                 return ParseFromString(reader.GetString(), options);
             case JsonTokenType.StartArray:
-                return ReadArray(ref reader, options);
+            {
+                using var doc = JsonDocument.ParseValue(ref reader);
+                return ReadFromJsonArray(doc.RootElement, options);
+            }
             default:
                 throw new JsonException(
                     $"Unexpected token {reader.TokenType} for event reference list; use JSON array, string, or null.");
@@ -51,7 +69,8 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Report a refused link instead of treating the text as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
                 return null;
             }
@@ -93,42 +112,23 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
             : new EventRefRequest { Ref = href, Role = role };
     }
 
-    private static FlexibleEventRefList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
-    {
-        var list = new List<EventRefRequest>();
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-        {
-            switch (reader.TokenType)
-            {
-                case JsonTokenType.String:
-                {
-                    var seg = reader.GetString();
-                    if (string.IsNullOrWhiteSpace(seg))
-                        break;
-                    list.Add(ParseEventRefLine(seg)!);
-                    break;
-                }
-                case JsonTokenType.StartObject:
-                {
-                    var item = JsonSerializer.Deserialize<EventRefRequest>(ref reader, options);
-                    if (item != null)
-                        list.Add(item);
-                    break;
-                }
-                default:
-                    reader.Skip();
-                    break;
-            }
-        }
-
-        return new FlexibleEventRefList { Items = list.ToArray() };
-    }
+    /// <summary>The MCP keeps no citations on an event link, so a citation list there gets its own message.</summary>
+    private static string? CitationFieldMessage(string name, string where) =>
+        name.Replace("_", "", StringComparison.Ordinal).ToLowerInvariant() is "citationlist" or "citations"
+            or "citationhandles"
+            ? $"Field \"{name}\" in {where}: a link to an event takes no citations here. " +
+              "Cite the event through its own citationHandles instead."
+            : null;
 
     private static FlexibleEventRefList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)
     {
         var list = new List<EventRefRequest>();
+        var position = 0;
         foreach (var element in array.EnumerateArray())
         {
+            position++;
+            var where = $"event link {position}";
+            InputShape.CheckEntry(element.ValueKind, where);
             if (element.ValueKind == JsonValueKind.String)
             {
                 var segment = element.GetString();
@@ -138,6 +138,7 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
             }
             else if (element.ValueKind == JsonValueKind.Object)
             {
+                LinkShape.Check(element, where);
                 var item = element.Deserialize<EventRefRequest>(options);
                 if (item != null)
                     list.Add(item);

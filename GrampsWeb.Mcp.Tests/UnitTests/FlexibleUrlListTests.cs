@@ -1,4 +1,6 @@
 using System.Text.Json;
+using ModelContextProtocol;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using Xunit;
 
@@ -71,5 +73,30 @@ public class FlexibleUrlListTests
     public void Missing_Colon_Throws()
     {
         Assert.Throws<JsonException>(() => Deserialize("\"bad\""));
+    }
+
+    [Theory]
+    [InlineData("""[{"type":"Web Home","url":"https://example.org"}]""", "Unknown field \"url\" in URL 1. Accepted fields: type, path, desc and private.")]
+    [InlineData("""["Web Home: https://example.org", 1]""", "URL 2 must be a string or an object, not a number.")]
+    [InlineData("""[{"type":3,"path":"https://example.org"}]""", "Field \"type\" in URL 1 must be a string, not a number.")]
+    [InlineData("""[{"path":"https://example.org","private":"no"}]""", "Field \"private\" in URL 1 must be true or false, not a string.")]
+    public void A_Url_It_Would_Read_Only_In_Part_Is_Refused(string json, string message)
+    {
+        var ex = Assert.Throws<JsonInputException>(() => Deserialize(json));
+        Assert.StartsWith(message, ex.Message);
+        ex = Assert.Throws<JsonInputException>(() => Deserialize(JsonSerializer.Serialize(json)));
+        Assert.StartsWith(message, ex.Message);
+    }
+
+    [Fact]
+    public void Known_Fields_In_Any_Case_And_The_Class_Are_Accepted_As_Tool_Arguments()
+    {
+        var v = JsonSerializer.Deserialize<FlexibleUrlList?>(
+            """[{"_class":"Url","Type":{"_class":"UrlType","string":"Web Search"},"PATH":"https://example.org","Desc":"index"}]""",
+            McpJsonUtilities.DefaultOptions)!;
+
+        Assert.Equal("Web Search", v.Items[0].Type);
+        Assert.Equal("https://example.org", v.Items[0].Path);
+        Assert.Equal("index", v.Items[0].Description);
     }
 }

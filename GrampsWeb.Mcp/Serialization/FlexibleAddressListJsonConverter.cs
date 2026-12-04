@@ -1,12 +1,35 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
 namespace GrampsWeb.Mcp.Serialization;
 
+/// <summary>
+/// Deserializes <see cref="FlexibleAddressList"/> from a JSON array, a string of address blocks, or null. An address
+/// object with another field or a field of the wrong kind is refused, as is an entry that is neither a string nor an
+/// object, and an address line with an unknown field.
+/// </summary>
 public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAddressList?>
 {
+    private static readonly InputShape AddressShape = new(
+        "street, locality, city, county, state, country, postal, phone, date, citation_list, note_list and private",
+        [
+            new InputField(InputValueKind.Text, "street"),
+            new InputField(InputValueKind.Text, "locality"),
+            new InputField(InputValueKind.Text, "city"),
+            new InputField(InputValueKind.Text, "county"),
+            new InputField(InputValueKind.Text, "state"),
+            new InputField(InputValueKind.Text, "country"),
+            new InputField(InputValueKind.Text, "postal"),
+            new InputField(InputValueKind.Text, "phone"),
+            new InputField(InputValueKind.Any, "date"),
+            new InputField(InputValueKind.HandleRefs, "citation_list"),
+            new InputField(InputValueKind.HandleRefs, "note_list"),
+            new InputField(InputValueKind.Flag, "private")
+        ]);
+
     public override FlexibleAddressList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         switch (reader.TokenType)
@@ -16,7 +39,10 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
             case JsonTokenType.String:
                 return ParseFromString(reader.GetString(), options);
             case JsonTokenType.StartArray:
-                return ReadArray(ref reader, options);
+            {
+                using var doc = JsonDocument.ParseValue(ref reader);
+                return ReadFromJsonArray(doc.RootElement, options);
+            }
             default:
                 throw new JsonException(
                     $"Unexpected token {reader.TokenType} for address list; use JSON array, string, or null.");
@@ -49,7 +75,8 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Report a refused address instead of treating the text as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
                 return null;
             }
@@ -153,7 +180,7 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
                     addr.Phone = val;
                     break;
                 default:
-                    throw new JsonException(
+                    throw new JsonInputException(
                         $"Unknown address field \"{key}\". Use: street, locality, city, county, state, postal, country, phone.");
             }
         }
@@ -161,42 +188,15 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
         return addr;
     }
 
-    private static FlexibleAddressList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
-    {
-        var list = new List<GrampsAddress>();
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-        {
-            switch (reader.TokenType)
-            {
-                case JsonTokenType.String:
-                {
-                    var seg = reader.GetString();
-                    if (string.IsNullOrWhiteSpace(seg))
-                        break;
-                    list.Add(ParseAddressBlock(seg.Trim()));
-                    break;
-                }
-                case JsonTokenType.StartObject:
-                {
-                    var a = JsonSerializer.Deserialize<GrampsAddress>(ref reader, options);
-                    if (a != null)
-                        list.Add(a);
-                    break;
-                }
-                default:
-                    reader.Skip();
-                    break;
-            }
-        }
-
-        return new FlexibleAddressList { Items = list.ToArray() };
-    }
-
     private static FlexibleAddressList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)
     {
         var list = new List<GrampsAddress>();
+        var position = 0;
         foreach (var el in array.EnumerateArray())
         {
+            position++;
+            var where = $"address {position}";
+            InputShape.CheckEntry(el.ValueKind, where);
             if (el.ValueKind == JsonValueKind.String)
             {
                 var seg = el.GetString();
@@ -206,6 +206,7 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
             }
             else if (el.ValueKind == JsonValueKind.Object)
             {
+                AddressShape.Check(el, where);
                 var a = el.Deserialize<GrampsAddress>(options);
                 if (a != null)
                     list.Add(a);
