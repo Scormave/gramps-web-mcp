@@ -96,7 +96,10 @@ environment variable.  See `McpTransportConfig` for details.
 request whose `Origin` header is not in `MCP_ALLOWED_ORIGINS`
 (`UseOriginValidation`; requests without the header pass), then optionally
 gates MCP routes with `MCP_API_KEY` via `RequireAuthorization()`; `GET /health`
-stays anonymous.
+stays anonymous. `ApiKeyAuthenticationHandler` names the client by the key's
+position in the list (`mcp-api-key-1`, …) in a `NameIdentifier` claim, which
+the SDK needs to bind stateful sessions to a user; the claim never holds the
+key.
 
 ## Configuration
 
@@ -128,8 +131,12 @@ it). Read-only mode is set only through `GRAMPS_READ_ONLY`.
   it asks. A decline without content that comes back within
   `UserConfirmation.NotShownWithin` (250 ms) is `ConfirmationAnswer.NotShown`,
   a dialog the client never showed: `when-supported` then goes ahead as without
-  elicitation, and `required` refuses. Stateless HTTP has no client
-  capabilities, so it never asks there.
+  elicitation, and `required` refuses. Stateless HTTP cannot send requests
+  to the client, even one that declares elicitation, and the SDK refuses
+  `ElicitAsync` there, so `For` reads the `McpTransportConfig` that HTTP
+  mode registers and never asks over stateless HTTP: `when-supported` goes
+  ahead, and `required` refuses with `ConfirmationAnswer.StatelessTransport`,
+  whose reply names `MCP_STATELESS`.
 - `GRAMPS_REQUIRE_USER_INTERACTION`: whether the same three tools are
   published with the `anthropic/requiresUserInteraction` tool metadata, which
   an attribute on each tool sets. With `false`, `WithGrampsToolProfile`
@@ -564,7 +571,8 @@ shows how to run the image, with a refresh token or in read-only mode.
 - **Integration tests** (`IntegrationTests/`): end-to-end formatter tests with
   realistic JSON fixtures, plus in-process MCP server tests on ASP.NET Core
   `TestServer` with a stubbed Gramps Web API (API key auth, argument checks,
-  per-call read cache) and a DI test of the User-Agent sent to Gramps Web.
+  per-call read cache, confirmation dialogs over stateless and stateful
+  HTTP) and a DI test of the User-Agent sent to Gramps Web.
 - **Fixtures** (`Fixtures/`): JSON files representing actual API responses for
   deserialization tests.
 - **Gramps Web integration tests** (`GrampsWeb.Mcp.IntegrationTests`, a
