@@ -229,6 +229,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   link to a record that does not exist; an unknown ID in `fatherHandle`,
   `motherHandle`, `placeHandle`, `sourceHandle` or `enclosedBy` was passed
   on to Gramps Web unchanged
+- A handle in the citations or notes of a name, an attribute, an
+  address or a link, such as `childRefs[0].citation_list`, was saved
+  without checking that the citation or note exists, leaving a link to
+  nothing ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)).
+  It is now looked up, and one no record has stops the call before
+  anything is saved, with a hint to leave out a record that was
+  deleted. The record's own `citationHandles` and
+  `noteHandles` still take any handle, so `linkMode: "remove"` can take
+  away a link to a citation or note that is gone
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
 

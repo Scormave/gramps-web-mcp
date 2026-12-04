@@ -112,6 +112,27 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task ChildLink_RefusesHandleOfNoCitation()
+    {
+        var child = await CreatePersonAsync("Petr", TestNames.Surname(), "male");
+        var family = await Session.CreateAsync("families", new { relationshipType = "Married", childRefs = new[] { child.Handle } });
+        // Shaped like a handle, so the tools look it up only as one.
+        const string missing = "0f9e8d7c6b5a4f3e2d1c0b9a";
+
+        var error = await Session.CallErrorAsync("update_family", new
+        {
+            identifier = family.Handle,
+            childRefs = new object[] { new { @ref = child.Handle, citation_list = new[] { missing } } },
+            linkMode = "add"
+        });
+
+        Assert.Contains($"childRefs[0].citation_list: there is no citation {missing}. Check each handle;", error);
+        Assert.EndsWith("Nothing was changed.", error);
+        var stored = await Session.CallAsync("get_records", new { identifiers = new[] { family.GrampsId } });
+        Assert.DoesNotContain("Citations on link:", stored);
+    }
+
+    [IntegrationFact]
     public async Task Names_CarryCitationsThroughUpdates()
     {
         var surname = TestNames.Surname();

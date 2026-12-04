@@ -300,6 +300,71 @@ public class LinkCitationsTests
         Assert.Null(handler.Body);
     }
 
+    // Shaped like handles, so the tools look them up only as handles.
+    private const string MissingCitation = "0f9e8d7c6b5a4f3e-cit";
+    private const string MissingNote = "0f9e8d7c6b5a4f3e-note";
+
+    [Fact]
+    public async Task UpdateFamily_Names_Child_Link_Handles_Of_No_Citation_Or_Note_And_Changes_Nothing()
+    {
+        var handler = new TreeHandler(StoredFamily,
+            missing: [$"/api/citations/{MissingCitation}?keys=handle", $"/api/notes/{MissingNote}?keys=handle"]);
+
+        var error = await Assert.ThrowsAsync<McpException>(() => FamilyTools.UpdateFamily("h-family",
+            childRefs: JsonSerializer.Deserialize<FlexibleChildRefList>(
+                $$"""[{ "ref": "h-child-1", "citation_list": ["{{MissingCitation}}"], "note_list": ["{{MissingNote}}"] }]"""),
+            client: CreateClient(handler), linkMode: "add"));
+
+        Assert.Equal($"Error: childRefs[0].citation_list: there is no citation {MissingCitation}. " +
+                     $"childRefs[0].note_list: there is no note {MissingNote}. {LinkIds.MissingHandleHint} Nothing was changed.",
+            error.Message);
+        Assert.Null(handler.Body);
+    }
+
+    [Fact]
+    public async Task UpdatePerson_Looks_Up_A_Media_Link_Citation_Handle_Only_As_A_Handle()
+    {
+        const string citation = "0a1b2c3d4e5f6a7b-cit";
+        var handler = new TreeHandler(StoredMediaPerson);
+
+        await PersonTools.UpdatePerson("h-person",
+            mediaHandles: Links($$"""[{ "ref": "h-media-1", "citation_list": ["{{citation}}"] }]"""),
+            client: CreateClient(handler), linkMode: "add");
+
+        AssertJsonEqual($$"""["h-cit-old", "{{citation}}"]""", handler.Body!["media_list"]![0]!["citation_list"]);
+        Assert.Equal([$"/api/citations/{citation}?keys=handle"],
+            handler.Requests.Where(r => r.Contains(citation, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task CreateRecords_Names_A_Name_Citation_Handle_Of_No_Citation_And_Saves_Nothing()
+    {
+        var handler = new RecordingHandler();
+
+        var error = await Assert.ThrowsAsync<McpException>(() => CreateRecordsCall.RunAsync($$"""
+            { "people": [{ "primaryName": { "given": "Ivan", "surname": "Petrov", "citation_list": ["{{MissingCitation}}"] } }] }
+            """, CreateClient(handler)));
+
+        Assert.Equal($"Error: people[0]: primaryName.citation_list: there is no citation {MissingCitation}. " +
+                     $"{LinkIds.MissingHandleHint} Nothing was saved.", error.Message);
+        Assert.Null(handler.PostBody);
+    }
+
+    [Fact]
+    public async Task UpdatePerson_Remove_Takes_Away_A_Citation_Whose_Record_Is_Gone()
+    {
+        var handler = new TreeHandler($$"""
+            { "_class": "Person", "handle": "h-person", "gramps_id": "I0302", "gender": 1,
+              "citation_list": ["{{MissingCitation}}", "h-cit-kept"] }
+            """, missing: [$"/api/citations/{MissingCitation}?keys=handle"]);
+
+        await PersonTools.UpdatePerson("h-person",
+            citationHandles: JsonSerializer.Deserialize<FlexibleHandleList>($"""["{MissingCitation}"]"""),
+            client: CreateClient(handler), linkMode: "remove");
+
+        AssertJsonEqual("""["h-cit-kept"]""", handler.Body!["citation_list"]);
+    }
+
     [Fact]
     public void Media_Sections_Show_The_Citations_And_Notes_Of_A_Link()
     {
@@ -364,10 +429,11 @@ public class LinkCitationsTests
     }
 
     /// <summary>
-    /// Answers Gramps ID lookups from <paramref name="lookups"/> (404 otherwise), every other GET with the stored
-    /// record, and records the PUT body.
+    /// Answers Gramps ID lookups from <paramref name="lookups"/> (404 otherwise), the paths in
+    /// <paramref name="missing"/> with 404, every other GET with the stored record, and records the PUT body.
     /// </summary>
-    private sealed class TreeHandler(string stored, IReadOnlyDictionary<string, string>? lookups = null) : HttpMessageHandler
+    private sealed class TreeHandler(string stored, IReadOnlyDictionary<string, string>? lookups = null,
+        IReadOnlyCollection<string>? missing = null) : HttpMessageHandler
     {
         private readonly ConcurrentQueue<string> _requests = new();
 
@@ -390,6 +456,8 @@ public class LinkCitationsTests
 
             if (path.Contains("gramps_id=", StringComparison.Ordinal))
                 return lookups?.TryGetValue(path, out var found) == true ? Json(found) : new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (missing?.Contains(path) == true)
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
 
             return Json(stored);
         }

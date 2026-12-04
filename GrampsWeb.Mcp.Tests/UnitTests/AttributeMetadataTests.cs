@@ -107,6 +107,9 @@ public class AttributeMetadataTests
                 return Json("{}");
             if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/api/people/")
                 return Json("[]");
+            // The citations and notes the attributes give by handle exist.
+            if (request.Method == HttpMethod.Get && request.RequestUri.Query == "?keys=handle")
+                return Json($$"""{"handle":"{{request.RequestUri.Segments[^1]}}"}""");
 
             Requests.Add($"{request.Method} {request.RequestUri.AbsolutePath}");
             if (request.Method != HttpMethod.Post)

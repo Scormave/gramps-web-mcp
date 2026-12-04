@@ -240,7 +240,10 @@ take Gramps IDs as well as handles: the `…Handles` lists, `eventRefs`,
 names, attributes, addresses and links. 2.x saved a Gramps ID in a link list
 as if it were a handle; a 2.x call that worked needs no change.
 An ID that no record of the field's type has now stops the call before
-anything is saved. Tags have no Gramps ID, so a tag field takes handles only.
+anything is saved. So does a handle in the citations and notes of names,
+attributes, addresses and links that no citation or note has; 2.x saved it
+unchecked, leaving a link to nothing. Tags have no Gramps ID, so a tag field
+takes handles only.
 
 ## Confirm changes in the card
 

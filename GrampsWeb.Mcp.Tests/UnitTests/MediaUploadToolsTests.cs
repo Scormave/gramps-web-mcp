@@ -356,6 +356,8 @@ public class MediaUploadToolsTests : IDisposable
         server.Objects["/api/media/h-media-000000001"] = """{"_class":"Media","handle":"h-media-000000001","gramps_id":"O0100","checksum":"0ld","desc":"Page 12"}""";
         server.Lists["/api/people/?gramps_id=I0002&pagesize=1"] = """[{"handle":"h-person","gramps_id":"I0002"}]""";
         server.Lists["/api/citations/?gramps_id=C0003&pagesize=1"] = """[{"handle":"h-citation-0000001","gramps_id":"C0003"}]""";
+        server.Lists["/api/citations/h-citation-0000001?keys=handle"] = """{"handle":"h-citation-0000001"}""";
+        server.Lists["/api/notes/h-note-00000000001?keys=handle"] = """{"handle":"h-note-00000000001"}""";
         server.Objects["/api/people/h-person"] =
             """{"_class":"Person","handle":"h-person","gramps_id":"I0002","media_list":[{"_class":"MediaRef","ref":"h-media-000000001","rect":[5,50,95,75]}]}""";
         var attachTo = LinksJson("""

@@ -10,14 +10,17 @@ namespace GrampsWeb.Mcp.Tools;
 /// so every value that is not shaped like a handle is looked up by Gramps ID in that type's collection, whatever its
 /// format or prefix, such as I0001 or S_ABC; a value no record has as its ID stays if a record has it as its handle.
 /// A field that links tags takes only handles, since tags have no Gramps ID. Handle-shaped values and <c>#key</c>
-/// values stay as they are. Collect the fields, then call <see cref="ResolveAsync"/>, which reports every value it
-/// could not resolve in one error.
+/// values stay as they are; in the citation and note lists of an object inside an argument, such as a child link,
+/// a media link, a name or an attribute, a handle is looked up as well, since nothing else would show that it names
+/// no record. Collect the fields, then call <see cref="ResolveAsync"/>, which reports every value it could not resolve
+/// in one error.
 /// </summary>
 internal sealed class LinkIds
 {
     private readonly List<Pending> _pending = [];
 
-    private sealed record Pending(string Field, string Collection, string Id, Action<string> SetHandle);
+    /// <summary>A value to look up; a handle that is only checked has no <see cref="SetHandle"/>.</summary>
+    private sealed record Pending(string Field, string Collection, string Id, Action<string>? SetHandle);
 
     /// <summary>A field holding one link: the value is replaced through <paramref name="setHandle"/>.</summary>
     public LinkIds One(string field, string? value, string collection, Action<string> setHandle)
@@ -77,7 +80,7 @@ internal sealed class LinkIds
         {
             var eventRef = refs![i];
             One(field, eventRef.Ref, "events", handle => eventRef.Ref = handle);
-            Handles($"{field}[{i}].note_list", eventRef.NoteList, "notes");
+            Inner($"{field}[{i}].note_list", eventRef.NoteList, "notes");
             Attributes($"{field}[{i}].attributes", eventRef.AttributeList);
         }
 
@@ -117,7 +120,7 @@ internal sealed class LinkIds
         {
             var repositoryRef = refs![i];
             One(field, repositoryRef.Ref, "repositories", handle => repositoryRef.Ref = handle);
-            Handles($"{field}[{i}].note_list", repositoryRef.NoteList, "notes");
+            Inner($"{field}[{i}].note_list", repositoryRef.NoteList, "notes");
         }
 
         return this;
@@ -150,7 +153,24 @@ internal sealed class LinkIds
     }
 
     private LinkIds CitationsAndNotes(string field, string[]? citations, string[]? notes) =>
-        Handles($"{field}.citation_list", citations, "citations").Handles($"{field}.note_list", notes, "notes");
+        Inner($"{field}.citation_list", citations, "citations").Inner($"{field}.note_list", notes, "notes");
+
+    /// <summary>
+    /// A list of links in an object inside an argument, replaced in place like <see cref="Handles"/>; a handle in it
+    /// must be the handle of a record of <paramref name="collection"/> too.
+    /// </summary>
+    private LinkIds Inner(string field, string[]? values, string collection)
+    {
+        Handles(field, values, collection);
+        foreach (var value in values ?? [])
+        {
+            var handle = value?.Trim();
+            if (!string.IsNullOrEmpty(handle) && !handle.StartsWith('#') && !HandleResolver.MayBeGrampsId(handle))
+                _pending.Add(new Pending(field, collection, handle, null));
+        }
+
+        return this;
+    }
 
     /// <summary>
     /// Looks up every collected value in the collection of its field and puts the handles in place. A value in the
@@ -164,6 +184,7 @@ internal sealed class LinkIds
 
         var found = new Dictionary<(string Collection, string Id), string?>();
         var problems = new List<string>();
+        var missingHandle = false;
         foreach (var pending in _pending)
         {
             var key = (pending.Collection, pending.Id);
@@ -172,24 +193,40 @@ internal sealed class LinkIds
                 handle = await FindAsync(pending.Id, pending.Collection, client);
                 found[key] = handle;
                 if (handle is null)
+                {
                     problems.Add(Problem(pending));
+                    missingHandle |= pending.SetHandle is null;
+                }
             }
 
             if (handle is not null)
-                pending.SetHandle(handle);
+                pending.SetHandle?.Invoke(handle);
         }
 
         if (problems.Count > 0)
-            throw McpToolErrors.ValidationError($"Error: {string.Join(" ", problems)} {nothingDone}");
+        {
+            var hint = missingHandle ? " " + MissingHandleHint : "";
+            throw McpToolErrors.ValidationError($"Error: {string.Join(" ", problems)}{hint} {nothingDone}");
+        }
     }
 
     /// <summary>
+    /// Follows a handle in an inner list that names no record. Such a handle may come from a stored link to a record
+    /// deleted outside Gramps Web, which removes the links to a record it deletes; the stored handle does not stop
+    /// other changes, since only the values a call sends are looked up.
+    /// </summary>
+    internal const string MissingHandleHint =
+        "Check each handle; one whose record was deleted can be left out, and a link that still names it keeps it " +
+        "until linkMode \"replace\" sends that list without it, or [].";
+
+    /// <summary>
     /// The handle of the record of <paramref name="collection"/> with this Gramps ID, or, for a value outside the
-    /// default ID format, the value itself when it is the handle of such a record; null when neither.
+    /// default ID format, the value itself when it is the handle of such a record; null when neither. A value shaped
+    /// like a handle is looked up only as a handle.
     /// </summary>
     private static async Task<string?> FindAsync(string id, string collection, GrampsApiClient client)
     {
-        if (await HandleResolver.FindHandleAsync(id, collection, client) is { } handle)
+        if (HandleResolver.MayBeGrampsId(id) && await HandleResolver.FindHandleAsync(id, collection, client) is { } handle)
             return handle;
         if (HandleResolver.LooksLikeGrampsId(id))
             return null;

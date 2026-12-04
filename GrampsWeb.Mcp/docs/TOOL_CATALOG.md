@@ -275,6 +275,21 @@ prefix belongs to when that is another one:
 Error: people[0]: noteHandles: there is no note I0012. I is the prefix of people, and noteHandles links notes. Nothing was saved.
 ```
 
+In the `citation_list` and `note_list` of an object inside an argument, such as
+a child link, a media link, a name or an attribute, and in the `note_list` of
+an event or repository link, a value shaped like a handle is looked up too, and
+one that no citation or note has stops the call the same way, with a hint to
+leave out a record that was deleted. Gramps Web removes the links to a record
+it deletes, so such a handle only stays on a link when the record was deleted
+some other way; it does not stop a call that leaves that list out, and
+`linkMode: "replace"` with the list sent without it, or `[]`, takes it away.
+The record's own `citationHandles` and `noteHandles` take any handle, so
+`linkMode: "remove"` can take away a link to a citation or note that is gone.
+
+```text
+Error: childRefs[0].citation_list: there is no citation 0f9e8d7c6b5a4f3e2d1c. Check each handle; one whose record was deleted can be left out, and a link that still names it keeps it until linkMode "replace" sends that list without it, or []. Nothing was changed.
+```
+
 A tag field takes only handles: a value that is not shaped like a handle and
 that no tag has as its handle is rejected the same way.
 
