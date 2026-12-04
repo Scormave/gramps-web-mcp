@@ -375,11 +375,12 @@ public static class SearchFormatter
             : GrampsValueFormatter.FormatName(person.PrimaryName);
     }
 
+    /// <summary>"Ivan Petrov and Maria Petrova (Married)"; a partner with an empty name is shown by Gramps ID.</summary>
     private static string BuildFamilySummary(GrampsFamily family, IReadOnlyList<string>? familyRelationTypes)
     {
         var names = new[] { family.Profile?.Father, family.Profile?.Mother }
-            .Select(partner => partner?.NameDisplay?.Trim())
-            .Where(name => !string.IsNullOrEmpty(name))
+            .Select(PersonFormatter.NameOrGrampsId)
+            .OfType<string>()
             .ToArray();
         var partners = names.Length == 0 ? "Unknown partners" : string.Join(" and ", names);
 

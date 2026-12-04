@@ -218,6 +218,22 @@ public class SearchEmbeddedObjectTests
         Assert.Contains("Family: John Smith and Jane Doe (Married)", result);
     }
 
+    [Fact]
+    public async Task FamilyPartnerWithAnEmptyNameIsShownByGrampsId()
+    {
+        using var handler = new Handler("""
+            {"handle":"h","father_handle":"father","mother_handle":"mother","type":"Married",
+             "profile":{"father":{"handle":"father","gramps_id":"I0005","name_display":""},
+                        "mother":{"name_display":"Jane Doe"}}}
+            """);
+        var result = await SearchFormatter.FormatSearchResults([new GrampsSearchHit
+        {
+            Handle = "h", ObjectType = "family",
+            Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"h","father_handle":"father","mother_handle":"mother"}""")
+        }], Client(handler));
+        Assert.Contains("Family: I0005 and Jane Doe (Married)", result);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

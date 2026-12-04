@@ -726,6 +726,17 @@ public static class PersonFormatter
         return string.IsNullOrEmpty(id) ? $"[handle: {handle.Trim()}]" : id;
     }
 
+    /// <summary>
+    /// The display name, or the Gramps ID of a person with an empty name; null for a missing person, which
+    /// profiles send as an empty object.
+    /// </summary>
+    internal static string? NameOrGrampsId(GrampsPersonProfile? person)
+    {
+        if (!string.IsNullOrWhiteSpace(person?.NameDisplay))
+            return person.NameDisplay.Trim();
+        return string.IsNullOrWhiteSpace(person?.GrampsId) ? null : person.GrampsId.Trim();
+    }
+
     /// <summary>"Ivan Petrov (I0012) [handle: h], b. 1880 in Dublin, d. 1950".</summary>
     internal static string FormatProfilePerson(GrampsPersonProfile person, string handle)
     {

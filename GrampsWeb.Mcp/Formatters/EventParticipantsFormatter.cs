@@ -33,8 +33,9 @@ public static class EventParticipantsFormatter
     }
 
     /// <summary>
-    /// "Name (I0001), Name (I0002) [Witness]"; families show as "Father and Mother (F0001)".
-    /// Primary and Family roles are implied and left out, and so is <paramref name="excludedPersonHandle"/>.
+    /// "Name (I0001), Name (I0002) [Witness]"; families show as "Father and Mother (F0001)". A person with
+    /// an empty name is shown by Gramps ID. Primary and Family roles are implied and left out, and so is
+    /// <paramref name="excludedPersonHandle"/>.
     /// </summary>
     public static string? FormatParticipants(GrampsEventParticipants? participants, string? excludedPersonHandle = null)
     {
@@ -44,20 +45,20 @@ public static class EventParticipantsFormatter
         var names = new List<string>();
         foreach (var p in participants.People ?? [])
         {
-            if (p.Person is not { } person || string.IsNullOrWhiteSpace(person.NameDisplay))
+            if (p.Person is not { } person || PersonFormatter.NameOrGrampsId(person) is not { } label)
                 continue;
             if (excludedPersonHandle != null && string.Equals(person.Handle, excludedPersonHandle, StringComparison.Ordinal))
                 continue;
-            names.Add(WithRole(WithId(person.NameDisplay.Trim(), person.GrampsId), p.Role));
+            names.Add(WithRole(string.IsNullOrWhiteSpace(person.NameDisplay) ? label : WithId(label, person.GrampsId), p.Role));
         }
 
         foreach (var f in participants.Families ?? [])
         {
             if (f.Family is not { } family)
                 continue;
-            var parents = new[] { family.Father?.NameDisplay, family.Mother?.NameDisplay }
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Select(n => n!.Trim())
+            var parents = new[] { family.Father, family.Mother }
+                .Select(PersonFormatter.NameOrGrampsId)
+                .OfType<string>()
                 .ToArray();
             var label = parents.Length > 0 ? string.Join(" and ", parents) : "Family";
             // "Family" is the usual role of a family event.

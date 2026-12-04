@@ -106,6 +106,21 @@ public class PersonExtendedFamiliesTests
     }
 
     [Fact]
+    public async Task ReadPersonExtended_Shows_A_Child_With_An_Empty_Name_By_Gramps_Id()
+    {
+        var json = PersonWithProfile.Replace("\"name_display\": \"Sidorov, Oleg\"", "\"name_display\": \"\"");
+
+        var result = (await PersonTools.ReadPersonAsync("anna-h", extended: true, client: CreateClient(new PersonHandler(json))))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains("""
+                Children (2):
+                  • I0005 [handle: son-h]
+                  • [handle: daughter-h]
+            """.Replace("\r\n", "\n"), result);
+    }
+
+    [Fact]
     public async Task ReadPersonExtended_Without_Profile_Shows_Family_Members_By_Handle()
     {
         var handler = new PersonHandler($$"""{ "handle": "anna-h", "gramps_id": "I0002", {{Extended}} }""");
