@@ -70,6 +70,28 @@ public class McpToolArgumentTests
             Assert.EndsWith(" At $[0].primaryName.", content);
     }
 
+    [Theory]
+    [InlineData("""{"attributes":"Age: 5","eventRefs":"e1::Primary","citationHandles":"c1, c2"}""", false, "lists 1 1 2")]
+    [InlineData("""{"attributes":"no colon"}""", true,
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"")]
+    [InlineData("""{"eventRefs":"::Primary"}""", true,
+        "An error occurred invoking 'list_probe': Event handle cannot be empty. Line: \"::Primary\"")]
+    [InlineData("""{"attributes":"[\"no colon\"]"}""", true,
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"")]
+    [InlineData("""{"citationHandles":"[\"c1\", \"c2\""}""", true,
+        "An error occurred invoking 'list_probe': Invalid JSON for list: ")]
+    [InlineData("""{"people":[{"key":"p","primaryName":"Anna Holm","attributes":"no colon"}]}""", true,
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"")]
+    public async Task McpPipeline_Explains_A_Wrong_List(string arguments, bool isError, string text)
+    {
+        var (error, content) = await CallAsync("list_probe", arguments);
+
+        Assert.Equal(isError, error);
+        Assert.StartsWith(text, content);
+        if (arguments.Contains("people"))
+            Assert.EndsWith(" At $[0].attributes.", content);
+    }
+
     private static async Task<(bool IsError, string? Text)> CallAsync(string tool, string arguments)
     {
         var config = new GrampsConfig("https://gramps.test", "user", "pass", "tree");
@@ -114,6 +136,12 @@ public class McpToolArgumentTests
         [Description("Echoes a name.")]
         public static string NameProbe(FlexibleGrampsName? name = null, PersonRecord[]? people = null) =>
             $"name {(name ?? people?[0].PrimaryName)?.Name.ToDisplayString()}";
+
+        [McpServerTool(Name = "list_probe", ReadOnly = true)]
+        [Description("Counts list entries.")]
+        public static string ListProbe(FlexibleAttributeList? attributes = null, FlexibleEventRefList? eventRefs = null,
+            FlexibleHandleList? citationHandles = null, PersonRecord[]? people = null) =>
+            $"lists {attributes?.Items.Length} {eventRefs?.Items.Length} {citationHandles?.Handles.Length}";
 
         [McpServerTool(Name = "update_probe")]
         [Description("Echoes an update.")]

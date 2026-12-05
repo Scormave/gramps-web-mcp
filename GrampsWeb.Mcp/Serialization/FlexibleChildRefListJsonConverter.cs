@@ -52,10 +52,10 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            // Report an unknown field instead of treating the text as no list at all.
+            // Refuse the text instead of treating it as no list at all.
             catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for child reference list: {ex.Message}", ex);
             }
         }
 
@@ -87,7 +87,7 @@ public sealed class FlexibleChildRefListJsonConverter : JsonConverter<FlexibleCh
         relType = relType.Trim();
 
         if (string.IsNullOrEmpty(href))
-            throw new JsonException($"Child handle cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Child handle cannot be empty. Line: \"{line}\"");
 
         relType = string.IsNullOrEmpty(relType) ? "Birth" : relType;
 

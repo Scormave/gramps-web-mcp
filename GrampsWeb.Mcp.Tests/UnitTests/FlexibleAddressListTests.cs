@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Serialization;
 using Xunit;
@@ -57,6 +58,6 @@ public class FlexibleAddressListTests
     public void Unknown_Key_Throws()
     {
         var json = JsonSerializer.Serialize("foo: bar");
-        Assert.Throws<JsonException>(() => Deserialize(json));
+        Assert.Throws<JsonInputException>(() => Deserialize(json));
     }
 }

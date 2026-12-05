@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
@@ -51,9 +52,10 @@ public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<Flexi
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for repository reference list: {ex.Message}", ex);
             }
         }
 
@@ -81,7 +83,7 @@ public sealed class FlexibleRepositoryRefListJsonConverter : JsonConverter<Flexi
         var parts = line.Split(':', 3, StringSplitOptions.None);
         var @ref = parts[0].Trim();
         if (string.IsNullOrEmpty(@ref))
-            throw new JsonException($"Repository ref handle cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Repository ref handle cannot be empty. Line: \"{line}\"");
 
         var callNumber = parts.Length > 1 ? parts[1].Trim() : null;
         var mediaType = parts.Length > 2 ? parts[2].Trim() : null;

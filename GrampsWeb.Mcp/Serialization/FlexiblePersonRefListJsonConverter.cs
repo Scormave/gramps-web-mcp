@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
@@ -51,9 +52,10 @@ public sealed class FlexiblePersonRefListJsonConverter : JsonConverter<FlexibleP
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for person association list: {ex.Message}", ex);
             }
         }
 
@@ -81,13 +83,13 @@ public sealed class FlexiblePersonRefListJsonConverter : JsonConverter<FlexibleP
 
         var idx = line.IndexOf("::", StringComparison.Ordinal);
         if (idx < 0)
-            throw new JsonException(
+            throw new JsonInputException(
                 $"Person association must use \"HANDLE:: relationship\" (double colon). Got: \"{line}\"");
 
         var href = line[..idx].Trim();
         var rel = line[(idx + 2)..].Trim();
         if (string.IsNullOrEmpty(href))
-            throw new JsonException($"Person handle cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Person handle cannot be empty. Line: \"{line}\"");
 
         return new GrampsPersonRef { Ref = href, Relationship = string.IsNullOrEmpty(rel) ? null : rel };
     }

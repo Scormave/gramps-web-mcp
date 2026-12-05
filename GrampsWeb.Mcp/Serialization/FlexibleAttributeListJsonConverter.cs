@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
@@ -66,9 +67,10 @@ public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleA
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for attribute list: {ex.Message}", ex);
             }
         }
 
@@ -99,12 +101,12 @@ public sealed class FlexibleAttributeListJsonConverter : JsonConverter<FlexibleA
 
         var idx = line.IndexOf(':');
         if (idx < 0)
-            throw new JsonException($"Attribute entry must use \"Type: Value\" (colon). Got: \"{line}\"");
+            throw new JsonInputException($"Attribute entry must use \"Type: Value\" (colon). Got: \"{line}\"");
 
         var type = line[..idx].Trim();
         var value = line[(idx + 1)..].Trim();
         if (string.IsNullOrEmpty(type))
-            throw new JsonException($"Attribute type cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Attribute type cannot be empty. Line: \"{line}\"");
 
         return new GrampsAttribute { Type = type, Value = value };
     }

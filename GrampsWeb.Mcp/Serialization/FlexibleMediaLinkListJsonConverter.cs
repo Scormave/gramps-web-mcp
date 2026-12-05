@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 
@@ -71,7 +72,10 @@ public sealed class FlexibleMediaLinkListJsonConverter : JsonConverter<FlexibleM
         writer.WriteEndArray();
     }
 
-    /// <summary>Whitespace-only → null (omit). Leading <c>[</c> → JSON array. Otherwise a delimiter-separated handle list.</summary>
+    /// <summary>
+    /// Whitespace-only → null (omit). Leading <c>[</c> → JSON array, refused when it is not valid JSON. Otherwise a
+    /// delimiter-separated handle list.
+    /// </summary>
     private static FlexibleMediaLinkList? ParseFromString(string? s, JsonSerializerOptions options)
     {
         if (string.IsNullOrWhiteSpace(s))
@@ -85,9 +89,10 @@ public sealed class FlexibleMediaLinkListJsonConverter : JsonConverter<FlexibleM
                 using var doc = JsonDocument.Parse(s);
                 return doc.RootElement.ValueKind == JsonValueKind.Array ? FromArray(doc.RootElement, options) : null;
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for media link list: {ex.Message}", ex);
             }
         }
 

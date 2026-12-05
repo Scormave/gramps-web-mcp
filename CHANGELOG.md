@@ -19,6 +19,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `get_timeline` a relative's event read as the person's own, without
   the relative and with the person's age; it now names the relative by
   Gramps ID with the relative's age.
+- A wrong entry in a list argument now tells the agent what is wrong.
+  An attribute without `Type: Value`, an empty handle in `eventRefs`,
+  `childRefs`, `placeRefs`, repository references or person
+  associations, an unknown address field, a URL without a type and the
+  like reached the agent only as "An error occurred invoking" with no
+  reason; the error now names the entry. A list sent as JSON text, such
+  as `"[\"Age: 5\"]"`, was taken as no list at all when an entry was
+  wrong or the text was not valid JSON, so the call went through
+  without it; such a call is now refused with the reason.
 
 ## [2.11.6] - 2026-12-04
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Dates;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Requests;
@@ -53,9 +54,10 @@ public sealed class FlexiblePlaceNameListJsonConverter : JsonConverter<FlexibleP
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for place name list: {ex.Message}", ex);
             }
         }
 
@@ -83,7 +85,7 @@ public sealed class FlexiblePlaceNameListJsonConverter : JsonConverter<FlexibleP
         lang = lang?.Trim();
 
         if (string.IsNullOrEmpty(value))
-            throw new JsonException($"Place name value cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Place name value cannot be empty. Line: \"{line}\"");
 
         return new PlaceNameRequest
         {

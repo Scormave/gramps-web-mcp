@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using Xunit;
 
@@ -55,6 +56,6 @@ public class FlexiblePersonRefListTests
     [Fact]
     public void Missing_Double_Colon_Throws()
     {
-        Assert.Throws<JsonException>(() => Deserialize("\"handle: only single colon\""));
+        Assert.Throws<JsonInputException>(() => Deserialize("\"handle: only single colon\""));
     }
 }

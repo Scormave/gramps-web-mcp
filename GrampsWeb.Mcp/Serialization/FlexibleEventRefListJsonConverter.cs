@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Requests;
 
@@ -51,9 +52,10 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for event reference list: {ex.Message}", ex);
             }
         }
 
@@ -85,7 +87,7 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
         role = role.Trim();
 
         if (string.IsNullOrEmpty(href))
-            throw new JsonException($"Event handle cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Event handle cannot be empty. Line: \"{line}\"");
 
         // The person and family tools give a bare handle their own default role (see EventRoles.CheckAsync).
         return string.IsNullOrEmpty(role)

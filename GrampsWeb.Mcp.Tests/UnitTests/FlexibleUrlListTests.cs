@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using Xunit;
 
@@ -51,6 +52,6 @@ public class FlexibleUrlListTests
     [Fact]
     public void Missing_Colon_Throws()
     {
-        Assert.Throws<JsonException>(() => Deserialize("\"bad\""));
+        Assert.Throws<JsonInputException>(() => Deserialize("\"bad\""));
     }
 }

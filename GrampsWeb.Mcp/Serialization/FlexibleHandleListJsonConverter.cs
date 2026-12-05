@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 
 namespace GrampsWeb.Mcp.Serialization;
@@ -59,7 +60,8 @@ public sealed class FlexibleHandleListJsonConverter : JsonConverter<FlexibleHand
     }
 
     /// <summary>
-    /// Whitespace-only → null (omit). Leading <c>[</c> → JSON array. Otherwise delimiter-split (one handle with no delimiters → one element).
+    /// Whitespace-only → null (omit). Leading <c>[</c> → JSON array, refused when it is not valid JSON. Otherwise
+    /// delimiter-split (one handle with no delimiters → one element).
     /// </summary>
     internal static string[]? ParseFromString(string? s)
     {
@@ -76,9 +78,10 @@ public sealed class FlexibleHandleListJsonConverter : JsonConverter<FlexibleHand
                     return null;
                 return ParseJsonArray(doc.RootElement);
             }
-            catch (JsonException)
+            // Refuse the text instead of treating it as no list at all.
+            catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for list: {ex.Message}", ex);
             }
         }
 
