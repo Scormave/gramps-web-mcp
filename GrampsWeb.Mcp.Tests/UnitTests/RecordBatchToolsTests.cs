@@ -186,6 +186,37 @@ public class RecordBatchToolsTests
     }
 
     [Fact]
+    public async Task CreateRecords_Cites_Event_Links_With_Records_Of_The_Call()
+    {
+        var handler = new TreeHandler();
+
+        var result = await CreateRecords("""
+            {
+              "sources": [{ "key": "book", "title": "Metric book 1897" }],
+              "citations": [{ "key": "cit", "sourceHandle": "#book", "page": "f. 12" }],
+              "notes": [{ "key": "why", "text": "Named as a witness in the entry." }],
+              "events": [{ "key": "wedding", "eventType": "Marriage", "date": "1897" }],
+              "people": [{ "key": "ivan", "primaryName": "Ivan Petrov",
+                           "eventRefs": [{ "ref": "#wedding", "role": "Witness", "citation_list": ["#cit"], "noteList": ["#why"] }] }],
+              "families": [{ "fatherHandle": "#ivan",
+                             "eventRefs": [{ "ref": "#wedding", "citationList": ["#cit"] }] }]
+            }
+            """, handler);
+
+        var body = handler.Body!.AsArray();
+        JsonNode Record(string type) => body.Single(o => o!["_class"]!.GetValue<string>() == type)!;
+        string Handle(string type) => Record(type)["handle"]!.GetValue<string>();
+        var witness = Record("Person")["event_ref_list"]![0]!;
+        Assert.Equal(Handle("Event"), witness["ref"]!.GetValue<string>());
+        Assert.Equal("Witness", witness["role"]!.GetValue<string>());
+        Assert.Equal(Handle("Citation"), Assert.Single(witness["citation_list"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(Handle("Note"), Assert.Single(witness["note_list"]!.AsArray())!.GetValue<string>());
+        var family = Record("Family")["event_ref_list"]![0]!;
+        Assert.Equal(Handle("Citation"), Assert.Single(family["citation_list"]!.AsArray())!.GetValue<string>());
+        Assert.DoesNotContain("Not linked from any record", result);
+    }
+
+    [Fact]
     public async Task CreateRecords_Lists_Ids_Existing_People_Linked_Back_And_What_Still_Needs_A_Link()
     {
         var handler = new TreeHandler

@@ -48,7 +48,9 @@ public sealed class PersonRecord : BatchRecord
 
     [JsonPropertyName("eventRefs")]
     [Description("Events the person takes part in: handles or #keys, each optionally with a role as \"#key::Witness\" " +
-                 "or {ref, role} (default Primary). The first Primary Birth and Death become the birth and death.")]
+                 "or {ref, role} (default Primary). The first Primary Birth and Death become the birth and death. " +
+                 "An object's citation_list and note_list (handles or #keys) cite and explain the person's part, such " +
+                 "as the entry that names a witness.")]
     public FlexibleEventRefList? EventRefs { get; init; }
 
     [JsonPropertyName("mediaHandles")]
@@ -178,7 +180,8 @@ public sealed class FamilyRecord : BatchRecord
 
     [JsonPropertyName("eventRefs")]
     [Description("Family events such as Marriage: handles or #keys, each optionally with a role as \"#key::Role\" " +
-                 "or {ref, role} (default Family).")]
+                 "or {ref, role} (default Family). An object's citation_list and note_list (handles or #keys) cite " +
+                 "and explain the family's part.")]
     public FlexibleEventRefList? EventRefs { get; init; }
 
     [JsonPropertyName("mediaHandles")]

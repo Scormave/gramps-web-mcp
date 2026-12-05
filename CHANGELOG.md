@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Citations and notes on event links: an `eventRefs` entry of the person
+  and family tools and of `create_records` takes `citation_list` and
+  `note_list` (or `citationList` and `noteList`), which cite and explain
+  one person's or family's part in an event, such as the register entry
+  that names a witness, while the event's own citations stay for
+  everyone who shares it. `create_records` takes `#key`s there. They
+  follow `linkMode` like the link's attributes: an entry without them
+  keeps the stored ones, `replace` replaces the list the entry carries
+  and `add` gives a link already there the citations and notes it
+  lacks. A person, a family and an event now show them under each link
+  as `Citations on link` and `Notes on link`; a family showed only the
+  number of notes on an event link. `note_list: []` on an event link in
+  `replace` mode now removes its notes, where before it left them.
+
 ### Fixed
 
 - A person with an empty name, which a GEDCOM import can leave, is now

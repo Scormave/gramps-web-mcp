@@ -42,6 +42,19 @@ public static class HandleListFormatter
             : string.Join("; ", items.Select(h => labels?.GetValueOrDefault(h) is { } label ? $"{label} [handle: {h}]" : $"[handle: {h}]"));
     }
 
+    /// <summary>
+    /// Appends the citations and notes of a link, such as a child's link to a family or a person's link to an event,
+    /// each list on its own indented line under the link's line and named by <paramref name="labels"/> where it has them.
+    /// </summary>
+    internal static void AppendLinkLists(StringBuilder sb, string[]? citations, string[]? notes,
+        IReadOnlyDictionary<string, string>? labels = null)
+    {
+        if (FormatInline(citations, labels) is { } cited)
+            sb.AppendLine($"    Citations on link: {cited}");
+        if (FormatInline(notes, labels) is { } explained)
+            sb.AppendLine($"    Notes on link: {explained}");
+    }
+
     /// <summary><c>  • label [handle: …]</c>, or <c>  • [handle: …]</c> when <paramref name="labels"/> does not name it.</summary>
     internal static string FormatBullet(string handle, IReadOnlyDictionary<string, string>? labels) =>
         labels?.GetValueOrDefault(handle) is { } label

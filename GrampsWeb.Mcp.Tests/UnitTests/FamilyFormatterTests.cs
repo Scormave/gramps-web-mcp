@@ -119,6 +119,27 @@ public class FamilyFormatterTests
     }
 
     [Fact]
+    public async Task ReadFamily_Shows_The_Citations_And_Notes_Of_Its_Event_Links()
+    {
+        const string link = """
+            { "ref": "marr-h", "role": "Family", "citation_list": ["cit-h"], "note_list": ["note-h"] }
+            """;
+        var withProfile = FamilyWithProfile.Replace("""{ "ref": "marr-h", "role": "Family" }""", link);
+        const string withoutProfile = $$"""{ "handle": "fam-h", "gramps_id": "F0001", "event_ref_list": [{{link}}] }""";
+
+        foreach (var json in new[] { withProfile, withoutProfile })
+        {
+            var result = (await FamilyTools.ReadFamilyAsync("fam-h", client: CreateClient(new FamilyHandler(json))))
+                .Replace("\r\n", "\n");
+
+            Assert.Contains("[handle: marr-h] role: Family\n    Citations on link: ", result);
+            Assert.Contains("[handle: cit-h]\n    Notes on link: ", result);
+            Assert.Contains("[handle: note-h]\n", result);
+            Assert.DoesNotContain("note refs", result);
+        }
+    }
+
+    [Fact]
     public async Task ReadFamily_Shows_The_Citations_And_Notes_Of_A_Child_Link()
     {
         const string json = """

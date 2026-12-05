@@ -12,7 +12,7 @@ public static class EventFormatter
     public static async Task<string> FormatEventFull(
         GrampsEvent evt,
         GrampsApiClient client,
-        IReadOnlyList<(string Handle, string? DisplayName, string Role, string? LinkAttributes)>? linkedPeople = null)
+        IReadOnlyList<(string Handle, string? DisplayName, string Role, string? LinkAttributes, string[]? LinkCitations, string[]? LinkNotes)>? linkedPeople = null)
     {
         var labelsTask = LinkedObjectLabels.LoadAsync(client,
             [
@@ -20,6 +20,8 @@ public static class EventFormatter
                 ("notes", evt.NoteList),
                 ("media", GrampsMediaRef.ToHandleStrings(evt.MediaList)),
                 ("tags", evt.TagList),
+                ("citations", linkedPeople?.SelectMany(p => p.LinkCitations ?? [])),
+                ("notes", linkedPeople?.SelectMany(p => p.LinkNotes ?? [])),
             ]);
         var typeDisplay = await GrampsDefaultTypeLabels.FormatEventTypeAsync(client, evt.Type);
         var sb = new StringBuilder();
@@ -68,6 +70,7 @@ public static class EventFormatter
                     sb.AppendLine($"  • {p.DisplayName.Trim()} [handle: {p.Handle}] role: {p.Role}{linkAttributes}");
                 else
                     sb.AppendLine($"  • [handle: {p.Handle}] role: {p.Role}{linkAttributes}");
+                HandleListFormatter.AppendLinkLists(sb, p.LinkCitations, p.LinkNotes, labels);
             }
         }
 

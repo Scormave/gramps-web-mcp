@@ -43,7 +43,7 @@ public static class EventTools
         }
     }
 
-    private static async Task<IReadOnlyList<(string Handle, string? DisplayName, string Role, string? LinkAttributes)>> CollectLinkedPeopleAsync(
+    private static async Task<IReadOnlyList<(string Handle, string? DisplayName, string Role, string? LinkAttributes, string[]? LinkCitations, string[]? LinkNotes)>> CollectLinkedPeopleAsync(
         string eventHandle,
         GrampsApiClient client)
     {
@@ -71,7 +71,7 @@ public static class EventTools
         if (handles.Count == 0)
             return [];
 
-        var result = new List<(string Handle, string? DisplayName, string Role, string? LinkAttributes)>(handles.Count);
+        var result = new List<(string Handle, string? DisplayName, string Role, string? LinkAttributes, string[]? LinkCitations, string[]? LinkNotes)>(handles.Count);
         foreach (var h in handles.OrderBy(static x => x, StringComparer.Ordinal))
         {
             string? displayName = null;
@@ -79,7 +79,9 @@ public static class EventTools
             if (person?.PrimaryName != null)
                 displayName = GrampsValueFormatter.FormatName(person.PrimaryName);
             var role = ResolveDistinctRolesForPersonEvent(person, eventHandle);
-            result.Add((h, displayName, role, ResolveLinkAttributesForPersonEvent(person, eventHandle)));
+            result.Add((h, displayName, role, ResolveLinkAttributesForPersonEvent(person, eventHandle),
+                ResolveLinkHandlesForPersonEvent(person, eventHandle, er => er.CitationList),
+                ResolveLinkHandlesForPersonEvent(person, eventHandle, er => er.NoteList)));
         }
 
         return result;
@@ -126,6 +128,21 @@ public static class EventTools
         return parts.Length == 0 ? null : string.Join("; ", parts);
     }
 
+    /// <summary>
+    /// The citations or notes, picked by <paramref name="select"/>, of a person's links to <paramref name="eventHandle"/>,
+    /// each once; null when the links have none.
+    /// </summary>
+    internal static string[]? ResolveLinkHandlesForPersonEvent(
+        GrampsPerson? person, string eventHandle, Func<GrampsEventRef, string[]?> select)
+    {
+        var handles = (person?.EventRefList ?? [])
+            .Where(er => string.Equals(er.Ref, eventHandle, StringComparison.Ordinal))
+            .SelectMany(er => select(er) ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return handles.Length == 0 ? null : handles;
+    }
+
     [McpServerTool(Title = "Create Event", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description(
         "Create a standalone event (Birth, Marriage, Residence, Census, …) with its date, place, description, citations, " +
@@ -138,8 +155,9 @@ public static class EventTools
         "A dated range such as 1890-1900 means the event happened once, some time within it; for something that " +
         "lasted, such as a Residence or Occupation, write from 1890 to 1900. A register that gives both birth and " +
         "baptism makes two events, Birth and Baptism. Citations, notes, media, tags and attributes passed here belong " +
-        "to the event and show for everyone who shares it; one participant's own details, such as their Age, go on " +
-        "that person's eventRefs entry ({ref, role, attributes:[\"Age: 65\"]}). " +
+        "to the event and show for everyone who shares it; one participant's own details, such as their Age or the " +
+        "citation of the entry that names a witness, go on that person's eventRefs entry ({ref, role, " +
+        "attributes:[\"Age: 65\"], citation_list:[\"CITATION_HANDLE\"]}). " +
         "Change an existing event with update_event. " +
         "An unknown type or unreadable date is rejected before anything is saved. " + ToolDescriptionFragments.BatchCreate + " " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
