@@ -302,11 +302,12 @@ for the same thing (`given` and `first_name`), `name` with `given`, `surname`
 or `surname_list`, `surname_list` with `surname`, `prefix`, `connector` or
 `origin_type`, those three without a surname, and an object with no name in
 it. In `surname_list`, an entry without `primary` is the primary surname only
-when it comes first and no entry says `primary: true`. An error inside a
-record of `create_records` ends with where it is:
+when it comes first and no entry says `primary: true`. The error ends with
+the argument it is in, and inside a record of `create_records` with the
+record and field:
 
 ```text
-An error occurred invoking 'create_records': Unknown field "maidenName" in name object. Accepted fields: given (or first_name), surname, … At $[0].primaryName.
+An error occurred invoking 'create_records': Unknown field "maidenName" in name object. Accepted fields: given (or first_name), surname, … At people[0].primaryName.
 ```
 
 ```text

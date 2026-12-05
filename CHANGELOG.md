@@ -28,6 +28,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as `"[\"Age: 5\"]"`, was taken as no list at all when an entry was
   wrong or the text was not valid JSON, so the call went through
   without it; such a call is now refused with the reason.
+- An error about a wrong value now names the argument it is in. A wrong
+  name object or list entry in an argument such as `attributes` or
+  `eventRefs` did not say which argument it was, and inside a record of
+  `create_records` the error pointed at `$[0].primaryName` without
+  saying which kind of record; the error now ends with
+  `At attributes.` or `At people[0].primaryName.`.
 
 ## [2.11.6] - 2026-12-04
 

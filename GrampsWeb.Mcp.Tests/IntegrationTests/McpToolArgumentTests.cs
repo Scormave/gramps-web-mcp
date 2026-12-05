@@ -55,41 +55,58 @@ public class McpToolArgumentTests
     }
 
     [Theory]
-    [InlineData("""{"name":{"first":"Федор","surnameList":[{"surname":"Пробнякин"}]}}""", false, "name Федор Пробнякин")]
+    [InlineData("""{"name":{"first":"Федор","surnameList":[{"surname":"Пробнякин"}]}}""", false, "name Федор Пробнякин", null)]
     [InlineData("""{"name":{"given":"Anna","maidenName":"Holm"}}""", true,
-        "An error occurred invoking 'name_probe': Unknown field \"maidenName\" in name object. Accepted fields: given")]
+        "An error occurred invoking 'name_probe': Unknown field \"maidenName\" in name object. Accepted fields: given", "name")]
     [InlineData("""{"people":[{"key":"p","primaryName":{"given":"Anna","maidenName":"Holm"}}]}""", true,
-        "An error occurred invoking 'name_probe': Unknown field \"maidenName\" in name object. Accepted fields: given")]
-    public async Task McpPipeline_Explains_A_Wrong_Name_Object(string arguments, bool isError, string text)
+        "An error occurred invoking 'name_probe': Unknown field \"maidenName\" in name object. Accepted fields: given",
+        "people[0].primaryName")]
+    public async Task McpPipeline_Explains_A_Wrong_Name_Object(string arguments, bool isError, string text, string? at)
     {
         var (error, content) = await CallAsync("name_probe", arguments);
 
         Assert.Equal(isError, error);
         Assert.StartsWith(text, content);
-        if (arguments.Contains("people"))
-            Assert.EndsWith(" At $[0].primaryName.", content);
+        AssertPlace(at, content);
     }
 
     [Theory]
-    [InlineData("""{"attributes":"Age: 5","eventRefs":"e1::Primary","citationHandles":"c1, c2"}""", false, "lists 1 1 2")]
+    [InlineData("""{"attributes":"Age: 5","eventRefs":"e1::Primary","citationHandles":"c1, c2"}""", false, "lists 1 1 2", null)]
     [InlineData("""{"attributes":"no colon"}""", true,
-        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"")]
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"", "attributes")]
+    [InlineData("""{"attributes":["Age: 5","no colon"]}""", true,
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"", "attributes")]
     [InlineData("""{"eventRefs":"::Primary"}""", true,
-        "An error occurred invoking 'list_probe': Event handle cannot be empty. Line: \"::Primary\"")]
+        "An error occurred invoking 'list_probe': Event handle cannot be empty. Line: \"::Primary\"", "eventRefs")]
+    // The argument that fails is named, not the first one sent.
+    [InlineData("""{"attributes":"Age: 5","eventRefs":"::Primary"}""", true,
+        "An error occurred invoking 'list_probe': Event handle cannot be empty. Line: \"::Primary\"", "eventRefs")]
     [InlineData("""{"attributes":"[\"no colon\"]"}""", true,
-        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"")]
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"", "attributes")]
     [InlineData("""{"citationHandles":"[\"c1\", \"c2\""}""", true,
-        "An error occurred invoking 'list_probe': Invalid JSON for list: ")]
+        "An error occurred invoking 'list_probe': Invalid JSON for list: ", "citationHandles")]
     [InlineData("""{"people":[{"key":"p","primaryName":"Anna Holm","attributes":"no colon"}]}""", true,
-        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"")]
-    public async Task McpPipeline_Explains_A_Wrong_List(string arguments, bool isError, string text)
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"",
+        "people[0].attributes")]
+    [InlineData("""{"people":[{"key":"p","primaryName":"Anna Holm"},{"key":"q","primaryName":"Anna Holm","attributes":"no colon"}]}""", true,
+        "An error occurred invoking 'list_probe': Attribute entry must use \"Type: Value\" (colon). Got: \"no colon\"",
+        "people[1].attributes")]
+    public async Task McpPipeline_Explains_A_Wrong_List(string arguments, bool isError, string text, string? at)
     {
         var (error, content) = await CallAsync("list_probe", arguments);
 
         Assert.Equal(isError, error);
         Assert.StartsWith(text, content);
-        if (arguments.Contains("people"))
-            Assert.EndsWith(" At $[0].attributes.", content);
+        AssertPlace(at, content);
+    }
+
+    /// <summary>The error ends with the argument it is about, and only an error says where.</summary>
+    private static void AssertPlace(string? at, string? content)
+    {
+        if (at is null)
+            Assert.DoesNotContain(" At ", content);
+        else
+            Assert.EndsWith($" At {at}.", content);
     }
 
     private static async Task<(bool IsError, string? Text)> CallAsync(string tool, string arguments)
