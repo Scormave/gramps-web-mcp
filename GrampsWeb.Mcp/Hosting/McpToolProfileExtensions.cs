@@ -72,7 +72,8 @@ internal static class McpToolProfileExtensions
                 // An argument converter that knows what is wrong, such as an unknown field in a name object.
                 catch (JsonInputException ex)
                 {
-                    throw new McpException(ex.Path is null or "$" ? ex.Message : $"{ex.Message} At {ex.Path}.");
+                    var at = ToolArgumentLocator.Locate(tool, arguments, ex) ?? (ex.Path is null or "$" ? null : ex.Path);
+                    throw new McpException(at is null ? ex.Message : $"{ex.Message} At {at}.");
                 }
                 // The server is too old for this version; tools that catch only API errors would let the SDK
                 // hide why.

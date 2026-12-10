@@ -51,7 +51,8 @@ public sealed class FlexibleHandleListJsonConverter : JsonConverter<FlexibleHand
     }
 
     /// <summary>
-    /// Whitespace-only → null (omit). Leading <c>[</c> → JSON array. Otherwise delimiter-split (one handle with no delimiters → one element).
+    /// Whitespace-only → null (omit). Leading <c>[</c> → JSON array, refused when it is not valid JSON. Otherwise
+    /// delimiter-split (one handle with no delimiters → one element).
     /// </summary>
     /// <param name="s">The text.</param>
     /// <param name="check">
@@ -73,10 +74,10 @@ public sealed class FlexibleHandleListJsonConverter : JsonConverter<FlexibleHand
                     return null;
                 return ParseJsonArray(doc.RootElement, check);
             }
-            // Report a refused entry instead of treating the text as no list at all.
+            // Refuse the text instead of treating it as no list at all.
             catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for list: {ex.Message}", ex);
             }
         }
 

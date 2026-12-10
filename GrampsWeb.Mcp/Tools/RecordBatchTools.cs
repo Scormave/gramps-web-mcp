@@ -110,8 +110,8 @@ public static class RecordBatchTools
                      "1890-1900 means the event happened once, some time within it; for something that lasted, such " +
                      "as a Residence or Occupation, write from 1890 to 1900. A register that gives both birth and " +
                      "baptism makes two events, Birth and Baptism. Citations, notes, media and attributes here show " +
-                     "for everyone who shares the event; one participant's own details, such as their age, go on " +
-                     "that person's eventRefs entry.")]
+                     "for everyone who shares the event; one participant's own details, such as their age or the " +
+                     "citation of the entry that names a witness, go on that person's eventRefs entry.")]
         EventRecord[]? events = null,
         [Description("New people, checked for duplicates as described above. A person joins a family only as a " +
                      "family's fatherHandle, motherHandle or childRefs, in this call or later with update_family.")]

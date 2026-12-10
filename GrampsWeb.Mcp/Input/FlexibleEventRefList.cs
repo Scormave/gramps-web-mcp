@@ -14,13 +14,16 @@ public sealed class FlexibleEventRefList
         "An object may carry \"attributes\" of this one participant's part, such as the age a register gives: " +
         "{\"ref\":\"…\",\"role\":\"Primary\",\"attributes\":[\"Age: 65\"]}, in the forms of the attributes argument; " +
         "their types are checked like attributes. " +
-        "JSON objects accept snake_case or camelCase list fields (note_list / noteList).";
+        "Its citation_list and note_list (citation and note handles) cite and explain this participant's part, " +
+        "such as the entry that names a witness. " +
+        "JSON objects accept snake_case or camelCase list fields (citation_list / citationList, note_list / noteList).";
 
-    /// <summary>How linkMode treats link attributes, for update tools.</summary>
+    /// <summary>How linkMode treats the attributes, citations and notes of a link, for update tools.</summary>
     public const string UpdateHint =
-        "A link given without attributes keeps the stored ones. In replace mode a link's attributes replace its stored ones " +
-        "([] removes them; one with the same type and value keeps its citations and notes); in add mode an event already " +
-        "linked takes the role given and gains the citations, notes and attributes it lacks, and a bare handle leaves it as it is.";
+        "A link given without attributes, citation_list or note_list keeps the stored ones. In replace mode each of them " +
+        "a link carries replaces its stored list ([] removes it; an attribute with the same type and value keeps its " +
+        "citations and notes); in add mode an event already linked takes the role given and gains the attributes, " +
+        "citations and notes it lacks, and a bare handle leaves it as it is.";
 
     public required EventRefRequest[] Items { get; init; }
 

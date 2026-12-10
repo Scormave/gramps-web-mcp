@@ -17,8 +17,9 @@ using Xunit;
 namespace GrampsWeb.Mcp.Tests.UnitTests;
 
 /// <summary>
-/// A child's link to a family, a link to a media object and a person's names carry citations and notes (Gramps
-/// <c>ChildRef</c>, <c>MediaRef</c> and <c>Name</c>): the tools accept them, keep them on update and show them.
+/// A child's link to a family, a link to a media object, a person's link to an event and a person's names carry
+/// citations and notes (Gramps <c>ChildRef</c>, <c>MediaRef</c>, <c>EventRef</c> and <c>Name</c>): the tools accept
+/// them, keep them on update and show them.
 /// </summary>
 public class LinkCitationsTests
 {
@@ -317,6 +318,47 @@ public class LinkCitationsTests
 
         Assert.Equal($"Error: childRefs[0].citation_list: there is no citation {MissingCitation}. " +
                      $"childRefs[0].note_list: there is no note {MissingNote}. {LinkIds.MissingHandleHint} Nothing was changed.",
+            error.Message);
+        Assert.Null(handler.Body);
+    }
+
+    private const string StoredWitness = """
+        { "_class": "Person", "handle": "h-person", "gramps_id": "I0321", "gender": 1,
+          "event_ref_list": [{ "_class": "EventRef", "ref": "h-event-1", "role": "Witness",
+                               "citation_list": ["h-cit-old"], "note_list": ["h-note-old"] }] }
+        """;
+
+    [Fact]
+    public async Task UpdatePerson_Add_Cites_A_Stored_Event_Link_By_Gramps_Id_And_Keeps_Its_Notes()
+    {
+        var handler = new TreeHandler(StoredWitness, new Dictionary<string, string>
+        {
+            ["/api/citations/?gramps_id=C0321&pagesize=1"] = """[{ "handle": "h-cit-new" }]"""
+        });
+
+        await PersonTools.UpdatePerson("h-person",
+            eventRefs: JsonSerializer.Deserialize<FlexibleEventRefList>(
+                """[{ "ref": "h-event-1", "role": "Witness", "citation_list": ["h-cit-old", "C0321"] }]"""),
+            client: CreateClient(handler), linkMode: "add");
+
+        var link = Assert.Single(handler.Body!["event_ref_list"]!.AsArray())!;
+        AssertJsonEqual("""["h-cit-old", "h-cit-new"]""", link["citation_list"]);
+        AssertJsonEqual("""["h-note-old"]""", link["note_list"]);
+    }
+
+    [Fact]
+    public async Task UpdatePerson_Names_Event_Link_Handles_Of_No_Citation_Or_Note_And_Changes_Nothing()
+    {
+        var handler = new TreeHandler(StoredWitness,
+            missing: [$"/api/citations/{MissingCitation}?keys=handle", $"/api/notes/{MissingNote}?keys=handle"]);
+
+        var error = await Assert.ThrowsAsync<McpException>(() => PersonTools.UpdatePerson("h-person",
+            eventRefs: JsonSerializer.Deserialize<FlexibleEventRefList>(
+                $$"""[{ "ref": "h-event-1", "role": "Witness", "citation_list": ["{{MissingCitation}}"], "note_list": ["{{MissingNote}}"] }]"""),
+            client: CreateClient(handler), linkMode: "add"));
+
+        Assert.Equal($"Error: eventRefs[0].citation_list: there is no citation {MissingCitation}. " +
+                     $"eventRefs[0].note_list: there is no note {MissingNote}. {LinkIds.MissingHandleHint} Nothing was changed.",
             error.Message);
         Assert.Null(handler.Body);
     }

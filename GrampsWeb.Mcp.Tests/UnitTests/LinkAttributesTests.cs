@@ -315,10 +315,97 @@ public class LinkAttributesTests
         var evt = new GrampsEvent { Handle = "e1", GrampsId = "E0001", Type = "Death" };
 
         var result = (await EventFormatter.FormatEventFull(evt, CreateClient(new TreeHandler()),
-            [("p1", "Obraztsov, Pyotr", "Primary", "Age: 65"), ("p2", null, "Informant", null)])).Replace("\r\n", "\n");
+            [("p1", "Obraztsov, Pyotr", "Primary", "Age: 65", null, null), ("p2", null, "Informant", null, null, null)])).Replace("\r\n", "\n");
 
         Assert.Contains("  • Obraztsov, Pyotr [handle: p1] role: Primary | link attributes: Age: 65\n", result);
         Assert.Contains("  • [handle: p2] role: Informant\n", result);
+    }
+
+    [Fact]
+    public async Task PersonCard_Shows_The_Citations_And_Notes_Of_Each_Event_Link()
+    {
+        var person = JsonSerializer.Deserialize<GrampsPerson>(
+            """
+            {"handle":"p1","gramps_id":"I0001",
+             "event_ref_list":[{"ref":"e1","role":"Witness","citation_list":["c1"],"note_list":["n1"]},
+                               {"ref":"e2","role":"Primary"}]}
+            """,
+            GrampsJson.Options)!;
+
+        var result = (await PersonFormatter.FormatPersonFull(person, CreateClient(new TreeHandler()))).Replace("\r\n", "\n");
+
+        Assert.Contains("[handle: e1] role: Witness\n    Citations on link: [handle: c1]\n    Notes on link: [handle: n1]\n", result);
+        Assert.Contains("[handle: e2] role: Primary\n", result);
+    }
+
+    [Fact]
+    public async Task ExtendedPerson_Shows_The_Citations_And_Notes_Of_An_Event_Link_Under_The_Event()
+    {
+        var person = JsonSerializer.Deserialize<GrampsPersonExtended>("""
+            {"handle":"p1","gramps_id":"I0001",
+             "event_ref_list":[{"ref":"census","role":"Primary","attribute_list":[{"type":"Age","value":"36"}],
+                                "citation_list":["c1"],"note_list":["n1"]}],
+             "extended":{"events":[{"handle":"census","type":"Census","date":{"modifier":0,"dateval":[0,0,1897,false]}}]}}
+            """, GrampsJson.Options)!;
+
+        var result = (await PersonFormatter.FormatPersonExtended(person, CreateClient(new TreeHandler()))).Replace("\r\n", "\n");
+
+        Assert.Contains(
+            "  • Census: 1897 [Primary] [handle: census]\n    Link attributes: Age: 36\n" +
+            "    Citations on link: [handle: c1]\n    Notes on link: [handle: n1]\n",
+            result);
+    }
+
+    [Theory]
+    [InlineData("""{"events":[{"handle":"marr","type":"Marriage","date":{"modifier":0,"dateval":[0,0,1905,false]}}]}""",
+        "  • Marriage: 1905 [Family] [handle: marr]\n")]
+    [InlineData("""{}""", "  • [handle: marr] role: Family\n")]
+    public async Task ExtendedFamily_Shows_The_Citations_And_Notes_Of_An_Event_Link(string extended, string eventLine)
+    {
+        var family = JsonSerializer.Deserialize<GrampsFamilyExtended>($$"""
+            {"handle":"f1","gramps_id":"F0001",
+             "event_ref_list":[{"ref":"marr","role":"Family","citation_list":["c-banns"],"note_list":["n1"]}],
+             "extended":{{extended}}}
+            """, GrampsJson.Options)!;
+
+        var result = (await FamilyFormatter.FormatFamilyExtended(family, CreateClient(new TreeHandler()))).Replace("\r\n", "\n");
+
+        Assert.Contains(eventLine + "    Citations on link: [handle: c-banns]\n    Notes on link: [handle: n1]\n", result);
+    }
+
+    [Fact]
+    public async Task EventCard_Shows_The_Citations_And_Notes_Of_Each_Linked_Person()
+    {
+        var evt = new GrampsEvent { Handle = "e1", GrampsId = "E0001", Type = "Marriage" };
+
+        var result = (await EventFormatter.FormatEventFull(evt, CreateClient(new TreeHandler()),
+            [("p1", "Obraztsov, Pyotr", "Witness", null, ["c1"], ["n1"]), ("p2", null, "Groom", null, null, null)]))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains(
+            "  • Obraztsov, Pyotr [handle: p1] role: Witness\n    Citations on link: [handle: c1]\n    Notes on link: [handle: n1]\n",
+            result);
+        Assert.Contains("  • [handle: p2] role: Groom\n", result);
+        Assert.DoesNotContain("[handle: p2] role: Groom\n    Citations", result);
+    }
+
+    [Fact]
+    public void LinkedPeople_Gather_The_Citations_Of_Every_Link_Of_A_Person_To_The_Event_Once()
+    {
+        var person = JsonSerializer.Deserialize<GrampsPerson>(
+            """
+            {"handle":"p1","event_ref_list":[
+              {"ref":"e1","role":"Witness","citation_list":["c1","c2"]},
+              {"ref":"e2","role":"Primary","citation_list":["c9"]},
+              {"ref":"e1","role":"Informant","citation_list":["c2","c3"],"note_list":["n1"]},
+              {"ref":"e3","role":"Primary"}]}
+            """,
+            GrampsJson.Options)!;
+
+        Assert.Equal(["c1", "c2", "c3"], EventTools.ResolveLinkHandlesForPersonEvent(person, "e1", er => er.CitationList)!);
+        Assert.Equal(["n1"], EventTools.ResolveLinkHandlesForPersonEvent(person, "e1", er => er.NoteList)!);
+        Assert.Null(EventTools.ResolveLinkHandlesForPersonEvent(person, "e3", er => er.CitationList));
+        Assert.Null(EventTools.ResolveLinkHandlesForPersonEvent(null, "e1", er => er.CitationList));
     }
 
     [Fact]

@@ -50,7 +50,7 @@ polymorphic wire shapes.
 |-------|------|-------|
 | `GrampsName` | `GrampsName.cs` | Person names; `SurnameList` → `GrampsSurname[]`, `Type` via wire-type converter, `Date` via date converter, `CitationList`, `NoteList` |
 | `GrampsSurname` | `GrampsSurname.cs` | `Surname`, `Prefix`, `Connector`, `OriginType`, `Primary` |
-| `GrampsEventRef` | in `GrampsPerson.cs` | `Ref` (handle), `Role` (wire-type), `NoteList`, `AttributeList` |
+| `GrampsEventRef` | in `GrampsPerson.cs` | `Ref` (handle), `Role` (wire-type), `CitationList`, `NoteList`, `AttributeList`; whole-type converter, which writes an empty citation or note list so a replaced link can drop them (`citation_list` is missing from the OpenAPI `EventReference`) |
 | `GrampsChildRef` | in `GrampsFamily.cs` | `Ref`, `FatherRelType` (frel), `MotherRelType` (mrel), `Private`, `CitationList`, `NoteList` (Gramps child references have no `tag_list`); whole-type converter, which writes an empty citation or note list so a replaced link can drop them |
 | `GrampsFamilyRef` | in `GrampsPerson.cs` | `Ref`, `Relationship`, `FatherRelationship`, `MotherRelationship`; whole-type converter |
 | `GrampsRepositoryRef` | `GrampsRepositoryRef.cs` | `Ref`, `CallNumber`, `MediaType`, `NoteList`; whole-type converter |
@@ -152,7 +152,7 @@ structured object.  Custom converters normalize these:
 | `GrampsFamilyRefJsonConverter` | Family ref: full object **or** plain handle string; read accepts snake_case and camelCase aliases | → `GrampsFamilyRef` |
 | `GrampsRepositoryRefJsonConverter` | Repo ref: full object **or** plain handle string; read accepts snake_case and camelCase aliases | → `GrampsRepositoryRef` |
 | `GrampsPersonRefJsonConverter` | Person association ref; read accepts `rel`/`relationship` and camelCase list fields | → `GrampsPersonRef` |
-| `GrampsEventRefJsonConverter` | Event ref; read accepts camelCase list fields and wire-type `role` objects | → `GrampsEventRef` |
+| `GrampsEventRefJsonConverter` | Event ref; read accepts snake_case and camelCase list fields (`citation_list`, `note_list`) and wire-type `role` objects | → `GrampsEventRef` |
 | `GrampsMediaRefJsonConverter` | Media ref; read accepts snake_case and camelCase aliases | → `GrampsMediaRef` |
 | `GrampsMediaRefArrayConverter` | `media_list`: full media-ref objects **or** bare handle strings | → `GrampsMediaRef[]` |
 | `GrampsDateJsonConverter` | Delegates to `GrampsDateWireCodec` | → `GrampsDate` |

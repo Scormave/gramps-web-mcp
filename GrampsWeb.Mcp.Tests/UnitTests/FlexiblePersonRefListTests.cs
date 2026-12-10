@@ -56,7 +56,7 @@ public class FlexiblePersonRefListTests
     [Fact]
     public void Missing_Double_Colon_Throws()
     {
-        Assert.Throws<JsonException>(() => Deserialize("\"handle: only single colon\""));
+        Assert.Throws<JsonInputException>(() => Deserialize("\"handle: only single colon\""));
     }
 
     [Theory]

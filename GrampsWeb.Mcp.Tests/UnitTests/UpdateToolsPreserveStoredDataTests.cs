@@ -260,6 +260,80 @@ public class UpdateToolsPreserveStoredDataTests
         AssertJsonEqual(JsonNode.Parse(notes), link["note_list"]);
     }
 
+    private const string StoredPersonWithCitedWitness = """
+        {
+          "_class": "Person", "handle": "h-person", "gramps_id": "I0100",
+          "event_ref_list": [
+            { "_class": "EventRef", "ref": "e-wedding", "role": "Witness",
+              "citation_list": ["c-old"], "note_list": ["n-old"], "private": true },
+            { "_class": "EventRef", "ref": "e-birth", "role": "Primary" }
+          ],
+          "birth_ref_index": 1, "death_ref_index": -1
+        }
+        """;
+
+    [Fact]
+    public async Task UpdatePerson_Add_Cites_Stored_And_New_Event_Links_And_Keeps_The_Rest()
+    {
+        var handler = new StoredObjectHandler(StoredPersonWithCitedWitness);
+
+        await PersonTools.UpdatePerson("h-person",
+            eventRefs: Deserialize<FlexibleEventRefList>("""
+                [{ "ref": "e-wedding", "role": "Witness", "citation_list": ["c-old", "c-new"], "note_list": ["n-new"] },
+                 { "ref": "e-baptism", "role": "Godparent", "citationList": ["c-third"] }]
+                """),
+            client: CreateClient(handler), linkMode: "add");
+
+        var refs = handler.Body!["event_ref_list"]!.AsArray();
+        Assert.Equal(3, refs.Count);
+        AssertJsonEqual(Parse("""
+            { "_class": "EventRef", "ref": "e-wedding", "role": "Witness",
+              "citation_list": ["c-old", "c-new"], "note_list": ["n-old", "n-new"], "private": true }
+            """), refs[0]);
+        AssertJsonEqual(Parse("""{ "_class": "EventRef", "ref": "e-birth", "role": "Primary" }"""), refs[1]);
+        Assert.Equal("e-baptism", refs[2]!["ref"]!.GetValue<string>());
+        Assert.Equal("Godparent", refs[2]!["role"]!.GetValue<string>());
+        AssertJsonEqual(JsonNode.Parse("""["c-third"]"""), refs[2]!["citation_list"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "ref": "e-wedding", "role": "Witness" }""", """["c-old"]""", """["n-old"]""")]
+    [InlineData("""{ "ref": "e-wedding", "role": "Witness", "citation_list": [] }""", "[]", """["n-old"]""")]
+    [InlineData("""{ "ref": "e-wedding", "role": "Witness", "citationList": ["c-new"], "noteList": [] }""", """["c-new"]""", "[]")]
+    public async Task UpdatePerson_Replace_Keeps_Event_Link_Citations_And_Notes_Unless_The_Link_Sends_Its_Own(
+        string link, string citations, string notes)
+    {
+        var handler = new StoredObjectHandler(StoredPersonWithCitedWitness);
+
+        await PersonTools.UpdatePerson("h-person",
+            eventRefs: Deserialize<FlexibleEventRefList>($"""[{link}, "e-birth"]"""),
+            client: CreateClient(handler), linkMode: "replace");
+
+        var stored = handler.Body!["event_ref_list"]![0]!;
+        Assert.True(stored["private"]!.GetValue<bool>());
+        AssertJsonEqual(JsonNode.Parse(citations), stored["citation_list"]);
+        AssertJsonEqual(JsonNode.Parse(notes), stored["note_list"]);
+    }
+
+    [Fact]
+    public async Task UpdateFamily_Add_Cites_A_Stored_Event_Link()
+    {
+        var handler = new StoredObjectHandler("""
+            {
+              "_class": "Family", "handle": "h-family", "gramps_id": "F0100",
+              "event_ref_list": [{ "_class": "EventRef", "ref": "e-marriage", "role": "Family", "note_list": ["n-old"] }]
+            }
+            """);
+
+        await FamilyTools.UpdateFamily("h-family",
+            eventRefs: Deserialize<FlexibleEventRefList>("""[{ "ref": "e-marriage", "citation_list": ["c-banns"] }]"""),
+            client: CreateClient(handler), linkMode: "add");
+
+        AssertJsonEqual(JsonNode.Parse("""
+            [{ "_class": "EventRef", "ref": "e-marriage", "role": "Family", "note_list": ["n-old"], "citation_list": ["c-banns"] }]
+            """), handler.Body!["event_ref_list"]);
+    }
+
     [Fact]
     public async Task UpdateNote_Same_Text_Keeps_Styling_And_Links()
     {

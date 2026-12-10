@@ -114,13 +114,14 @@ update_family(identifier: "FAMILY_HANDLE", childRefs: ["CHILD_HANDLE"], linkMode
 order. A link that is already stored takes the fields the call sends for it
 (role, `frel` and `mrel`, call number, media type, date, region) and gains the
 citations, notes and attributes it lacks, such as a citation on a child's link
-to the family; everything else on it stays. So the
-second example above makes the person a witness of an event they are already
-linked to, and keeps that link's citations and notes. A bare handle changes
-nothing on a stored link: the default role of an event (`Primary`, `Family` for
-families) and the `Birth` relations of a child apply only to a new link. When a
-handle is linked more than once, a link object with a role updates the stored
-link with that role first, otherwise the first one the call has not updated.
+to the family or on a witness's link to an event; everything else on it stays.
+So the second example above makes the person a witness of an event they are
+already linked to, and keeps that link's citations and notes. A bare handle
+changes nothing on a stored link: the default role of an event (`Primary`,
+`Family` for families) and the `Birth` relations of a child apply only to a new
+link. When a handle is linked more than once, a link object with a role
+updates the stored link with that role first, otherwise the first one the call
+has not updated.
 
 `remove` removes all references matching a supplied handle, regardless of role
 or other metadata; missing handles are harmless. Omitted lists stay unchanged;
@@ -215,8 +216,17 @@ ones, `[]` removes them in `replace` mode, and `add` mode (and always
 `attachTo`) gives a link already there the ones it lacks. Records list them
 under the link as `Citations on link` and `Notes on link`.
 
+An event link carries citations and notes of its own too: `citation_list` and
+`note_list` (or `citationList` and `noteList`) on an `eventRefs` entry, with
+citation and note handles or Gramps IDs and in `create_records` also `"#key"`,
+cite and explain that person's or family's part in the event, such as the
+register entry that names a witness, while the event's own citations stay for
+everyone who shares it. They follow the same rule, and an event shows them
+under each person who took part.
+
 ```text
 update_person(identifier: "PERSON_HANDLE", eventRefs: [{"ref": "EVENT_HANDLE", "role": "Primary", "attributes": ["Age: 65"]}], linkMode: "add")
+update_person(identifier: "PERSON_HANDLE", eventRefs: [{"ref": "EVENT_HANDLE", "role": "Witness", "citation_list": ["C0001"]}], linkMode: "add")
 upload_media(filePath: "page12.jpg", attachTo: [{"ref": "C0001", "region": [5, 50, 95, 75], "attributes": ["Description: entry 14"]}])
 upload_media(filePath: "page12.jpg", attachTo: [{"ref": "I0001", "region": [5, 50, 95, 75], "citation_list": ["C0001"]}])
 ```
@@ -365,11 +375,12 @@ for the same thing (`given` and `first_name`), `name` with `given`, `surname`
 or `surname_list`, `surname_list` with `surname`, `prefix`, `connector` or
 `origin_type`, those three without a surname, and an object with no name in
 it. In `surname_list`, an entry without `primary` is the primary surname only
-when it comes first and no entry says `primary: true`. An error inside a
-record of `create_records` ends with where it is:
+when it comes first and no entry says `primary: true`. The error ends with
+the argument it is in, and inside a record of `create_records` with the
+record and field:
 
 ```text
-An error occurred invoking 'create_records': Unknown field "maidenName" in name object. Accepted fields: given (or first_name), surname, … At $[0].primaryName.
+An error occurred invoking 'create_records': Unknown field "maidenName" in name object. Accepted fields: given (or first_name), surname, … At people[0].primaryName.
 ```
 
 The objects in list arguments are checked the same way: the links of
@@ -1031,11 +1042,13 @@ handle: a citation's `sourceHandle`, an event's `citationHandles` or
 `placeHandle`, a person's `eventRefs` (`"#birth"`, `"#marriage::Witness"`), a
 family's `fatherHandle`, `motherHandle`, `childRefs` and `eventRefs`, a
 source's `repositoryHandles`, a place's `enclosedBy`, any record's
-`tagHandles`. Existing records are linked by handle or Gramps ID, tags by
-handle only; see [Identifiers and errors](#identifiers-and-errors). A `"#key"`
-must name a record of the call of the class the field links to. Media is not
-created here, so `mediaHandles` takes existing media only: upload the file
-first with `upload_media`.
+`tagHandles`, and the `citation_list` and `note_list` of a name, an attribute
+or a link, such as an event link. Existing records are linked by handle or
+Gramps ID, tags by handle only; see
+[Identifiers and errors](#identifiers-and-errors). A `"#key"` must name a
+record of the call of the class the field links to. Media is not created here,
+so `mediaHandles` takes existing media only: upload the file first with
+`upload_media`.
 
 A new tag is checked like in `update_tag`: a name another tag of the tree or
 of the call already has, ignoring case, stops the call before saving, and the
@@ -1189,8 +1202,9 @@ it); for something that lasted, such as a Residence or Occupation, write `from
 1890 to 1900`. A register that gives both birth and baptism makes two events,
 Birth and Baptism. Citations, notes, media, tags and attributes passed here
 belong to the event and show for everyone who shares it; one participant's own
-details, such as their Age, go in the `attributes` of that person's
-`eventRefs` entry; see [Link attributes](#link-attributes).
+details, such as their Age or the citation of the entry that names a
+witness, go on that person's `eventRefs` entry (`attributes`, `citation_list`);
+see [Link attributes](#link-attributes).
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
@@ -1213,7 +1227,7 @@ Gramps.
 | `primaryName` | `FlexibleGrampsName?` | yes | — | Primary name: a string or a name object; see [Argument validation](#argument-validation) for its fields |
 | `gender` | `string` | no | `"Unknown"` | Female, Male, or Unknown |
 | `alternateNames` | `FlexibleAlternateNameList?` | no | — | Alternate names |
-| `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs by handle or Gramps ID, with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Primary`); an object may carry the link's own `attributes`, such as an Age; see [Link attributes](#link-attributes) |
+| `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs by handle or Gramps ID, with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Primary`); an object may carry the link's own `attributes`, such as an Age, and `citation_list` and `note_list` (handles, Gramps IDs or `"#key"`), such as the entry that names a witness; see [Link attributes](#link-attributes) |
 | `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects to show part of an image or describe the link; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `citationHandles` | `FlexibleHandleList?` | no | — | Citation handles or Gramps IDs |
 | `noteHandles` | `FlexibleHandleList?` | no | — | Note handles or Gramps IDs |
@@ -1238,7 +1252,7 @@ does not exist, so nothing is saved. Children keep the order given in
 | `motherHandle` | `string?` | no | — | Mother: handle or Gramps ID, or `"#key"` of a person of the call |
 | `relationshipType` | `string?` | no | `"Unknown"` | Married, Unmarried, Civil Union, Unknown; Unknown by default, as in Gramps, so pass Married when a source records the marriage |
 | `childRefs` | `FlexibleChildRefList?` | no | — | Child refs by handle or Gramps ID (`{ref, frel, mrel, citation_list, note_list}` or `"HANDLE::RelType"`; default: `Birth`, sets both `frel`/`mrel`); relations are checked against `child_reference_types`; `citation_list` and `note_list` (handles, Gramps IDs or `"#key"`) cite and explain the child's link to the family, such as an adoption record; any other field, such as `tag_list` (a child's link has no tags), is refused |
-| `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs by handle or Gramps ID, with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Family`); an object may carry the link's own `attributes`; see [Link attributes](#link-attributes) |
+| `eventRefs` | `FlexibleEventRefList?` | no | — | Event refs by handle or Gramps ID, with role metadata (`{ref, role}` or `"HANDLE::Role"`, default role: `Family`); an object may carry the link's own `attributes`, `citation_list` and `note_list`; see [Link attributes](#link-attributes) |
 | `mediaHandles` | `FlexibleMediaLinkList?` | no | — | Media handles or Gramps IDs, or `{ref, region, attributes, citation_list, note_list}` objects; see [Image regions](#image-regions) and [Link attributes](#link-attributes) |
 | `citationHandles`, `noteHandles`, `tagHandles` | `FlexibleHandleList?` | no | — | Handles or Gramps IDs; tags by handle |
 | `attributes` | `FlexibleAttributeList?` | no | — | Attributes, each with optional citations, notes and private flag |

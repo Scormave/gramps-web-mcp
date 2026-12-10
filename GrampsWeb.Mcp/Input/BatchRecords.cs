@@ -56,7 +56,9 @@ public sealed class PersonRecord : BatchRecord
                  "or {ref, role} (default Primary). The first Birth and the first Death in the Primary role become the " +
                  "person's birth and death; in another role, such as Godparent, the event is only linked. A role must be a " +
                  "standard Gramps one or a custom one the tree already uses. The person's own details from the record, such " +
-                 "as the age a register gives, go on the entry: {\"ref\": \"#burial\", \"attributes\": [\"Age: 65\"]}.")]
+                 "as the age a register gives, go on the entry: {\"ref\": \"#burial\", \"attributes\": [\"Age: 65\"]}. " +
+                 "An object's citation_list and note_list (handles, Gramps IDs or #keys) cite and explain the person's " +
+                 "part, such as the entry that names a witness.")]
     public FlexibleEventRefList? EventRefs { get; init; }
 
     [JsonPropertyName("mediaHandles")]
@@ -191,7 +193,8 @@ public sealed class FamilyRecord : BatchRecord
     [JsonPropertyName("eventRefs")]
     [Description("Family events such as Marriage or Divorce: handles, Gramps IDs or #keys, each optionally with a role as " +
                  "\"#key::Role\" or {ref, role}. The default Family role makes Gramps show the family among the " +
-                 "event's participants.")]
+                 "event's participants. An object's citation_list and note_list (handles, Gramps IDs or #keys) cite and " +
+                 "explain the family's part.")]
     public FlexibleEventRefList? EventRefs { get; init; }
 
     [JsonPropertyName("mediaHandles")]

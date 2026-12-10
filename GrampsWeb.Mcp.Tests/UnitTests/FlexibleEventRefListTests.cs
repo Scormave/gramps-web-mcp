@@ -1,7 +1,7 @@
 using System.Text.Json;
-using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
+using GrampsWeb.Mcp.Models;
 using Xunit;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
@@ -99,6 +99,47 @@ public class FlexibleEventRefListTests
         Assert.Equal(new[] { "n1" }, v!.Items[0].NoteList);
     }
 
+    [Theory]
+    [InlineData("""[{"ref":"h1","role":"Witness","citation_list":["c1"],"note_list":["n1"]}]""")]
+    [InlineData("""[{"ref":"h1","role":"Witness","citationList":["c1"],"noteList":["n1"]}]""")]
+    public void Json_Object_Reads_Citations_And_Notes_Of_The_Link(string json)
+    {
+        var link = Assert.Single(Deserialize(json)!.Items);
+        Assert.Equal(["c1"], link.CitationList!);
+        Assert.Equal(["n1"], link.NoteList!);
+    }
+
+    [Fact]
+    public void An_Empty_Citation_Or_Note_List_Stays_Empty_And_A_Missing_One_Stays_Null()
+    {
+        var link = Assert.Single(Deserialize("""[{"ref":"h1","citation_list":[]}]""")!.Items);
+        Assert.Equal([], link.CitationList!);
+        Assert.Null(link.NoteList);
+    }
+
+    [Fact]
+    public void Writes_An_Empty_Citation_Or_Note_List_And_Leaves_Out_A_Missing_One()
+    {
+        var link = Assert.Single(Deserialize("""[{"ref":"h1","role":"Witness","citation_list":[]}]""")!.Items);
+
+        var json = JsonSerializer.Serialize(link);
+
+        Assert.Contains("\"citation_list\":[]", json);
+        Assert.DoesNotContain("note_list", json);
+    }
+
+    [Fact]
+    public void A_Stored_Event_Link_Keeps_Its_Citations_And_Notes_Through_The_Model()
+    {
+        var link = JsonSerializer.Deserialize<GrampsEventRef>(
+            """{"ref":"h1","role":"Witness","citation_list":["c1"],"note_list":["n1"]}""")!;
+
+        Assert.Equal(["c1"], link.CitationList!);
+        Assert.Equal(
+            """{"ref":"h1","role":"Witness","citation_list":["c1"],"note_list":["n1"]}""",
+            JsonSerializer.Serialize(link));
+    }
+
     [Fact]
     public void Empty_String_Yields_Null()
     {
@@ -107,7 +148,7 @@ public class FlexibleEventRefListTests
 
     [Theory]
     [InlineData("""[{"ref":"e1","rol":"Primary"}]""", "Unknown field \"rol\" in event link 1. Accepted fields: ref (handle), role,")]
-    [InlineData("""[{"ref":"e1","citation_list":["c1"]}]""", "Field \"citation_list\" in event link 1: a link to an event takes no citations here.")]
+    [InlineData("""[{"ref":"e1","citation_list":"c1"}]""", "Field \"citation_list\" in event link 1 must be a JSON array")]
     [InlineData("""[{"role":"Primary"}]""", "Event link 1 has no \"ref\".")]
     [InlineData("""["e1", 3]""", "Event link 2 must be a string or an object, not a number.")]
     [InlineData("""[{"ref":"e1","role":7}]""", "Field \"role\" in event link 1 must be a string, not a number.")]

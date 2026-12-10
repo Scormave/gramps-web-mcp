@@ -75,10 +75,10 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            // Report a refused address instead of treating the text as no list at all.
+            // Refuse the text instead of treating it as no list at all.
             catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for address list: {ex.Message}", ex);
             }
         }
 
@@ -125,7 +125,7 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
     {
         block = block.Trim();
         if (string.IsNullOrEmpty(block))
-            throw new JsonException("Empty address block.");
+            throw new JsonInputException("Empty address block.");
 
         var lines = block.Split('\n')
             .Select(l => l.TrimEnd('\r').Trim())
@@ -133,7 +133,7 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
             .ToArray();
 
         if (lines.Length == 0)
-            throw new JsonException("Empty address block.");
+            throw new JsonInputException("Empty address block.");
 
         var addr = new GrampsAddress();
 
@@ -146,7 +146,7 @@ public sealed class FlexibleAddressListJsonConverter : JsonConverter<FlexibleAdd
         foreach (var line in lines)
         {
             if (!IsKeyedAddressLine(line))
-                throw new JsonException($"Expected \"field: value\" address line, got: \"{line}\"");
+                throw new JsonInputException($"Expected \"field: value\" address line, got: \"{line}\"");
 
             var idx = line.IndexOf(':');
             var key = line[..idx].Trim().ToLowerInvariant();

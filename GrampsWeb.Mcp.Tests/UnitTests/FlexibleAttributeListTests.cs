@@ -82,7 +82,7 @@ public class FlexibleAttributeListTests
     [Fact]
     public void Missing_Colon_Throws()
     {
-        Assert.Throws<JsonException>(() => Deserialize("""["no colon here"]"""));
+        Assert.Throws<JsonInputException>(() => Deserialize("""["no colon here"]"""));
     }
 
     [Theory]

@@ -17,6 +17,10 @@ public class GrampsEventRef
     [JsonConverter(typeof(GrampsWireTypeStringConverter))]
     public string? Role { get; set; }
 
+    /// <summary>Citations of this person's or family's part in the event, such as the entry that names a witness.</summary>
+    [JsonPropertyName("citation_list")]
+    public string[]? CitationList { get; set; }
+
     [JsonPropertyName("note_list")]
     public string[]? NoteList { get; set; }
 

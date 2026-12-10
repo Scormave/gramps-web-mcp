@@ -564,8 +564,10 @@ change besides `handle` and `linkMode` is refused, since clients drop unknown ar
 the server sees them and the update would otherwise save the record unchanged. Empty link lists
 count as no field unless `linkMode` is `replace`, the only mode in which `[]` clears a list.
 An argument converter that knows what is wrong with a value, such as an unknown field in a name
-object, throws `JsonInputException`; the filter returns its message, with the JSON path when the
-value sits inside another argument (`At $[0].primaryName.` in `create_records`).
+object, throws `JsonInputException`; the filter returns its message and where the value is
+(`At attributes.`, `At people[0].primaryName.` in `create_records`). The SDK binds each argument
+on its own, so the exception's path starts at the argument's value; `ToolArgumentLocator` finds
+the argument by binding the call's arguments again with the tool method's parameter types.
 
 ## Deployment
 

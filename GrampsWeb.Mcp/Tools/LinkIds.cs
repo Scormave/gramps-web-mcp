@@ -11,9 +11,9 @@ namespace GrampsWeb.Mcp.Tools;
 /// format or prefix, such as I0001 or S_ABC; a value no record has as its ID stays if a record has it as its handle.
 /// A field that links tags takes only handles, since tags have no Gramps ID. Handle-shaped values and <c>#key</c>
 /// values stay as they are; in the citation and note lists of an object inside an argument, such as a child link,
-/// a media link, a name or an attribute, a handle is looked up as well, since nothing else would show that it names
-/// no record. Collect the fields, then call <see cref="ResolveAsync"/>, which reports every value it could not resolve
-/// in one error.
+/// an event link, a media link, a name or an attribute, a handle is looked up as well, since nothing else would show
+/// that it names no record. Collect the fields, then call <see cref="ResolveAsync"/>, which reports every value it
+/// could not resolve in one error.
 /// </summary>
 internal sealed class LinkIds
 {
@@ -73,14 +73,14 @@ internal sealed class LinkIds
         return this;
     }
 
-    /// <summary>Events with the notes and attributes of each part.</summary>
+    /// <summary>Events with the citations, notes and attributes of each part.</summary>
     public LinkIds EventRefs(string field, EventRefRequest[]? refs)
     {
         for (var i = 0; i < (refs?.Length ?? 0); i++)
         {
             var eventRef = refs![i];
             One(field, eventRef.Ref, "events", handle => eventRef.Ref = handle);
-            Inner($"{field}[{i}].note_list", eventRef.NoteList, "notes");
+            CitationsAndNotes($"{field}[{i}]", eventRef.CitationList, eventRef.NoteList);
             Attributes($"{field}[{i}].attributes", eventRef.AttributeList);
         }
 

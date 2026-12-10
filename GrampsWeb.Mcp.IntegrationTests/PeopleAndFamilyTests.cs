@@ -182,6 +182,62 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task EventLink_CarriesCitationsAndNotes()
+    {
+        var surname = TestNames.Surname();
+        var groom = await CreatePersonAsync("Ivan", surname, "male");
+        var entry = await CreateCitationAsync("f. 12");
+        var margin = await CreateCitationAsync("f. 12v");
+        var note = await Session.CreateAsync("notes", new { text = TestNames.Unique("witness") });
+        var wedding = await Session.CreateAsync("events", new { eventType = "Marriage", date = "1897" });
+
+        var witness = await Session.CreateAsync("people", new
+        {
+            primaryName = new { first = "Petr", surname },
+            gender = "male",
+            eventRefs = new object[]
+            {
+                new { @ref = wedding.Handle, role = "Witness", citation_list = new[] { entry.GrampsId }, note_list = new[] { note.GrampsId } }
+            }
+        });
+        var family = await Session.CreateAsync("families", new
+        {
+            fatherHandle = groom.Handle,
+            eventRefs = new object[] { new { @ref = wedding.Handle, role = "Family", citationList = new[] { entry.Handle } } }
+        });
+
+        var person = await Session.CallAsync("get_records", new { identifiers = new[] { witness.GrampsId } });
+        Assert.Matches($@"Citations on link: .*\[handle: {entry.Handle}\]", person);
+        Assert.Matches($@"Notes on link: .*\[handle: {note.Handle}\]", person);
+        var shownFamily = await Session.CallAsync("get_records", new { identifiers = new[] { family.GrampsId } });
+        Assert.Matches($@"Citations on link: .*\[handle: {entry.Handle}\]", shownFamily);
+        var shownEvent = await Session.CallAsync("get_records", new { identifiers = new[] { wedding.GrampsId } });
+        Assert.Matches($@"Citations on link: .*\[handle: {entry.Handle}\]", shownEvent);
+        Assert.Matches($@"Notes on link: .*\[handle: {note.Handle}\]", shownEvent);
+
+        // Add mode, the default: the stored link stays and gains the citation it lacks.
+        await Session.CallAsync("update_person", new
+        {
+            identifier = witness.Handle,
+            eventRefs = new object[] { new { @ref = wedding.Handle, role = "Witness", citation_list = new[] { margin.GrampsId } } }
+        });
+        var added = await Session.CallAsync("get_records", new { identifiers = new[] { witness.GrampsId } });
+        Assert.Matches($@"Citations on link: .*\[handle: {entry.Handle}\].*\[handle: {margin.Handle}\]", added);
+        Assert.Matches($@"Notes on link: .*\[handle: {note.Handle}\]", added);
+
+        // Replace mode: a link without citation_list keeps its citations, and note_list [] removes the notes.
+        await Session.CallAsync("update_person", new
+        {
+            identifier = witness.Handle,
+            eventRefs = new object[] { new { @ref = wedding.Handle, role = "Witness", note_list = Array.Empty<string>() } },
+            linkMode = "replace"
+        });
+        var replaced = await Session.CallAsync("get_records", new { identifiers = new[] { witness.GrampsId } });
+        Assert.Matches($@"Citations on link: .*\[handle: {entry.Handle}\].*\[handle: {margin.Handle}\]", replaced);
+        Assert.DoesNotContain("Notes on link:", replaced);
+    }
+
+    [IntegrationFact]
     public async Task ChildLink_WithTags_IsRefusedBeforeWriting()
     {
         var surname = TestNames.Surname();

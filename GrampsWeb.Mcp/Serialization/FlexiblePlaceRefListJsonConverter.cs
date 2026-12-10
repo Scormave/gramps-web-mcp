@@ -69,10 +69,10 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            // Report a refused place reference instead of treating the text as no list at all.
+            // Refuse the text instead of treating it as no list at all.
             catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for place reference list: {ex.Message}", ex);
             }
         }
 
@@ -104,7 +104,7 @@ public sealed class FlexiblePlaceRefListJsonConverter : JsonConverter<FlexiblePl
         dateText = dateText?.Trim();
 
         if (string.IsNullOrEmpty(href))
-            throw new JsonException($"Place handle cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Place handle cannot be empty. Line: \"{line}\"");
 
         return new PlaceRefRequest
         {

@@ -43,7 +43,7 @@ public static class EventTools
         }
     }
 
-    private static async Task<IReadOnlyList<(string Handle, string? DisplayName, string Role, string? LinkAttributes)>> CollectLinkedPeopleAsync(
+    private static async Task<IReadOnlyList<(string Handle, string? DisplayName, string Role, string? LinkAttributes, string[]? LinkCitations, string[]? LinkNotes)>> CollectLinkedPeopleAsync(
         string eventHandle,
         GrampsApiClient client)
     {
@@ -71,7 +71,7 @@ public static class EventTools
         if (handles.Count == 0)
             return [];
 
-        var result = new List<(string Handle, string? DisplayName, string Role, string? LinkAttributes)>(handles.Count);
+        var result = new List<(string Handle, string? DisplayName, string Role, string? LinkAttributes, string[]? LinkCitations, string[]? LinkNotes)>(handles.Count);
         foreach (var h in handles.OrderBy(static x => x, StringComparer.Ordinal))
         {
             string? displayName = null;
@@ -79,7 +79,9 @@ public static class EventTools
             if (person?.PrimaryName != null)
                 displayName = GrampsValueFormatter.FormatName(person.PrimaryName);
             var role = ResolveDistinctRolesForPersonEvent(person, eventHandle);
-            result.Add((h, displayName, role, ResolveLinkAttributesForPersonEvent(person, eventHandle)));
+            result.Add((h, displayName, role, ResolveLinkAttributesForPersonEvent(person, eventHandle),
+                ResolveLinkHandlesForPersonEvent(person, eventHandle, er => er.CitationList),
+                ResolveLinkHandlesForPersonEvent(person, eventHandle, er => er.NoteList)));
         }
 
         return result;
@@ -124,6 +126,21 @@ public static class EventTools
             .OfType<string>()
             .ToArray();
         return parts.Length == 0 ? null : string.Join("; ", parts);
+    }
+
+    /// <summary>
+    /// The citations or notes, picked by <paramref name="select"/>, of a person's links to <paramref name="eventHandle"/>,
+    /// each once; null when the links have none.
+    /// </summary>
+    internal static string[]? ResolveLinkHandlesForPersonEvent(
+        GrampsPerson? person, string eventHandle, Func<GrampsEventRef, string[]?> select)
+    {
+        var handles = (person?.EventRefList ?? [])
+            .Where(er => string.Equals(er.Ref, eventHandle, StringComparison.Ordinal))
+            .SelectMany(er => select(er) ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return handles.Length == 0 ? null : handles;
     }
 
     /// <summary>The checked request body of a new event for create_records.</summary>

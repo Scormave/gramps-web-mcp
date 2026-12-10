@@ -15,14 +15,14 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
     private static readonly char[] Delimiters = [',', '|', '\n', '\r'];
 
     private static readonly InputShape LinkShape = new(
-        "ref (handle), role, note_list (noteList) and attributes (attribute_list)",
+        "ref (handle), role, citation_list (citationList), note_list (noteList) and attributes (attribute_list)",
         [
             new InputField(InputValueKind.Text, "ref", "handle") { Required = true },
             new InputField(InputValueKind.TypeName, "role"),
+            new InputField(InputValueKind.Handles, "citation_list", "citationList"),
             new InputField(InputValueKind.Handles, "note_list", "noteList"),
             new InputField(InputValueKind.Attributes, "attributes", "attribute_list", "attributeList")
-        ],
-        CitationFieldMessage);
+        ]);
 
     public override FlexibleEventRefList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -69,10 +69,10 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            // Report a refused link instead of treating the text as no list at all.
+            // Refuse the text instead of treating it as no list at all.
             catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for event reference list: {ex.Message}", ex);
             }
         }
 
@@ -104,21 +104,13 @@ public sealed class FlexibleEventRefListJsonConverter : JsonConverter<FlexibleEv
         role = role.Trim();
 
         if (string.IsNullOrEmpty(href))
-            throw new JsonException($"Event handle cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"Event handle cannot be empty. Line: \"{line}\"");
 
         // The person and family tools give a bare handle their own default role (see EventRoles.CheckAsync).
         return string.IsNullOrEmpty(role)
             ? new EventRefRequest { Ref = href, BareHandle = true }
             : new EventRefRequest { Ref = href, Role = role };
     }
-
-    /// <summary>The MCP keeps no citations on an event link, so a citation list there gets its own message.</summary>
-    private static string? CitationFieldMessage(string name, string where) =>
-        name.Replace("_", "", StringComparison.Ordinal).ToLowerInvariant() is "citationlist" or "citations"
-            or "citationhandles"
-            ? $"Field \"{name}\" in {where}: a link to an event takes no citations here. " +
-              "Cite the event through its own citationHandles instead."
-            : null;
 
     private static FlexibleEventRefList ReadFromJsonArray(JsonElement array, JsonSerializerOptions options)
     {

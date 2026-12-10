@@ -189,13 +189,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   object are refused before anything is saved, with an error that
   names the entry and lists the fields it takes, as name objects
   already were. Before, `{"ref": "O0001", "regoin": [10, 20, 60, 45]}`
-  linked the whole image, a number in `tagHandles` was skipped, and
-  `citation_list` on an event link was dropped; that one is now
-  refused with a hint to cite the event. An address line with an
-  unknown field, such as `"town: Novi Sad"`, now reaches the agent
-  instead of a bare "An error occurred invoking". Field names match in
-  any case and `_class` is accepted. Records read from Gramps Web are
-  not checked
+  linked the whole image and a number in `tagHandles` was skipped.
+  Field names match in any case and `_class` is accepted. Records read
+  from Gramps Web are not checked
 - `urls` takes a bare link such as `https://archive.example.org` as a
   Web Home link, on people and repositories alike; before, its scheme
   was read as the link type and the link was refused
@@ -257,6 +253,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   away a link to a citation or note that is gone
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
+
+## [2.12.0] - 2026-12-05
+
+### Added
+
+- Citations and notes on event links: an `eventRefs` entry of the person
+  and family tools and of `create_records` takes `citation_list` and
+  `note_list` (or `citationList` and `noteList`), which cite and explain
+  one person's or family's part in an event, such as the register entry
+  that names a witness, while the event's own citations stay for
+  everyone who shares it. `create_records` takes `#key`s there. They
+  follow `linkMode` like the link's attributes: an entry without them
+  keeps the stored ones, `replace` replaces the list the entry carries
+  and `add` gives a link already there the citations and notes it
+  lacks. A person, a family and an event now show them under each link
+  as `Citations on link` and `Notes on link`; a family showed only the
+  number of notes on an event link. `note_list: []` on an event link in
+  `replace` mode now removes its notes, where before it left them.
+
+### Fixed
+
 - A person with an empty name, which a GEDCOM import can leave, is now
   shown by Gramps ID
   ([#40](https://github.com/Scormave/gramps-web-mcp/issues/40), reported
@@ -267,7 +284,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   results left such a person out and now name the Gramps ID. In
   `get_timeline` a relative's event read as the person's own, without
   the relative and with the person's age; it now names the relative by
-  Gramps ID with the relative's age
+  Gramps ID with the relative's age.
+- A wrong entry in a list argument now tells the agent what is wrong.
+  An attribute without `Type: Value`, an empty handle in `eventRefs`,
+  `childRefs`, `placeRefs`, repository references or person
+  associations, an unknown address field, a URL without a type and the
+  like reached the agent only as "An error occurred invoking" with no
+  reason; the error now names the entry. A list sent as JSON text, such
+  as `"[\"Age: 5\"]"`, was taken as no list at all when an entry was
+  wrong or the text was not valid JSON, so the call went through
+  without it; such a call is now refused with the reason.
+- An error about a wrong value now names the argument it is in. A wrong
+  name object or list entry in an argument such as `attributes` or
+  `eventRefs` did not say which argument it was, and inside a record of
+  `create_records` the error pointed at `$[0].primaryName` without
+  saying which kind of record; the error now ends with
+  `At attributes.` or `At people[0].primaryName.`.
 
 ## [2.11.6] - 2026-12-04
 
@@ -1849,7 +1881,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...HEAD
+[2.12.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...v2.12.0
 [2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6
 [2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
 [2.11.4]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.3...v2.11.4

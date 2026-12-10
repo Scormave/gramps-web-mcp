@@ -76,6 +76,8 @@ public static class PersonFormatter
             ("people", person.PersonRefList?.Select(pr => pr.Ref!)),
             ("citations", AllNames(person).SelectMany(n => n.CitationList ?? [])),
             ("notes", AllNames(person).SelectMany(n => n.NoteList ?? [])),
+            ("citations", person.EventRefList?.SelectMany(er => er.CitationList ?? [])),
+            ("notes", person.EventRefList?.SelectMany(er => er.NoteList ?? [])),
         ]);
         var nameTypeLabelsTask = GrampsDefaultTypeLabels.LoadNameTypeLabelsAsync(client);
         var nameOriginTypeLabelsTask = GrampsDefaultTypeLabels.LoadNameOriginTypeLabelsAsync(client);
@@ -115,6 +117,7 @@ public static class PersonFormatter
                     ? $" | link attributes: {formatted}"
                     : "";
                 sb.AppendLine($"  • {named}[handle: {er.Ref}] role: {er.Role ?? "Primary"}{linkAttributes}");
+                HandleListFormatter.AppendLinkLists(sb, er.CitationList, er.NoteList, labels);
             }
         }
 
@@ -287,6 +290,7 @@ public static class PersonFormatter
                 sb.AppendLine($"  • {evtTypeLabel}: {dateStr}{placeStr} [{role}]{placeHandleSuffix}{evtHandleSuffix}");
                 if (AttributeListFormatter.FormatInline(LinkOf(evt)?.AttributeList) is { } linkAttributes)
                     sb.AppendLine($"    Link attributes: {linkAttributes}");
+                HandleListFormatter.AppendLinkLists(sb, LinkOf(evt)?.CitationList, LinkOf(evt)?.NoteList);
                 if (evt.Handle is { } eventHandle && others.TryGetValue(eventHandle, out var participants))
                     sb.AppendLine($"    Participants: {participants}");
                 if (!string.IsNullOrEmpty(evt.Description))

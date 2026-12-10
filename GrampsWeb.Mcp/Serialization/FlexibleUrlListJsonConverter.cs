@@ -71,10 +71,10 @@ public sealed class FlexibleUrlListJsonConverter : JsonConverter<FlexibleUrlList
                     return null;
                 return ReadFromJsonArray(doc.RootElement, options);
             }
-            // Report a refused URL instead of treating the text as no list at all.
+            // Refuse the text instead of treating it as no list at all.
             catch (JsonException ex) when (ex is not JsonInputException)
             {
-                return null;
+                throw new JsonInputException($"Invalid JSON for URL list: {ex.Message}", ex);
             }
         }
 
@@ -105,13 +105,13 @@ public sealed class FlexibleUrlListJsonConverter : JsonConverter<FlexibleUrlList
 
         var idx = line.IndexOf(':');
         if (idx < 0)
-            throw new JsonException($"URL entry must use \"Type: URL\" (colon). Got: \"{line}\"");
+            throw new JsonInputException($"URL entry must use \"Type: URL\" (colon). Got: \"{line}\"");
 
         var bare = line.AsSpan(idx + 1).StartsWith("//", StringComparison.Ordinal);
         var type = bare ? WebHome : line[..idx].Trim();
         var rest = bare ? line : line[(idx + 1)..].Trim();
         if (string.IsNullOrEmpty(type))
-            throw new JsonException($"URL type cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"URL type cannot be empty. Line: \"{line}\"");
 
         string path;
         string? desc = null;
@@ -135,7 +135,7 @@ public sealed class FlexibleUrlListJsonConverter : JsonConverter<FlexibleUrlList
         }
 
         if (string.IsNullOrEmpty(path))
-            throw new JsonException($"URL path cannot be empty. Line: \"{line}\"");
+            throw new JsonInputException($"URL path cannot be empty. Line: \"{line}\"");
 
         return new GrampsUrl { Type = type, Path = path, Description = string.IsNullOrEmpty(desc) ? null : desc };
     }

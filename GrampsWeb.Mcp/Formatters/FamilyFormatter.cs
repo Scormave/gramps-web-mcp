@@ -27,6 +27,8 @@ public static class FamilyFormatter
             ("citations", family.CitationList),
             ("citations", family.ChildRefList?.SelectMany(child => child.CitationList ?? [])),
             ("notes", family.ChildRefList?.SelectMany(child => child.NoteList ?? [])),
+            ("citations", family.EventRefList?.SelectMany(link => link.CitationList ?? [])),
+            ("notes", family.EventRefList?.SelectMany(link => link.NoteList ?? [])),
         ]);
         var relLabel = string.IsNullOrWhiteSpace(family.Relationship)
             ? "Unknown"
@@ -79,11 +81,10 @@ public static class FamilyFormatter
                 var line = summary != null
                     ? $"  • {summary} [handle: {er.Ref}] role: {er.Role ?? "Primary"}"
                     : $"  • [handle: {er.Ref}] role: {er.Role ?? "Primary"}";
-                if (er.NoteList is { Length: > 0 })
-                    line += $" | note refs: {er.NoteList.Length}";
                 if (AttributeListFormatter.FormatInline(er.AttributeList) is { } linkAttributes)
                     line += $" | link attributes: {linkAttributes}";
                 sb.AppendLine(line);
+                HandleListFormatter.AppendLinkLists(sb, er.CitationList, er.NoteList, labels);
             }
         }
 
@@ -116,10 +117,7 @@ public static class FamilyFormatter
         if (childRef?.Private == true)
             line += " ⚠ private (child link)";
         sb.AppendLine(line);
-        if (HandleListFormatter.FormatInline(childRef?.CitationList, labels) is { } citations)
-            sb.AppendLine($"    Citations on link: {citations}");
-        if (HandleListFormatter.FormatInline(childRef?.NoteList, labels) is { } notes)
-            sb.AppendLine($"    Notes on link: {notes}");
+        HandleListFormatter.AppendLinkLists(sb, childRef?.CitationList, childRef?.NoteList, labels);
     }
 
     /// <summary>
@@ -253,6 +251,7 @@ public static class FamilyFormatter
                 sb.AppendLine($"  • {evtTypeLabel}: {dateStr}{placeStr} [{role}]{placeHandleSuffix}{evtHandleSuffix}");
                 if (AttributeListFormatter.FormatInline(link?.AttributeList) is { } linkAttributes)
                     sb.AppendLine($"    Link attributes: {linkAttributes}");
+                HandleListFormatter.AppendLinkLists(sb, link?.CitationList, link?.NoteList);
             }
         }
         else if (family.EventRefList?.Length > 0)
@@ -262,11 +261,10 @@ public static class FamilyFormatter
             foreach (var er in family.EventRefList)
             {
                 var line = $"  • [handle: {er.Ref}] role: {er.Role ?? "Primary"}";
-                if (er.NoteList is { Length: > 0 })
-                    line += $" | note refs: {er.NoteList.Length}";
                 if (AttributeListFormatter.FormatInline(er.AttributeList) is { } linkAttributes)
                     line += $" | link attributes: {linkAttributes}";
                 sb.AppendLine(line);
+                HandleListFormatter.AppendLinkLists(sb, er.CitationList, er.NoteList);
             }
         }
 
