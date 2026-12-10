@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `update_person`, `update_family` and the other update tools failed with
+  HTTP 412 on every call to a large record when a proxy or CDN in front
+  of Gramps Web API 3.26 asked it for compressed responses (#43). Gramps
+  Web then tags a compressed record `"HASH:gzip"`, but its PUT compares
+  `If-Match` with the bare hash. The tools now send the tag without the
+  content coding, the way Gramps Web itself reads `If-None-Match`
+
 ## [2.12.0] - 2026-12-05
 
 ### Added
