@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.12.1] - 2026-12-10
+
 ### Fixed
 
 - `update_person`, `update_family` and the other update tools failed with
@@ -1642,7 +1644,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...HEAD
+[2.12.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...v2.12.0
 [2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6
 [2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
