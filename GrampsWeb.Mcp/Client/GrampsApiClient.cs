@@ -206,7 +206,25 @@ public class GrampsApiClient
 
         // Before API 3.26, GET hashes the rendered JSON but PUT compares the internal Gramps object.
         var version = GrampsApiClientExtensions.ParseVersion(await ReadServerVersionAsync());
-        return version is not null && version < new Version(3, 26) ? original with { ETag = null } : original;
+        return version is not null && version < new Version(3, 26)
+            ? original with { ETag = null }
+            : original with { ETag = WithoutContentCoding(tag) };
+    }
+
+    /// <summary>
+    /// The tag of a stored record without the content coding that compression appends. Gramps Web compresses
+    /// a large response for a request that accepts gzip, which a proxy or CDN in front of it may send, and then
+    /// tags it <c>"HASH:gzip"</c>. Its PUT compares <c>If-Match</c> with the bare hash and answers 412, while
+    /// its conditional GET drops such a suffix; this drops it the same way, the part after the first <c>:</c>,
+    /// else after the first <c>-</c>.
+    /// </summary>
+    internal static EntityTagHeaderValue WithoutContentCoding(EntityTagHeaderValue tag)
+    {
+        var value = tag.Tag.Trim('"');
+        var end = value.IndexOf(':');
+        if (end < 0)
+            end = value.IndexOf('-');
+        return end > 0 ? new EntityTagHeaderValue($"\"{value[..end]}\"") : tag;
     }
 
     /// <summary>

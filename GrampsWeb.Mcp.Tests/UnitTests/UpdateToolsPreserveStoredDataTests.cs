@@ -644,6 +644,20 @@ public class UpdateToolsPreserveStoredDataTests
     }
 
     [Theory]
+    [InlineData("\"5f1d3c:gzip\"", "\"5f1d3c\"")]
+    [InlineData("\"5f1d3c:br\"", "\"5f1d3c\"")]
+    [InlineData("\"5f1d3c-gzip\"", "\"5f1d3c\"")]
+    [InlineData("\"5f1d3c\"", "\"5f1d3c\"")]
+    public async Task Update_SendsTheTagWithoutTheContentCodingOfACompressedRead(string etag, string ifMatch)
+    {
+        var handler = new StoredObjectHandler(StoredNote) { ETag = etag };
+
+        await NoteTools.UpdateNote("h-note", appendText: "My edit", client: CreateClient(handler));
+
+        Assert.Equal([ifMatch], handler.PutConditions);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("W/\"original\"")]
     public async Task Update_WithoutAStrongETag_RechecksTheOriginalRecord(string? etag)

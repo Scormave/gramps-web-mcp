@@ -401,6 +401,12 @@ Update tools follow this pattern:
    strong ETag, `PutMutationAsync` rereads the object inside the write gate
    and checks its JSON against the original before sending the PUT.
 
+When a request accepts gzip, which a proxy or CDN in front of Gramps Web may
+add, Gramps Web compresses a response of 500 bytes or more and appends the
+content coding to its ETag (`"HASH:gzip"`). Its PUT compares `If-Match` with
+the bare hash, so `GetObjectForUpdateAsync` drops that suffix
+(`WithoutContentCoding`), the same way Gramps Web reads `If-None-Match`.
+
 Gramps Web API 3.26 checks `If-Match` before opening its database transaction.
 Two overlapping PUTs can therefore pass the same precondition. Atomic
 conflict detection across clients requires a check inside the server's write
