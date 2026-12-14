@@ -254,6 +254,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
 
+## [2.12.1] - 2026-12-10
+
+### Fixed
+
+- `update_person`, `update_family` and the other update tools failed with
+  HTTP 412 on every call to a large record when a proxy or CDN in front
+  of Gramps Web API 3.26 asked it for compressed responses (#43). Gramps
+  Web then tags a compressed record `"HASH:gzip"`, but its PUT compares
+  `If-Match` with the bare hash. The tools now send the tag without the
+  content coding, the way Gramps Web itself reads `If-None-Match`
+
 ## [2.12.0] - 2026-12-05
 
 ### Added
@@ -1881,7 +1892,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...HEAD
+[2.12.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...v2.12.0
 [2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6
 [2.11.5]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.4...v2.11.5
