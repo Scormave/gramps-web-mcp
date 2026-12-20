@@ -493,7 +493,7 @@ internal static class DeleteHelper
             .ToList();
         var alsoDeleted = final.Where(c => c.Type == "delete").ToList();
         var unlinked = final.Where(c => c.Type == "update").ToList();
-        var stored = await StoredLabelsAsync(client, alsoDeleted.Concat(unlinked));
+        var stored = await StoredLabelsAsync(client, alsoDeleted.Concat(unlinked), changes);
 
         var sb = new StringBuilder();
         sb.AppendLine("---");
@@ -644,9 +644,12 @@ internal static class DeleteHelper
         }
     }
 
-    /// <summary>Labels of changed records from the stored data the reply carries, so nothing is read again.</summary>
+    /// <summary>
+    /// Labels of changed records from the stored data the reply carries, so nothing is read again; a family's
+    /// partners are named from the people among <paramref name="all"/> changes, the others from the tree.
+    /// </summary>
     private static async Task<IReadOnlyDictionary<string, string>> StoredLabelsAsync(GrampsApiClient client,
-        IEnumerable<Change> changes)
+        IEnumerable<Change> changes, IEnumerable<Change> all)
     {
         var list = changes.ToList();
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -661,6 +664,14 @@ internal static class DeleteHelper
                     && StoredRecordLabels.Label(change.Collection, data, tables) is { } label)
                     labels[change.Handle] = label;
             }
+
+            var records = list.Where(c => c.Collection == "families")
+                .Concat(all.Where(c => c.Collection == "people"))
+                .Select(c => (c.Collection, c.Handle, Data: c.Type == "delete" ? c.Old : c.New))
+                .Where(r => r.Data is not null)
+                .Select(r => (r.Collection, r.Handle, r.Data!.Value));
+            foreach (var (handle, label) in await StoredRecordLabels.FamilyLabelsAsync(client, records, tables))
+                labels[handle] = label;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -122,6 +122,12 @@ public static class SystemTools
             var tables = await GrampsDefaultTypeLabels.PrefetchForSearchAsync([collection], client);
             label = SearchFormatter.FormatSummary(model, tables)?.Trim();
         }
+        else if (label is null && latest is { } family && collection == "families")
+        {
+            var tables = await GrampsDefaultTypeLabels.PrefetchForSearchAsync([collection], client);
+            label = (await StoredRecordLabels.FamilyLabelsAsync(client, [(collection, handle, family)], tables))
+                .GetValueOrDefault(handle);
+        }
 
         var name = string.IsNullOrEmpty(grampsId) ? className : $"{className} {grampsId}";
         return string.IsNullOrEmpty(label) ? $"{name} [handle: {handle}]" : $"{name}: {label} [handle: {handle}]";

@@ -316,6 +316,29 @@ public class RecordHistoryTests
     }
 
     [Fact]
+    public async Task GetRecentChanges_Names_A_Deleted_Family_By_Its_Partners()
+    {
+        const string familyPath =
+            "/api/transactions/history/objects/Family/f9-handle-0000001?page=1&pagesize=20&sort=-id&old=true&new=true";
+        using var handler = new ServerHandler(new()
+        {
+            [familyPath] = """
+                [{"id": 1, "obj_class": "Family", "trans_type": 2, "obj_handle": "f9-handle-0000001", "timestamp": 1759242125.5,
+                  "old_data": {"_class": "Family", "handle": "f9-handle-0000001", "gramps_id": "F0009",
+                               "father_handle": "p1", "mother_handle": null},
+                  "new_data": {}, "transaction_id": 5}]
+                """,
+            [$"/api/people/p1?profile=self&{GrampsNameFormat.Query}"] =
+                """{"handle": "p1", "gramps_id": "I0001", "profile": {"handle": "p1", "name_display": "Ivan Petrov"}}""",
+        });
+
+        var result = (await SystemTools.GetRecentChanges(identifier: "f9-handle-0000001", objectType: "family", client: CreateClient(handler)))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains("Family F0009: Ivan Petrov [handle: f9-handle-0000001]\n", result);
+    }
+
+    [Fact]
     public async Task GetRecentChanges_Reports_A_Gramps_Id_No_Record_Has()
     {
         using var handler = new ServerHandler(new() { ["/api/people/?gramps_id=I0999&pagesize=1"] = "[]" });

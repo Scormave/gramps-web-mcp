@@ -253,6 +253,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   away a link to a citation or note that is gone
 - A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
   and ended in a server error: tags have no Gramps ID
+- A deleted family was shown by its Gramps ID alone: in what
+  `undo_change` restores, in the records Gramps Web deletes along with
+  `delete_records` and in a deleted family's history in
+  `get_recent_changes`. It is now named by its partners, from the people
+  restored or deleted with it, else as the tree has them
 
 ## [2.12.1] - 2026-12-10
 

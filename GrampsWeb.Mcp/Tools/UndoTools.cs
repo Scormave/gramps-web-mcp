@@ -476,6 +476,14 @@ public static partial class UndoTools
                 && id.GetString()?.Trim() is { Length: > 0 } grampsId)
                 grampsIds[change.Handle] = grampsId;
         }
+
+        // A family's partners are named as the undo leaves them: people it restores or puts back as stored, the
+        // others as they are in the tree.
+        var stored = deleted.Where(c => c.Collection == "families")
+            .Concat(changes.Where(c => c.Collection == "people" && c.Source.OldData is { ValueKind: JsonValueKind.Object }))
+            .Select(c => (c.Collection, c.Handle, c.Source.OldData!.Value));
+        foreach (var (handle, label) in await StoredRecordLabels.FamilyLabelsAsync(client, stored, tables))
+            labels[handle] = label;
     }
 
     private enum TaskState { Succeeded, Failed, Pending }

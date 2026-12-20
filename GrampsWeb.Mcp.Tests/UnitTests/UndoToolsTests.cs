@@ -355,6 +355,44 @@ public class UndoToolsTests
     }
 
     [Fact]
+    public async Task DryRun_OfADeletion_NamesADeletedFamilyByItsPartners()
+    {
+        // The father is restored with the family, so only his stored data names him; the mother is in the tree.
+        var handler = new UndoServer();
+        handler.Get($"{HistoryPath}?old=true",
+            """
+            {
+              "id": 5, "description": "Delete Family", "undo": false, "timestamp": 1759242125.5,
+              "changes": [
+                {"id": 1, "obj_class": "Family", "trans_type": 2, "obj_handle": "f1", "ref_handle": null,
+                 "old_data": {"_class": "Family", "handle": "f1", "gramps_id": "F0001",
+                              "father_handle": "p1", "mother_handle": "p2",
+                              "type": {"_class": "FamilyRelType", "value": 0, "string": ""},
+                              "child_ref_list": [], "event_ref_list": [], "tag_list": []}},
+                {"id": 2, "obj_class": "Person", "trans_type": 2, "obj_handle": "p1", "ref_handle": null,
+                 "old_data": {"_class": "Person", "handle": "p1", "gramps_id": "I0001", "gender": 1,
+                              "primary_name": {"_class": "Name", "first_name": "Ivan",
+                                               "type": {"_class": "NameType", "value": 2, "string": ""},
+                                               "surname_list": [{"_class": "Surname", "surname": "Petrov",
+                                                                 "origintype": {"_class": "NameOriginType", "value": 1, "string": ""}}]},
+                              "event_ref_list": [], "family_list": ["f1"], "parent_family_list": [], "tag_list": []}}
+              ]
+            }
+            """);
+        handler.Get(CheckPath, NoConflicts);
+        handler.Get("/api/types/default/family_relation_types/map",
+            """{"-1": "Unknown", "0": "Married", "1": "Unmarried", "2": "Civil Union", "3": "Unknown", "4": "Custom"}""");
+        handler.Get("/api/people/p2?keys=handle", """{"handle": "p2"}""");
+        handler.Get($"/api/people/p2?profile=self&{GrampsNameFormat.Query}",
+            """{"handle": "p2", "gramps_id": "I0002", "profile": {"handle": "p2", "name_display": "Maria Petrova"}}""");
+
+        var result = await Undo(handler, dryRun: true);
+
+        Assert.Contains("   Restore the deleted Family F0001: Ivan Petrov and Maria Petrova (Married) [handle: f1]", result);
+        Assert.Contains("   Restore the deleted Person I0001: Ivan Petrov [handle: p1]", result);
+    }
+
+    [Fact]
     public async Task Undo_ReportsAMissingTransaction()
     {
         using var handler = new UndoServer();

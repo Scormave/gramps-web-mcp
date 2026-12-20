@@ -194,6 +194,27 @@ public class DeleteRecordsTests
     }
 
     [Fact]
+    public async Task Delete_NamesAFamilyDeletedAlongByThePartnerDeletedInTheCall()
+    {
+        // The family's only partner is deleted in the same call, so only the reply's stored data names him.
+        using var server = new RouteServer();
+        server.Get($"/api/people/p1?{Probe}", ProbeJson("p1", "I0001", """{"family": ["f1"]}"""));
+        server.DeleteReply = _ => (HttpStatusCode.OK, """
+            [{"_class": "Family", "handle": "f1", "type": "delete",
+              "old": {"handle": "f1", "gramps_id": "F0001", "father_handle": "p1", "mother_handle": null}, "new": null},
+             {"_class": "Person", "handle": "p1", "type": "delete",
+              "old": {"handle": "p1", "gramps_id": "I0001",
+                      "primary_name": {"first_name": "Ivan", "surname_list": [{"surname": "Petrov"}]}}, "new": null}]
+            """);
+
+        var result = await ObjectTools.DeleteRecordsAsync(["p1"], "person", true, CreateClient(server),
+            new FakeConfirmation(ConfirmationAnswer.Confirmed));
+
+        Assert.Contains("Also deleted by Gramps Web (1):", result);
+        Assert.Contains("Family: Ivan Petrov — handle: f1 | gramps_id: F0001", result);
+    }
+
+    [Fact]
     public async Task Delete_ListsTheEventsCitationsNotesAndMediaLeftWithoutLinks()
     {
         using var server = new RouteServer();
