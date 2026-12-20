@@ -258,6 +258,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `delete_records` and in a deleted family's history in
   `get_recent_changes`. It is now named by its partners, from the people
   restored or deleted with it, else as the tree has them
+- After merging two children of the same parents, `merge_records`
+  advised merging two parent families, though the kept person had one
 
 ## [2.12.1] - 2026-12-10
 

@@ -589,8 +589,9 @@ public static class MergeTools
             yield return $"Read the result: get_records(objectType: \"{kind.Type}\", identifiers: [\"{keep}\"]).";
         }
 
-        if (kind.ApiPath == "people" && ReadHandles(keepData, "parent_family_list").Count > 0
-                                     && ReadHandles(duplicateData, "parent_family_list").Count > 0)
+        // Children of the same family keep that one family; only a parent family the kept person lacked is new.
+        if (kind.ApiPath == "people" && ReadHandles(keepData, "parent_family_list") is { Count: > 0 } keptParents
+                                     && ReadHandles(duplicateData, "parent_family_list").Except(keptParents).Any())
         {
             yield return "Both people had parents, so the kept person now has two parent families; if they are the " +
                          "same parents, merge the families with merge_records(objectType: \"family\", …).";

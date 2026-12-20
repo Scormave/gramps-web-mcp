@@ -147,6 +147,17 @@ public class MergeRecordsTests
     }
 
     [Fact]
+    public async Task Merge_OfChildrenOfTheSameFamily_DoesNotSuggestMergingParentFamilies()
+    {
+        using var server = PeopleServer(keepParents: """["f1"]""", duplicateParents: """["f1"]""");
+
+        var result = await MergePeople(server, new FakeConfirmation(ConfirmationAnswer.Confirmed));
+
+        Assert.Contains("action: merged", result);
+        Assert.DoesNotContain("parent families", result);
+    }
+
+    [Fact]
     public async Task Merge_OfFamilies_KeepsTheKeptFamilysParentsAndMergesTheOthers()
     {
         using var server = FamilyServer(keepFather: "a1", keepMother: "b1", duplicateFather: "a2", duplicateMother: "b1");
