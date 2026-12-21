@@ -216,6 +216,58 @@ public class DeleteRecordsTests
     }
 
     [Fact]
+    public async Task Delete_NamesAFamilyThatLosesBothPartnersAsItWasBefore()
+    {
+        // Gramps Web updates the family once per partner; the child keeps it in the tree.
+        using var server = new RouteServer();
+        server.Get($"/api/people/?handles=p1,p2&{Probe}&page=1&pagesize=2", $"""
+            [{ProbeJson("p1", "I0001", """{"family": ["f1"]}""")}, {ProbeJson("p2", "I0002", """{"family": ["f1"]}""")}]
+            """);
+        server.DeleteReply = _ => (HttpStatusCode.OK, """
+            [{"_class": "Family", "handle": "f1", "type": "update",
+              "old": {"handle": "f1", "gramps_id": "F0001", "father_handle": "p1", "mother_handle": "p2"},
+              "new": {"handle": "f1", "gramps_id": "F0001", "father_handle": null, "mother_handle": "p2"}},
+             {"_class": "Person", "handle": "p1", "type": "delete",
+              "old": {"handle": "p1", "gramps_id": "I0001",
+                      "primary_name": {"first_name": "Ivan", "surname_list": [{"surname": "Petrov"}]}}, "new": null},
+             {"_class": "Family", "handle": "f1", "type": "update",
+              "old": {"handle": "f1", "gramps_id": "F0001", "father_handle": null, "mother_handle": "p2"},
+              "new": {"handle": "f1", "gramps_id": "F0001", "father_handle": null, "mother_handle": null}},
+             {"_class": "Person", "handle": "p2", "type": "delete",
+              "old": {"handle": "p2", "gramps_id": "I0002",
+                      "primary_name": {"first_name": "Maria", "surname_list": [{"surname": "Petrova"}]}}, "new": null}]
+            """);
+
+        var result = await ObjectTools.DeleteRecordsAsync(["p1", "p2"], "person", true, CreateClient(server),
+            new FakeConfirmation(ConfirmationAnswer.Confirmed));
+
+        Assert.Contains("Links to them removed from (1):\nFamily: Ivan Petrov and Maria Petrova — handle: f1 | gramps_id: F0001",
+            result.ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData("{}", """{"person": ["p1"]}""", "Delete 2 records and remove links to them from 1 other record?")]
+    [InlineData("{}", """{"person": ["p1", "p2"]}""", "Delete 2 records and remove links to them from 2 other records?")]
+    [InlineData("""{"citation": ["c1", "c2"]}""", "{}", "Delete 2 records and 2 citations of a deleted source?")]
+    [InlineData("""{"citation": ["c1"]}""", """{"person": ["p1"]}""",
+        "Delete 2 records and 1 citation of a deleted source, and remove links to them from 1 other record?")]
+    public async Task Delete_OfSeveralRecordsWithForce_CountsTheOtherChangesInTheFirstLine(
+        string sourceLinks, string noteLinks, string firstLine)
+    {
+        using var server = new RouteServer();
+        server.Get("/api/sources/?gramps_id=S0001&pagesize=1", """[{"handle": "s1"}]""");
+        server.Get("/api/notes/?gramps_id=N0001&pagesize=1", """[{"handle": "n1"}]""");
+        server.Get($"/api/sources/s1?{Probe}", ProbeJson("s1", "S0001", sourceLinks));
+        server.Get($"/api/notes/n1?{Probe}", ProbeJson("n1", "N0001", noteLinks));
+        var user = new FakeConfirmation(ConfirmationAnswer.Declined);
+
+        await ObjectTools.DeleteRecordsAsync(["S0001", "N0001"], null, true, CreateClient(server), user);
+
+        Assert.StartsWith($"{firstLine}\n  • Source S0001\n  • Note N0001\n\n",
+            Assert.Single(user.Questions).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public async Task Delete_ListsTheEventsCitationsNotesAndMediaLeftWithoutLinks()
     {
         using var server = new RouteServer();

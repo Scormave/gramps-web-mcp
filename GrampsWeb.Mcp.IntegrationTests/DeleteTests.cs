@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace GrampsWeb.Mcp.IntegrationTests;
@@ -46,6 +47,32 @@ public sealed class DeleteTests(GrampsWebFixture gramps)
         var stored = await Session.CallAsync("get_records", new { identifiers = new[] { person.GrampsId } });
         Assert.Contains(person.Handle, stored);
         Assert.DoesNotContain(birth.Handle, stored);
+    }
+
+    [IntegrationFact]
+    public async Task Delete_OfAParent_NamesTheFamilyByHim_AndSoDoesTheUndo()
+    {
+        var surname = TestNames.Surname();
+        var father = await Session.CreateAsync("people", new { primaryName = new { first = "Ivan", surname } });
+        var child = await Session.CreateAsync("people", new { primaryName = new { first = "Petr", surname } });
+        var family = await Session.CreateAsync("families", new
+        {
+            fatherHandle = father.Handle,
+            childRefs = new[] { child.Handle }
+        });
+
+        var deleted = await Session.CallAsync("delete_records", new { identifiers = new[] { father.GrampsId }, force = true });
+
+        Assert.Equal("deleted", McpSession.Header(deleted, "action"));
+        Assert.Contains("Links to them removed from (1):", deleted);
+        Assert.Contains($"Family: Ivan {surname} — handle: {family.Handle} | gramps_id: {family.GrampsId}", deleted);
+
+        var changes = await Session.CallAsync("get_recent_changes", new { limit = 1 });
+        var transaction = int.Parse(Regex.Match(changes, @"\[transaction: (\d+)\]").Groups[1].Value);
+        var undone = await Session.CallAsync("undo_change", new { transactionId = transaction });
+
+        Assert.Equal("undone", McpSession.Header(undone, "action"));
+        Assert.Contains($"Restored the earlier version of Family {family.GrampsId}: Ivan {surname} [handle: {family.Handle}]", undone);
     }
 
     [IntegrationFact]

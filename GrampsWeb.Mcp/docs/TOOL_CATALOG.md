@@ -1668,10 +1668,12 @@ The kept person keeps their primary name, gender, birth and death; …
 The change history keeps the duplicate: undo_change can undo the merge later.
 ```
 
-The records come right under the first line, and an undo with `force=true`
-counts the conflicts it overrides in that line, because some clients show only
-the start of the question: Claude Code shows three lines and the number of
-lines left out.
+The records come right under the first line, because some clients show only the
+start of the question: Claude Code shows three lines and the number of lines
+left out. For the same reason the first line of a delete of several records
+counts what Gramps Web changes besides, as in `Delete 2 records and remove links
+to them from 1 other record?`, and the first line of an undo with `force=true`
+counts the conflicts it overrides.
 
 Only an accepted dialog with the box ticked goes ahead. Declining returns
 `action: declined` and closing the dialog `action: cancelled`. Both replies say

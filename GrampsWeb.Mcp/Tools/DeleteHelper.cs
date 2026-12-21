@@ -375,7 +375,9 @@ internal static class DeleteHelper
 
     /// <summary>
     /// "Delete Note N0001: [General] A note?" for one record, or "Delete 3 records?" with a line per record,
-    /// then what Gramps Web changes besides, in plain text: clients show the question as it is.
+    /// then what Gramps Web changes besides, in plain text: clients show the question as it is. For several
+    /// records the first line counts those other changes too, as Claude Code shows only the first three lines
+    /// of a question.
     /// </summary>
     private static string FormatQuestion(Prepared delete)
     {
@@ -389,7 +391,15 @@ internal static class DeleteHelper
         }
         else
         {
-            sb.AppendLine($"Delete {targets.Count} records?");
+            sb.Append($"Delete {targets.Count} records");
+            if (effects.CitationsOfSources > 0)
+                sb.Append($" and {Count(effects.CitationsOfSources, "citation")} of a deleted source");
+            if (effects.Unlinked.Count > 0)
+            {
+                sb.Append(effects.CitationsOfSources > 0 ? "," : "")
+                    .Append($" and remove links to them from {Count(effects.Unlinked.Count, "other record")}");
+            }
+            sb.AppendLine("?");
             foreach (var target in targets)
             {
                 sb.Append("  • ")
@@ -650,8 +660,9 @@ internal static class DeleteHelper
     }
 
     /// <summary>
-    /// Labels of changed records from the stored data the reply carries, so nothing is read again; a family's
-    /// partners are named from the people among <paramref name="all"/> changes, the others from the tree.
+    /// Labels of changed records from the stored data the reply carries, so nothing is read again. A family is
+    /// named as it was before the delete, which may have taken its partners: from the people among
+    /// <paramref name="all"/> changes, the others from the tree.
     /// </summary>
     private static async Task<IReadOnlyDictionary<string, string>> StoredLabelsAsync(GrampsApiClient client,
         IEnumerable<Change> changes, IEnumerable<Change> all)
@@ -670,9 +681,13 @@ internal static class DeleteHelper
                     labels[change.Handle] = label;
             }
 
-            var records = list.Where(c => c.Collection == "families")
-                .Concat(all.Where(c => c.Collection == "people"))
-                .Select(c => (c.Collection, c.Handle, Data: c.Type == "delete" ? c.Old : c.New))
+            // Gramps Web updates a family once per partner it deletes: the first change has the family with both.
+            var families = list.Where(c => c.Collection == "families").Select(c => c.Handle).ToHashSet();
+            var records = all
+                .Where(c => c.Collection == "people" || c.Collection == "families" && families.Contains(c.Handle))
+                .GroupBy(c => (c.Collection, c.Handle))
+                .Select(g => g.First())
+                .Select(c => (c.Collection, c.Handle, Data: c.Old ?? c.New))
                 .Where(r => r.Data is not null)
                 .Select(r => (r.Collection, r.Handle, r.Data!.Value));
             foreach (var (handle, label) in await StoredRecordLabels.FamilyLabelsAsync(client, records, tables))

@@ -392,6 +392,48 @@ public class UndoToolsTests
         Assert.Contains("   Restore the deleted Person I0001: Ivan Petrov [handle: p1]", result);
     }
 
+    [Theory]
+    [InlineData("\"p1\"", "Ivan Petrov")]
+    [InlineData("null", "Pyotr Petrov")]
+    public async Task DryRun_NamesAnEditedFamilyByThePartnersTheUndoGivesBack(string fatherBefore, string expected)
+    {
+        // The transaction deleted the father, which took him out of the family. A family that had no partners
+        // before keeps the name it has in the tree now.
+        var handler = new UndoServer();
+        handler.Get($"{HistoryPath}?old=true",
+            $$$"""
+            {
+              "id": 5, "description": "Delete people", "undo": false, "timestamp": 1759242125.5,
+              "changes": [
+                {"id": 1, "obj_class": "Family", "trans_type": 1, "obj_handle": "f1", "ref_handle": null,
+                 "old_data": {"_class": "Family", "handle": "f1", "gramps_id": "F0001",
+                              "father_handle": {{{fatherBefore}}}, "mother_handle": null,
+                              "type": {"_class": "FamilyRelType", "value": 3, "string": ""},
+                              "child_ref_list": [], "event_ref_list": [], "tag_list": []}},
+                {"id": 2, "obj_class": "Person", "trans_type": 2, "obj_handle": "p1", "ref_handle": null,
+                 "old_data": {"_class": "Person", "handle": "p1", "gramps_id": "I0001", "gender": 1,
+                              "primary_name": {"_class": "Name", "first_name": "Ivan",
+                                               "type": {"_class": "NameType", "value": 2, "string": ""},
+                                               "surname_list": [{"_class": "Surname", "surname": "Petrov",
+                                                                 "origintype": {"_class": "NameOriginType", "value": 1, "string": ""}}]},
+                              "event_ref_list": [], "family_list": ["f1"], "parent_family_list": [], "tag_list": []}}
+              ]
+            }
+            """);
+        handler.Get(CheckPath, NoConflicts);
+        handler.Get("/api/types/default/family_relation_types/map",
+            """{"-1": "Unknown", "0": "Married", "1": "Unmarried", "2": "Civil Union", "3": "Unknown", "4": "Custom"}""");
+        handler.Get($"/api/families/f1?profile=self&{GrampsNameFormat.Query}",
+            """
+            {"handle": "f1", "gramps_id": "F0001", "type": "Unknown",
+             "profile": {"handle": "f1", "father": {"handle": "p3", "name_display": "Pyotr Petrov"}}}
+            """);
+
+        var result = await Undo(handler, dryRun: true);
+
+        Assert.Contains($"   Restore the earlier version of Family F0001: {expected} [handle: f1]", result);
+    }
+
     [Fact]
     public async Task Undo_ReportsAMissingTransaction()
     {

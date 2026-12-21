@@ -253,8 +253,8 @@ public static partial class UndoTools
     private sealed record Change(GrampsTransactionChange Source, string Class, string Collection, string Handle, int Kind);
 
     /// <summary>
-    /// Summary labels and Gramps IDs by handle: of the records in the tree as they are now, and of deleted ones
-    /// from their stored data.
+    /// Summary labels and Gramps IDs by handle: of the records in the tree as they are now, of deleted ones from
+    /// their stored data, and of edited families by the partners the undo gives them back.
     /// </summary>
     private sealed record Names(IReadOnlyDictionary<string, string> Labels, IReadOnlyDictionary<string, string> GrampsIds)
     {
@@ -366,7 +366,7 @@ public static partial class UndoTools
                 grampsIds.TryAdd(change.Handle, grampsId);
         }
 
-        await AddDeletedLabelsAsync(client, changes, labels, grampsIds);
+        await AddStoredLabelsAsync(client, changes, labels, grampsIds);
         var names = new Names(labels, grampsIds);
 
         var conflicts = new List<string>();
@@ -471,17 +471,27 @@ public static partial class UndoTools
             .ToList();
     }
 
-    /// <summary>Names deleted records from their stored data, which no longer has a record to read.</summary>
-    private static async Task AddDeletedLabelsAsync(GrampsApiClient client, IReadOnlyList<Change> changes,
+    /// <summary>
+    /// Names deleted records from their stored data, as they have no record left to read, and edited families
+    /// by the partners of the version the undo restores, as the transaction may have removed them.
+    /// </summary>
+    private static async Task AddStoredLabelsAsync(GrampsApiClient client, IReadOnlyList<Change> changes,
         Dictionary<string, string> labels, Dictionary<string, string> grampsIds)
     {
-        var deleted = changes.Take(SystemFormatter.MaxChangesShownPerTransaction)
-            .Where(c => c.Kind == Deleted && c.Source.OldData is { ValueKind: JsonValueKind.Object })
+        var shown = changes.Take(SystemFormatter.MaxChangesShownPerTransaction)
+            .Where(c => c.Source.OldData is { ValueKind: JsonValueKind.Object })
             .ToList();
-        if (deleted.Count == 0)
+        var deleted = shown.Where(c => c.Kind == Deleted).ToList();
+        // A family that had no partners before keeps the name it has now.
+        var families = shown
+            .Where(c => c.Collection == "families"
+                        && (c.Kind == Deleted || c.Kind == Updated && HasPartner(c.Source.OldData!.Value)))
+            .ToList();
+        if (deleted.Count == 0 && families.Count == 0)
             return;
 
-        var tables = await GrampsDefaultTypeLabels.PrefetchForSearchAsync(deleted.Select(c => c.Collection), client);
+        var tables = await GrampsDefaultTypeLabels.PrefetchForSearchAsync(
+            deleted.Concat(families).Select(c => c.Collection).Distinct(), client);
         foreach (var change in deleted)
         {
             var data = change.Source.OldData!.Value;
@@ -493,12 +503,16 @@ public static partial class UndoTools
 
         // A family's partners are named as the undo leaves them: people it restores or puts back as stored, the
         // others as they are in the tree.
-        var stored = deleted.Where(c => c.Collection == "families")
+        var stored = families
             .Concat(changes.Where(c => c.Collection == "people" && c.Source.OldData is { ValueKind: JsonValueKind.Object }))
             .Select(c => (c.Collection, c.Handle, c.Source.OldData!.Value));
         foreach (var (handle, label) in await StoredRecordLabels.FamilyLabelsAsync(client, stored, tables))
             labels[handle] = label;
     }
+
+    private static bool HasPartner(JsonElement family) =>
+        !string.IsNullOrWhiteSpace(ReadString(family, "father_handle"))
+        || !string.IsNullOrWhiteSpace(ReadString(family, "mother_handle"));
 
     /// <summary>The Gramps ID in the version stored before the transaction; null when there is none.</summary>
     private static string? StoredGrampsId(Change change) =>

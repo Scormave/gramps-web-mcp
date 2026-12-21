@@ -250,6 +250,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   conflicts it overrides in that line. Claude Code shows only the first
   three lines of a dialog, which left out the duplicate of a merge and
   every record of an undo
+- The confirmation dialog of `delete_records` with `force` counts, in
+  the first line, the other records that lose links and the citations
+  deleted with a source, when it deletes several records: `Delete 2
+  records and remove links to them from 1 other record?`. Claude Code
+  left that part out
 - Accepting the confirmation dialog with its box left unticked returns
   `action: not_confirmed` and says that the box was missing. It returned
   `action: declined`, as if the user had said no. Nothing is changed in
@@ -279,6 +284,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `delete_records` and in a deleted family's history in
   `get_recent_changes`. It is now named by its partners, from the people
   restored or deleted with it, else as the tree has them
+- A family that lost its partners in a delete was shown as Unknown
+  partners, in the reply of `delete_records` and in the undo of that
+  delete. The reply now names it as it was before the delete, and
+  `undo_change` by the partners it gives back
 - A family with no relationship type set was shown as `Ivan Petrov
   (Unknown)`, which read as an unknown partner. The type is now left
   out when it is Unknown
