@@ -1534,6 +1534,22 @@ it. The token is 32 hex characters, works once and expires 30 minutes after
 the card; the server keeps at most 50 waiting changes and forgets them on
 restart.
 
+A client may start more than one copy of a stdio server, as Claude Desktop
+does for the chat and for the cards, so the card's call may reach a copy that
+did not prepare the change. Over stdio each copy therefore leaves a file for
+the others, readable only by the user, naming the tool and the arguments that
+prepared the change, never the token. The copy that gets the token prepares
+the change again from them, changing nothing in the tree, and makes it only
+when it comes out the same: the same records to save, the records to delete,
+merge or undo unchanged since the card. Otherwise it is `refused`, and the
+token is used up in every copy. An error while preparing it again, such as
+Gramps Web not answering, changes nothing and leaves the token working. Copies
+for another Gramps Web server, tree or user do not see the file. The files are
+in `~/Library/Caches/gramps-web-mcp/cards` on macOS, the local application data
+folder on Windows, and `$XDG_CACHE_HOME/gramps-web-mcp/cards` or
+`~/.cache/gramps-web-mcp/cards` elsewhere, and are deleted when the change is
+taken or expires.
+
 For `create_records` the card also passes the user's choices: `skip`, the card
 indexes of the records the user unticked, and `edits`, the user's corrections
 as `{record, field, value}`. The model passes them exactly as the user's
@@ -1551,7 +1567,9 @@ content carries `status`, `tool`, `count`, for `create_records` the saved
 `merged` or `undone` when the change was made, `refused` when it was not,
 `partially_deleted` when a delete stopped part way, `running` while Gramps Web
 still undoes in the background, and `cancelled` after Cancel. An unknown, used
-or expired token returns `status: gone` and changes nothing.
+or expired token returns `status: gone` and changes nothing; the card then
+posts the chat message, in case the copy of the server the model talks to
+still has the change.
 
 Published only to clients that show MCP Apps cards, and not with
 `GRAMPS_CONFIRMATION=off`.

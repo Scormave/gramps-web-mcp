@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Formatters;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 namespace GrampsWeb.Mcp.Tools;
 
@@ -66,8 +67,8 @@ internal static class DeleteHelper
     /// the records in the change card, deleted only when the user presses Delete there. The records are read
     /// again then, so records changed or relinked meanwhile are not deleted.
     /// </summary>
-    public static async Task<CallToolResult> CardAsync(GrampsApiClient client, IReadOnlyList<Target> targets,
-        bool force, string toolName)
+    public static async Task<CallToolResult> CardAsync(RequestContext<CallToolRequestParams> context,
+        GrampsApiClient client, IReadOnlyList<Target> targets, bool force, string toolName)
     {
         var (early, delete) = await PrepareAsync(client, targets, force);
         if (delete is null)
@@ -84,9 +85,13 @@ internal static class DeleteHelper
             var outcome = await ApplyAsync(c, delete, recheck: true);
             return ChangeCardTools.Result(outcome.Text,
                 new JsonObject { ["status"] = outcome.Status, ["tool"] = toolName, ["count"] = count });
-        }, cancelled);
+        }, cancelled)
+        {
+            Fingerprint = $"{force}|" + string.Join("\n",
+                targets.Select(t => $"{t.Collection}/{t.Handle}|{delete.Records[Key(t)].Digest}"))
+        };
         return ChangeCardTools.PendingResult(
-            change, FormatPending(delete), await CardContentAsync(client, delete, force));
+            context, change, FormatPending(delete), await CardContentAsync(client, delete, force));
     }
 
     /// <summary>A delete checked and ready to make once the user confirms it.</summary>

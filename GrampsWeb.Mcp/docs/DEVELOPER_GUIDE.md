@@ -657,6 +657,7 @@ dotnet run --project GrampsWeb.Mcp/GrampsWeb.Mcp.csproj
 | Decide whether a client gets change cards; card tool metadata | `Tools/McpApps.cs` |
 | Change the change card's look or buttons | `Resources/ChangeCard.html` |
 | Store and confirm changes waiting in a card (`confirm_change`) | `Tools/ChangeCardTools.cs` |
+| Share waiting changes with other copies of a stdio server | `Tools/PendingChangeShare.cs` |
 | Describe the records a change card shows | `Tools/RecordCard.cs` |
 | Untick records and correct texts in the `create_records` card | `Tools/RecordChoices.cs` + `Input/CardEdit.cs` |
 | Add a multi-step workflow | `Prompts/GrampsPrompts.cs` |

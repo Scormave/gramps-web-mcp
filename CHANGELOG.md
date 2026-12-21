@@ -68,6 +68,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `refused`, `running`, `cancelled` or `gone`) and `message`. It is
   published only to clients that show cards, and not with
   `GRAMPS_CONFIRMATION=off`
+- A card's change can be made in another copy of the stdio server than
+  the one that prepared it: Claude Desktop runs one copy for the chat
+  and another for the cards. Each copy leaves a file, readable only by
+  the user, in its cache directory, naming the tool and arguments of
+  the change but not its token; the copy that gets the token prepares
+  the change again and makes it only when it comes out as the card
+  showed it, and refuses it when the records changed meanwhile. A
+  change is taken once among the copies. A card whose `confirm_change`
+  answers `gone` asks the model in the chat instead
 
 ### Changed
 

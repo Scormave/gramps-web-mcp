@@ -220,7 +220,7 @@ public static class ObjectTools
         try
         {
             var targets = await ResolveTargetsAsync(identifiers, objectType, client);
-            return await DeleteHelper.CardAsync(client, targets, force, DeleteToolName);
+            return await DeleteHelper.CardAsync(context, client, targets, force, DeleteToolName);
         }
         catch (Exception ex)
         {

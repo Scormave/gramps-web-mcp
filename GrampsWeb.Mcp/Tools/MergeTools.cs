@@ -96,10 +96,15 @@ public static class MergeTools
                 return ChangeCardTools.Result(outcome.Text,
                     new JsonObject { ["status"] = outcome.Status, ["tool"] = ToolName, ["count"] = 2 });
             }, "The user pressed Cancel in the card, so nothing was merged. Do not merge these records unless the " +
-               "user asks again.");
+               "user asks again.")
+            {
+                Fingerprint = $"{merge.Kind.ApiPath}/{merge.Keep}<-{merge.Duplicate}|" +
+                              $"{Digest(merge.KeepData, merge.DuplicateData)}|" +
+                              RequestBody(merge.Kind, merge.MergeFamilies, merge.Parents)
+            };
             var labels = await LoadLabelsAsync(client, merge);
-            return ChangeCardTools.PendingResult(change, FormatPending(merge, labels), await CardContentAsync(client,
-                merge, labels));
+            return ChangeCardTools.PendingResult(context, change, FormatPending(merge, labels),
+                await CardContentAsync(client, merge, labels));
         }
         catch (Exception ex)
         {

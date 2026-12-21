@@ -111,6 +111,9 @@ internal static class McpApps
     {
         if (request is null)
             return false;
+        // A change another copy of the server showed in a card, prepared again to make it here.
+        if (CardPreparation.Active is not null)
+            return true;
 
         var server = request.Server;
         var capabilities = CapabilitiesOf(request);

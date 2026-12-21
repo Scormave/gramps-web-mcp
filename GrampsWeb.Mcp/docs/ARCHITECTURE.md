@@ -240,6 +240,29 @@ the new people's duplicates again and saves; the others read the records
 again and refuse when they changed while the card was open. Its structured
 content carries the card's `status` and the reply text as `message`.
 
+`PendingChanges` is a singleton service. Over stdio, a client may start
+several copies of the server for one configured entry: Claude Desktop runs one
+for the chat and another for the cards it shows, so the card's
+`confirm_change` reaches a process whose memory lacks the token. There,
+`AddPendingChangeShare` registers `PendingChangeShare`, and each change with a
+`PendingChange.Fingerprint` also goes to a file in the user's cache directory
+(`0700`, files `0600`), named by the SHA-256 of the token and holding the
+tool, the arguments of its call, the SHA-256 of the fingerprint and the
+expiry, scoped to the Gramps Web URL, tree and user. A `PendingChange` holds
+closures and cannot be written down, so the copy that gets an unknown token
+reads the file and calls the tool again through the server's tool collection,
+inside `CardPreparation`: `McpApps.ShowsCards` answers yes whatever the client,
+and `PendingResult` hands the change over instead of keeping it. The change is
+kept and made only when its fingerprint matches, the text each tool builds
+from what it read: the records to save with their random handles replaced by
+their places, the records to delete with their change times and backlinks,
+both records to merge with their change times and the merge request, or the
+transaction to undo with its conflicts. Taking a change in any copy renames
+its file first, so at most one copy makes it; a copy whose file is gone
+forgets the change. Over HTTP one process serves every session and nothing is
+written. The card, when its own call answers `gone`, falls back to the chat
+message, which reaches the model's copy.
+
 The card is `Resources/ChangeCard.html`, embedded in the assembly and served
 as the resource `ui://gramps/change-card/<hash>`, where the hash is the first
 12 hex digits of the HTML's SHA-256, so a changed card gets a new URI that

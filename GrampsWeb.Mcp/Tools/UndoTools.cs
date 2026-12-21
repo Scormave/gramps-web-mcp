@@ -90,8 +90,12 @@ public static partial class UndoTools
                     ["count"] = plan.Changes.Count
                 });
             }, $"The user pressed Cancel in the card, so transaction {transactionId} was not undone. Do not undo it " +
-               "unless the user asks again.");
-            return ChangeCardTools.PendingResult(change, FormatAwaiting(plan, force), CardContent(plan, force));
+               "unless the user asks again.")
+            {
+                Fingerprint = $"{transactionId}|{force}|{plan.Changes.Count}|{string.Join("\n", plan.Conflicts)}"
+            };
+            return ChangeCardTools.PendingResult(context, change, FormatAwaiting(plan, force),
+                CardContent(plan, force));
         }
         catch (Exception ex)
         {

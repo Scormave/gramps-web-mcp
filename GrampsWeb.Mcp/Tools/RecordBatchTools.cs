@@ -186,7 +186,7 @@ public static class RecordBatchTools
             if (!McpApps.ShowsCards(context))
                 return Text((await SaveAsync(client, batch)).Text);
 
-            return ChangeCardTools.PendingResult(
+            return ChangeCardTools.PendingResult(context,
                 new PendingChange(ToolName, "create", entries.Count, (c, _) => SavedResultAsync(c, batch),
                     entries.Count == 1
                         ? "The user pressed Cancel in the card, so the record was not saved. Do not create it again " +
@@ -194,7 +194,8 @@ public static class RecordBatchTools
                         : $"The user pressed Cancel in the card, so none of the {entries.Count} records was saved. " +
                           "Do not create them again unless the user asks.")
                 {
-                    Choose = (c, choices) => ChooseAsync(c, batch, choices)
+                    Choose = (c, choices) => ChooseAsync(c, batch, choices),
+                    Fingerprint = Fingerprint(batch)
                 },
                 FormatPending(batch),
                 new JsonObject { ["records"] = await RecordCard.BuildAsync(client, entries) });
@@ -573,6 +574,19 @@ public static class RecordBatchTools
     {
         var message = ex.Message.StartsWith("Error: ", StringComparison.Ordinal) ? ex.Message["Error: ".Length..] : ex.Message;
         return new McpException($"Error: {entry.Where}: {message}", ex);
+    }
+
+    /// <summary>
+    /// What saving <paramref name="batch"/> sends to Gramps Web, with each new record's handle, drawn at random,
+    /// replaced by its place in the batch, so the same records prepared again give the same text.
+    /// </summary>
+    private static string Fingerprint(Batch batch)
+    {
+        var text = new StringBuilder(new JsonArray(batch.Entries.Select(e => e.Json.DeepClone()).ToArray())
+            .ToJsonString());
+        for (var i = 0; i < batch.Entries.Count; i++)
+            text.Replace(batch.Entries[i].Handle, $"#{i}");
+        return text.ToString();
     }
 
     /// <summary>A handle as Gramps creates one: time in 1/10 ms, then a random number, both hex.</summary>

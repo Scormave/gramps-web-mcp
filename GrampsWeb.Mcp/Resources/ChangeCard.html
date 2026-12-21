@@ -724,6 +724,13 @@
     const text = textOf(result);
     const value = (result && result.structuredContent) || {};
     const done = result && result.isError ? "error" : typeof value.status === "string" ? value.status : "error";
+    if (done === "gone") {
+      // The card's calls may reach another copy of the server than the assistant's, one that does not know the
+      // token; the assistant's copy may still have the change, so ask the assistant as where cards call no tools.
+      log("info", "confirm_change answered gone; asking the assistant in the chat instead");
+      await finishThroughChat(cancel);
+      return;
+    }
     if (done === "error") {
       // The card stays open: choices that do not fit leave the token working, and a token used up answers
       // a second press with gone.
@@ -749,8 +756,9 @@
       await sendMessage(strings.chatDone(outcome.count));
   }
 
-  // The host does not let the card call tools. The primary button asks the assistant in the chat to call
-  // confirm_change with the token; Cancel only tells the assistant, and the token expires unused.
+  // The host does not let the card call tools, or the card's call found no change waiting. The primary button
+  // asks the assistant in the chat to call confirm_change with the token; Cancel only tells the assistant, and the
+  // token expires unused.
   async function finishThroughChat(cancel) {
     if (cancel) {
       outcome = { status: "cancelled", ids: [], count: card.count };

@@ -130,19 +130,178 @@ public class McpAppsCardTests
         Assert.Single(session.Gramps.Posts);
     }
 
-    /// <summary>A token is not tied to the session that showed the card: some clients open a session per call.</summary>
+    /// <summary>
+    /// Copies of the server that share no changes, such as two servers over HTTP, do not know each other's tokens.
+    /// </summary>
     [Fact]
-    public async Task Token_Works_From_Another_Session()
+    public async Task Token_IsGone_InACopyOfTheServerThatSharesNothing()
     {
         await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
-        await using var confirming = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
 
         var created = await shown.CallAsync("create_records", JsonNode.Parse(Records)!.AsObject());
-        var saved = await confirming.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+        var gone = await other.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+        var saved = await shown.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+
+        Assert.Equal("gone", gone.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal("saved", saved.Structured!.Value.GetProperty("status").GetString());
+        Assert.Empty(other.Gramps.Posts);
+        Assert.Equal(["/api/objects/"], shown.Gramps.Posts);
+    }
+
+    /// <summary>
+    /// Claude Desktop runs one copy of a stdio server for the chat and another for the cards, so a card's button
+    /// may reach the copy that did not prepare the change. Sharing changes, that copy prepares it again from the
+    /// same arguments and makes it; the change is then used up in both.
+    /// </summary>
+    [Theory]
+    [InlineData("create", "saved")]
+    [InlineData("delete", "deleted")]
+    [InlineData("merge", "merged")]
+    [InlineData("undo", "undone")]
+    public async Task Token_Works_InAnotherCopyOfTheServer_ThatSharesChanges(string kind, string status)
+    {
+        using var share = new ShareDirectory();
+        await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: false, share: share.Path);
+        var (tool, arguments, post) = ArrangeBoth(shown, other, kind);
+
+        var card = await shown.CallAsync(tool, arguments);
+        var file = Assert.Single(Directory.GetFiles(share.Path));
+        Assert.DoesNotContain(card.Token!, file);
+        Assert.DoesNotContain(card.Token!, await File.ReadAllTextAsync(file, other.Token));
+        var made = await other.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+
+        Assert.Equal(status, made.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal(tool, made.Structured.Value.GetProperty("tool").GetString());
+        Assert.Empty(shown.Gramps.Posts);
+        Assert.Equal([post], other.Gramps.Posts);
+        foreach (var session in new[] { shown, other })
+        {
+            var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+            Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
+        }
+
+        Assert.Empty(shown.Gramps.Posts);
+        Assert.Single(other.Gramps.Posts);
+        Assert.Empty(Directory.GetFiles(share.Path));
+    }
+
+    /// <summary>The copy that prepared the change and the other copy take it once between them.</summary>
+    [Fact]
+    public async Task TheCopyThatShowedTheCard_MakesTheChange_AndTheOtherCopyThenFindsNothing()
+    {
+        using var share = new ShareDirectory();
+        await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+
+        var created = await shown.CallAsync("create_records", JsonNode.Parse(Records)!.AsObject());
+        var saved = await shown.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+        var gone = await other.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
 
         Assert.Equal("saved", saved.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal("gone", gone.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal(["/api/objects/"], shown.Gramps.Posts);
+        Assert.Empty(other.Gramps.Posts);
+    }
+
+    [Fact]
+    public async Task AnotherCopy_Cancels_WithoutReadingTheTree()
+    {
+        using var share = new ShareDirectory();
+        await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        var (tool, arguments, _) = Arrange(shown.Gramps, "delete");
+
+        var card = await shown.CallAsync(tool, arguments);
+        var cancelled = await other.CallAsync("confirm_change",
+            new JsonObject { ["token"] = card.Token, ["cancel"] = true });
+        var gone = await shown.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+
+        Assert.Equal("cancelled", cancelled.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal("delete_records", cancelled.Structured.Value.GetProperty("tool").GetString());
+        Assert.Contains("the record was not deleted", cancelled.Text);
+        Assert.Equal("gone", gone.Structured!.Value.GetProperty("status").GetString());
         Assert.Empty(shown.Gramps.Posts);
-        Assert.Equal(["/api/objects/"], confirming.Gramps.Posts);
+        Assert.Empty(other.Gramps.Posts);
+    }
+
+    /// <summary>
+    /// The other copy makes the change only as the card showed it: records changed while the card was open refuse
+    /// it, in that copy as in the one that prepared it, and the token is used up.
+    /// </summary>
+    [Theory]
+    [InlineData("delete", "no longer the one the card showed")]
+    [InlineData("merge", "no longer the one the card showed")]
+    [InlineData("undo", "conflict")]
+    public async Task AnotherCopy_RefusesTheChange_WhenTheRecordsChangedWhileTheCardWasOpen(string kind, string reply)
+    {
+        using var share = new ShareDirectory();
+        await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        var (tool, arguments, _) = ArrangeBoth(shown, other, kind);
+
+        var card = await shown.CallAsync(tool, arguments);
+        ChangeMeanwhile(other.Gramps, kind);
+        var refused = await other.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+        var gone = await shown.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+
+        Assert.Equal("refused", refused.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal(tool, refused.Structured.Value.GetProperty("tool").GetString());
+        Assert.Contains(reply, refused.Text);
+        Assert.Equal("gone", gone.Structured!.Value.GetProperty("status").GetString());
+        Assert.Empty(shown.Gramps.Posts);
+        Assert.Empty(other.Gramps.Posts);
+    }
+
+    [Fact]
+    public async Task AnotherCopy_SavesTheRecordsAsTheUserChose()
+    {
+        using var share = new ShareDirectory();
+        await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        var created = await shown.CallAsync("create_records", JsonNode.Parse(ChoiceRecords)!.AsObject());
+
+        var saved = await other.CallAsync("confirm_change", new JsonObject
+        {
+            ["token"] = created.Token,
+            ["skip"] = new JsonArray(1),
+            ["edits"] = new JsonArray(new JsonObject { ["record"] = 3, ["field"] = "page", ["value"] = "f. 13" })
+        });
+
+        Assert.Equal("saved", saved.Structured!.Value.GetProperty("status").GetString());
+        Assert.Contains("Left out by the user in the card, not saved (1): notes[0] (key note).", saved.Text);
+        var body = Assert.Single(other.Gramps.Saved);
+        Assert.Equal(["Source", "Note", "Citation"], body.Select(o => o!["_class"]!.GetValue<string>()));
+        Assert.Equal("f. 13", body[2]!["page"]!.GetValue<string>());
+        Assert.Empty(shown.Gramps.Posts);
+    }
+
+    /// <summary>
+    /// An error preparing the change again, such as Gramps Web failing, changes nothing and leaves the token
+    /// working, in either copy; so do choices that do not fit.
+    /// </summary>
+    [Fact]
+    public async Task AnotherCopy_KeepsTheToken_WhenPreparingAgainFails()
+    {
+        using var share = new ShareDirectory();
+        await using var shown = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        await using var other = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, share: share.Path);
+        var (tool, arguments, post) = ArrangeBoth(shown, other, "delete");
+        var card = await shown.CallAsync(tool, arguments);
+
+        const string probe = "GET /api/notes/n1?keys=handle,gramps_id,change,backlinks&backlinks=true";
+        other.Gramps.Route(probe, """{"error": {"code": 500, "message": "Internal error"}}""",
+            HttpStatusCode.InternalServerError);
+        var failed = await other.FailAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+        Assert.Contains("Nothing was changed, and the token still works", failed);
+        Assert.Empty(other.Gramps.Posts);
+
+        other.Gramps.Route(probe, """{"handle": "n1", "gramps_id": "N0001", "change": 1, "backlinks": {}}""");
+        var deleted = await other.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+        Assert.Equal("deleted", deleted.Structured!.Value.GetProperty("status").GetString());
+        Assert.Equal([post], other.Gramps.Posts);
+        Assert.Empty(shown.Gramps.Posts);
     }
 
     [Fact]
@@ -633,6 +792,32 @@ public class McpAppsCardTests
     }
 
     /// <summary>
+    /// Sets up <paramref name="kind"/> on the Gramps Web of both copies of the server, which read the same tree;
+    /// <c>create</c> needs nothing set up.
+    /// </summary>
+    private static (string Tool, JsonObject Arguments, string Post) ArrangeBoth(Session shown, Session other,
+        string kind)
+    {
+        if (kind == "create")
+            return ("create_records", JsonNode.Parse(Records)!.AsObject(), "/api/objects/");
+        Arrange(other.Gramps, kind);
+        return Arrange(shown.Gramps, kind);
+    }
+
+    /// <summary>A directory for the changes copies of the server share, deleted with what is in it.</summary>
+    private sealed class ShareDirectory : IDisposable
+    {
+        public string Path { get; } =
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gramps-web-mcp-tests", Guid.NewGuid().ToString("N"));
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+                Directory.Delete(Path, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// Changes the records of <paramref name="kind"/> on <paramref name="gramps"/>, as another user would.
     /// </summary>
     private static void ChangeMeanwhile(RecordsServer gramps, string kind)
@@ -675,13 +860,17 @@ public class McpAppsCardTests
 
         public CancellationToken Token => _timeout.Token;
 
+        /// <param name="share">The directory of the changes this copy of the server shares with others, if any.</param>
         public static async Task<Session> StartAsync(
-            ConfirmationMode mode, bool cards, bool readOnly = false, string? protocolVersion = null)
+            ConfirmationMode mode, bool cards, bool readOnly = false, string? protocolVersion = null,
+            string? share = null)
         {
             var session = new Session();
             var config = new GrampsConfig("https://gramps.test", "user", "pass", "tree", ReadOnly: readOnly, Confirmation: mode);
             var builder = Host.CreateEmptyApplicationBuilder(settings: null);
             builder.Services.AddGrampsMcpCore(config);
+            if (share != null)
+                builder.Services.AddPendingChangeShare(config, share);
             builder.Services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => session.Gramps));
             builder.Services.AddMcpServer()
                 .WithStreamServerTransport(session._toServer.Reader.AsStream(), session._toClient.Writer.AsStream())
