@@ -415,7 +415,8 @@ public static class MergeTools
 
     /// <summary>
     /// "Merge Person I0042 into I0007?" with both records' labels, what the kept record keeps and gains, and for
-    /// families the parents that become one person; plain text, as clients show the question as it is.
+    /// families the parents that become one person; plain text, as clients show the question as it is. Both records
+    /// come right under the first line: Claude Code shows only the first three lines of a question.
     /// </summary>
     private static string FormatQuestion(Prepared merge, IReadOnlyDictionary<string, string> labels)
     {
@@ -424,7 +425,6 @@ public static class MergeTools
         var duplicateId = ReadString(merge.DuplicateData, "gramps_id");
         var sb = new StringBuilder($"Merge {kind.DisplayName} {duplicateId ?? $"[handle: {duplicate}]"} into ");
         sb.Append(keepId ?? $"[handle: {keep}]").AppendLine("?");
-        sb.AppendLine();
         sb.AppendLine($"  • Keep {Named(keepId, keep, labels)}");
         sb.AppendLine($"  • Merge into it and delete {Named(duplicateId, duplicate, labels)}");
         sb.AppendLine();

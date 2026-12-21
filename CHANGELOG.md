@@ -245,6 +245,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `undo_change` names every record with its Gramps ID, in the card, the
   confirmation dialog and the replies, so namesakes can be told apart;
   before, only the records it restores had one
+- The confirmation dialogs of `merge_records` and `undo_change` name the
+  records right under the first line, and a forced undo counts the
+  conflicts it overrides in that line. Claude Code shows only the first
+  three lines of a dialog, which left out the duplicate of a merge and
+  every record of an undo
+- Accepting the confirmation dialog with its box left unticked returns
+  `action: not_confirmed` and says that the box was missing. It returned
+  `action: declined`, as if the user had said no. Nothing is changed in
+  either case
 
 ### Fixed
 

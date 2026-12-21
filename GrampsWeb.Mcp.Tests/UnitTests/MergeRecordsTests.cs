@@ -29,7 +29,7 @@ public class MergeRecordsTests
 
         var question = Assert.Single(user.Questions).ReplaceLineEndings("\n");
         Assert.StartsWith(
-            "Merge Note N0002 into N0001?\n\n  • Keep N0001: [General] Born in Tver\n" +
+            "Merge Note N0002 into N0001?\n  • Keep N0001: [General] Born in Tver\n" +
             "  • Merge into it and delete N0002: [General] Born at Tver\n\nThe kept note keeps its text and type",
             question);
         Assert.EndsWith("\n\nThe change history keeps the duplicate: undo_change can undo the merge later.", question);
@@ -45,6 +45,7 @@ public class MergeRecordsTests
 
     [Theory]
     [InlineData("Declined", "declined", "Do not call again unless the user asks again")]
+    [InlineData("NotTicked", "not_confirmed", "left its box \"Yes, make this change\" unticked")]
     [InlineData("Cancelled", "cancelled", "Ask the user in chat before calling again")]
     [InlineData("Unavailable", "not_confirmed", "GRAMPS_CONFIRMATION=required")]
     [InlineData("Failed", "not_confirmed", "could not show the confirmation dialog")]

@@ -64,8 +64,9 @@ public class McpConfirmationTests
     }
 
     [Theory]
-    [InlineData("accept", false, false, "declined")]
-    [InlineData("accept", false, true, "declined")]
+    [InlineData("accept", false, false, "not_confirmed")]
+    [InlineData("accept", false, true, "not_confirmed")]
+    [InlineData("accept", null, false, "not_confirmed")]
     [InlineData("decline", null, true, "declined")]
     [InlineData("decline", false, false, "declined")]
     [InlineData("cancel", null, false, "cancelled")]

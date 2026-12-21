@@ -92,9 +92,10 @@ user to confirm in a dialog before they change the tree, when the client
 supports
 [MCP elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation).
 The dialog names the records to delete, or both records of a merge, or lists
-what the undo will change, and the user ticks a box to go ahead. Declining or closing it
-changes nothing. Dry runs and refusals show no card and do not ask, and
-`create_records` saves at once.
+what the undo will change, and the user ticks a box and accepts to go ahead.
+Declining, closing the dialog or accepting without the tick changes nothing.
+Dry runs and refusals show no card and do not ask, and `create_records` saves
+at once.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
@@ -131,6 +132,10 @@ changes nothing. Dry runs and refusals show no card and do not ask, and
   (`action: not_confirmed`). A slower decline, an accept without the box and
   a closed dialog change nothing as before. The server logs a warning the
   first time a client declines this way.
+- Claude Code shows the first three lines of the question and the number of
+  lines left out. Those lines name both records of a merge and the first
+  records of a delete or an undo. Space ticks the box; Accept with the box
+  still at `No` changes nothing.
 - All three tools also carry the `anthropic/requiresUserInteraction` tool
   metadata, whatever `GRAMPS_CONFIRMATION` says, except in clients that show
   change cards. Clients that honour it, such as Claude Code, ask their own

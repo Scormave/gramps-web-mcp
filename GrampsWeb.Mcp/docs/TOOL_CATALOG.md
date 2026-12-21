@@ -1660,7 +1660,6 @@ The change history keeps it: undo_change can restore it later.
 
 ```text
 Merge Person I0107 into I0042?
-
   • Keep I0042: Anna Ivanovna Petrova
   • Merge into it and delete I0107: Anna Petrova
 
@@ -1669,14 +1668,22 @@ The kept person keeps their primary name, gender, birth and death; …
 The change history keeps the duplicate: undo_change can undo the merge later.
 ```
 
-Only an accepted dialog with the box ticked goes ahead. Accepting without the
-box or declining returns `action: declined`; closing the dialog returns
-`action: cancelled`. Both replies say that nothing was changed and tell the
-model to wait for the user before calling again. A decline with no answer
-that comes back within 250 ms was never shown to the user: some clients
-declare elicitation but decline every dialog at once, such as the Code tab of
-the Claude desktop app. The server treats such a client as one without
-elicitation, so `when-supported` goes ahead and `required` returns
+The records come right under the first line, and an undo with `force=true`
+counts the conflicts it overrides in that line, because some clients show only
+the start of the question: Claude Code shows three lines and the number of
+lines left out.
+
+Only an accepted dialog with the box ticked goes ahead. Declining returns
+`action: declined` and closing the dialog `action: cancelled`. Both replies say
+that nothing was changed and tell the model to wait for the user before calling
+again. Accepting with the box left unticked changes nothing either and returns
+`action: not_confirmed`; the reply names the box, so the model can tell the
+user what was missing.
+
+A decline with no answer that comes back within 250 ms was never shown to the
+user: some clients declare elicitation but decline every dialog at once, such
+as the Code tab of the Claude desktop app. The server treats such a client as
+one without elicitation, so `when-supported` goes ahead and `required` returns
 `action: not_confirmed`. The tool reads the record
 (both records for a merge, or the transaction's conflicts) again after the
 answer, and refuses with `action: refused` if it changed while the user was

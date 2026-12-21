@@ -765,14 +765,16 @@ public static partial class UndoTools
 
     /// <summary>
     /// The confirmation question in plain text, as clients show it: what undoing does to each record,
-    /// and with force the conflicts it overrides. Records are named without handles.
+    /// and with force the conflicts it overrides. Records are named without handles. The first line counts the
+    /// conflicts and the records follow at once: Claude Code shows only the first three lines of a question.
     /// </summary>
     private static string FormatQuestion(Plan plan, bool force)
     {
-        var sb = new StringBuilder($"Undo {Summary(plan)}?");
-        sb.AppendLine();
-        sb.AppendLine();
-        sb.AppendLine("It will:");
+        var overrides = force && plan.Conflicts.Count > 0;
+        var sb = new StringBuilder($"Undo {Summary(plan)}");
+        if (overrides)
+            sb.Append($" and override {plan.Conflicts.Count} {(plan.Conflicts.Count == 1 ? "conflict" : "conflicts")}");
+        sb.AppendLine("?");
         foreach (var change in plan.Changes.Take(SystemFormatter.MaxChangesShownPerTransaction))
         {
             var verb = change.Kind switch
@@ -787,7 +789,7 @@ public static partial class UndoTools
         if (plan.Changes.Count > SystemFormatter.MaxChangesShownPerTransaction)
             sb.AppendLine($"  • … and {plan.Changes.Count - SystemFormatter.MaxChangesShownPerTransaction} more records");
 
-        if (force && plan.Conflicts.Count > 0)
+        if (overrides)
         {
             sb.AppendLine();
             sb.AppendLine($"Conflicts it will override ({plan.Conflicts.Count}):");

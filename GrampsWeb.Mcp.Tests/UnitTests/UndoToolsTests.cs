@@ -451,7 +451,7 @@ public class UndoToolsTests
 
         var question = Assert.Single(user.Questions).ReplaceLineEndings("\n");
         Assert.StartsWith("Undo transaction 5 (", question);
-        Assert.Contains("?\n\nIt will:\n  • Delete Note N0001: [General] A new note\n", question);
+        Assert.Contains(")?\n  • Delete Note N0001: [General] A new note\n", question);
         Assert.Contains("  • Restore the earlier version of Person I0001\n", question);
         Assert.EndsWith("\n\nThe undo is a new transaction, which undo_change can revert in turn.", question);
         Assert.Single(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
@@ -460,6 +460,7 @@ public class UndoToolsTests
 
     [Theory]
     [InlineData("Declined", "declined")]
+    [InlineData("NotTicked", "not_confirmed")]
     [InlineData("Cancelled", "cancelled")]
     [InlineData("Unavailable", "not_confirmed")]
     [InlineData("Failed", "not_confirmed")]
@@ -497,6 +498,7 @@ public class UndoToolsTests
         await Undo(handler, force: true, user: user);
 
         var question = Assert.Single(user.Questions);
+        Assert.Contains(") and override 1 conflict?", question.ReplaceLineEndings("\n").Split('\n')[0]);
         Assert.Contains("Conflicts it will override (1):", question);
         Assert.Contains("  • The version of Person I0001 to restore links Event, which no longer exist", question);
         Assert.Contains("Overriding overwrites later changes", question);

@@ -44,6 +44,7 @@ public class DeleteRecordsTests
 
     [Theory]
     [InlineData("Declined", "declined", "Do not call again unless the user asks again")]
+    [InlineData("NotTicked", "not_confirmed", "they tick the box before accepting")]
     [InlineData("Cancelled", "cancelled", "Ask the user in chat before calling again")]
     [InlineData("Unavailable", "not_confirmed", "GRAMPS_CONFIRMATION=required")]
     [InlineData("Failed", "not_confirmed", "could not show the confirmation dialog")]
