@@ -1508,8 +1508,8 @@ for `dryRun`, `refused`, `pending`, `unchanged` for a transaction that
 changed only links, or `declined`, `cancelled` and `not_confirmed` when the
 user did not confirm), `transaction`, the undo's own `undo_transaction` once
 found, and `conflicts`. The body names the transaction and each change, up to
-10 records followed by `(+N more records)`; deleted records are named from
-their stored version with their Gramps ID.
+10 records followed by `(+N more records)`. Records are named with their Gramps
+ID, deleted ones from their stored version.
 
 ```text
 undo_change(transactionId: 412, dryRun: true)

@@ -22,7 +22,18 @@ public static class LinkedObjectLabels
     public static async Task<IReadOnlyDictionary<string, string>> LoadAsync(
         GrampsApiClient client,
         IEnumerable<(string Collection, IEnumerable<string>? Handles)> links,
-        IReadOnlyList<BacklinkGroup>? backlinks = null)
+        IReadOnlyList<BacklinkGroup>? backlinks = null) =>
+        (await LoadWithIdsAsync(client, links, backlinks)).Labels;
+
+    /// <summary>
+    /// The labels <see cref="LoadAsync"/> gives, and the Gramps ID of each linked object by handle; an object
+    /// without one, such as a tag, has none.
+    /// </summary>
+    internal static async Task<(IReadOnlyDictionary<string, string> Labels, IReadOnlyDictionary<string, string> GrampsIds)>
+        LoadWithIdsAsync(
+            GrampsApiClient client,
+            IEnumerable<(string Collection, IEnumerable<string>? Handles)> links,
+            IReadOnlyList<BacklinkGroup>? backlinks = null)
     {
         var all = links.Concat((backlinks ?? []).Select(g => (Collection: g.Key, Handles: (IEnumerable<string>?)g.Handles)));
         var wanted = all
@@ -38,7 +49,7 @@ public static class LinkedObjectLabels
             .Where(group => group.Handles.Count > 0)
             .ToList();
         if (wanted.Count == 0)
-            return new Dictionary<string, string>();
+            return (new Dictionary<string, string>(), new Dictionary<string, string>());
 
         var tablesTask = GrampsDefaultTypeLabels.PrefetchForSearchAsync(wanted.Select(group => group.Collection), client);
         var objectsTask = Task.WhenAll(wanted.Select(async group =>
@@ -56,15 +67,18 @@ public static class LinkedObjectLabels
         var tables = await tablesTask;
 
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var grampsIds = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var objects in await objectsTask)
         {
             foreach (var (handle, item) in objects)
             {
                 if (SearchFormatter.FormatSummary(item, tables)?.Trim() is { Length: > 0 } label)
                     labels[handle] = label;
+                if (SearchFormatter.GetGrampsId(item)?.Trim() is { Length: > 0 } grampsId)
+                    grampsIds[handle] = grampsId;
             }
         }
 
-        return labels;
+        return (labels, grampsIds);
     }
 }

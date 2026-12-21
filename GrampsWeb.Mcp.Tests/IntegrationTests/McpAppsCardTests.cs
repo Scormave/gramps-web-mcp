@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Hosting;
 using GrampsWeb.Mcp.Resources;
 using Microsoft.AspNetCore.Builder;
@@ -449,9 +450,9 @@ public class McpAppsCardTests
         Assert.All(records, r => Assert.Equal("Note", r.GetProperty("class").GetString()));
         if (kind == "undo")
         {
-            // Undoing names a record by its summary, and gives the Gramps ID only of a record it brings back.
             var added = Assert.Single(records);
             Assert.Equal("undoAdded", added.GetProperty("group").GetString());
+            Assert.Equal("N0001", added.GetProperty("grampsId").GetString());
             Assert.Contains("Born in Tver", added.GetProperty("title").GetString());
             Assert.Equal(5, card.GetProperty("transaction").GetProperty("id").GetInt32());
         }
@@ -475,6 +476,44 @@ public class McpAppsCardTests
         var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
         Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
         Assert.Single(session.Gramps.Posts);
+    }
+
+    [Fact]
+    public async Task MergeCard_ShowsTheFamiliesOfBothPeople()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        session.Gramps.Route("GET /api/people/p1", Person("p1", "I0001", parents: "f1", family: null));
+        session.Gramps.Route("GET /api/people/p2", Person("p2", "I0002", parents: null, family: "f2"));
+        session.Gramps.Route($"GET /api/families/?handles=f1,f2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
+            """
+            [{"handle": "f1", "gramps_id": "F0001", "type": "Married",
+              "profile": {"father": {"name_display": "Petr Obraztsov"}, "mother": {"name_display": "Anna Obraztsova"}}},
+             {"handle": "f2", "gramps_id": "F0002", "type": "Unknown",
+              "profile": {"father": {"name_display": "Ivan Obraztsov"}, "mother": {}}}]
+            """);
+
+        var shown = await session.CallAsync("merge_records",
+            new JsonObject { ["objectType"] = "person", ["keep"] = "p1", ["duplicate"] = "p2" });
+
+        var records = shown.Structured!.Value.GetProperty("records").EnumerateArray().ToList();
+        Assert.Equal(["keep", "duplicate"], records.Select(r => r.GetProperty("group").GetString()));
+        Assert.Equal(["Petr Obraztsov and Anna Obraztsova (Married)"], Row(records[0], "parents"));
+        Assert.Null(Row(records[0], "families"));
+        Assert.Null(Row(records[1], "parents"));
+        Assert.Equal(["Ivan Obraztsov"], Row(records[1], "families"));
+
+        static string Person(string handle, string grampsId, string? parents, string? family) => new JsonObject
+        {
+            ["handle"] = handle, ["gramps_id"] = grampsId, ["change"] = 1, ["gender"] = 1,
+            ["parent_family_list"] = parents == null ? new JsonArray() : new JsonArray(parents),
+            ["family_list"] = family == null ? new JsonArray() : new JsonArray(family)
+        }.ToJsonString();
+
+        static IEnumerable<string?>? Row(JsonElement record, string field) => record.GetProperty("details")
+            .EnumerateArray()
+            .Where(d => d.GetProperty("field").GetString() == field)
+            .Select(d => d.GetProperty("links").EnumerateArray().Select(l => l.GetProperty("label").GetString()))
+            .SingleOrDefault();
     }
 
     [Theory]

@@ -219,6 +219,21 @@ public class SearchEmbeddedObjectTests
     }
 
     [Fact]
+    public async Task FamilyOfAnUnknownRelationshipIsNamedByItsPartnersOnly()
+    {
+        using var handler = new Handler("""
+            {"handle":"h","father_handle":"father","type":"Unknown",
+             "profile":{"father":{"name_display":"John Smith"},"mother":{}}}
+            """);
+        var result = await SearchFormatter.FormatSearchResults([new GrampsSearchHit
+        {
+            Handle = "h", ObjectType = "family",
+            Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"h","father_handle":"father"}""")
+        }], Client(handler));
+        Assert.Contains("Family: John Smith — handle: h", result);
+    }
+
+    [Fact]
     public async Task FamilyPartnerWithAnEmptyNameIsShownByGrampsId()
     {
         using var handler = new Handler("""

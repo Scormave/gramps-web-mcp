@@ -288,6 +288,8 @@ internal static class RecordCard
         {
             case GrampsPerson person:
                 Text("gender", person.Gender switch { 0 => "Female", 1 => "Male", _ => "Unknown" });
+                Handles("parents", "families", person.ParentFamilyList?.Select(f => f.Ref));
+                Handles("families", "families", person.FamilyList);
                 Links("events", "events", person.EventRefList?.Select(r => (r.Ref, r.Role is null or "Primary" ? null : r.Role)));
                 Links("associations", "people", person.PersonRefList?.Select(r => (r.Ref, r.Relationship)));
                 Attributes(person.AttributeList);

@@ -173,7 +173,7 @@ public static class SearchFormatter
         };
     }
 
-    private static string? GetGrampsId(object item)
+    internal static string? GetGrampsId(object item)
     {
         return item switch
         {
@@ -375,7 +375,10 @@ public static class SearchFormatter
             : GrampsValueFormatter.FormatName(person.PrimaryName);
     }
 
-    /// <summary>"Ivan Petrov and Maria Petrova (Married)"; a partner with an empty name is shown by Gramps ID.</summary>
+    /// <summary>
+    /// "Ivan Petrov and Maria Petrova (Married)"; a partner with an empty name is shown by Gramps ID. The
+    /// relationship type Unknown is left out: next to a single partner it reads as the other one's name.
+    /// </summary>
     private static string BuildFamilySummary(GrampsFamily family, IReadOnlyList<string>? familyRelationTypes)
     {
         var names = new[] { family.Profile?.Father, family.Profile?.Mother }
@@ -385,16 +388,12 @@ public static class SearchFormatter
         var partners = names.Length == 0 ? "Unknown partners" : string.Join(" and ", names);
 
         var rel = family.Relationship?.Trim();
-        string relPart;
         if (string.IsNullOrEmpty(rel))
-            relPart = "";
-        else
-        {
-            var relLabel = GrampsDefaultTypeLabels.ResolveStored(rel, familyRelationTypes);
-            relPart = $" ({relLabel})";
-        }
-
-        return $"{partners}{relPart}";
+            return partners;
+        var relLabel = GrampsDefaultTypeLabels.ResolveStored(rel, familyRelationTypes);
+        return string.Equals(relLabel, "Unknown", StringComparison.OrdinalIgnoreCase)
+            ? partners
+            : $"{partners} ({relLabel})";
     }
 
     private static string? BuildEventSummary(GrampsEvent evt, IReadOnlyList<string>? eventTypes)

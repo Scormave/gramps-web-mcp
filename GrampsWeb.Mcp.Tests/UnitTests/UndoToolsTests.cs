@@ -60,8 +60,8 @@ public class UndoToolsTests
         Assert.Contains("action: checked", result);
         Assert.Contains("conflicts: 0", result);
         Assert.Contains("Nothing was changed. Undoing transaction 5 (", result);
-        Assert.Contains("   Delete Note: [General] A new note [handle: n1]", result);
-        Assert.Contains("   Restore the earlier version of Person [handle: p1]", result);
+        Assert.Contains("   Delete Note N0001: [General] A new note [handle: n1]", result);
+        Assert.Contains("   Restore the earlier version of Person I0001 [handle: p1]", result);
         Assert.Contains("No conflicts", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("GET /api/transactions/history/?", StringComparison.Ordinal));
@@ -116,8 +116,8 @@ public class UndoToolsTests
         Assert.Equal($"POST {CheckPath}?message=Undo transaction 5: Add Note", post);
         Assert.Contains("action: undone", result);
         Assert.Contains("undo_transaction: 6", result);
-        Assert.Contains("   Deleted Note: [General] A new note [handle: n1]", result);
-        Assert.Contains("   Restored the earlier version of Person [handle: p1]", result);
+        Assert.Contains("   Deleted Note N0001: [General] A new note [handle: n1]", result);
+        Assert.Contains("   Restored the earlier version of Person I0001 [handle: p1]", result);
         Assert.Contains("undo_change(transactionId: 6) reverts it", result);
     }
 
@@ -156,7 +156,7 @@ public class UndoToolsTests
 
         Assert.Contains("action: refused", result);
         Assert.Contains("conflicts: 1", result);
-        Assert.Contains("Note: [General] A new note [handle: n1] was changed or deleted after this transaction added it.", result);
+        Assert.Contains("Note N0001: [General] A new note [handle: n1] was changed or deleted after this transaction added it.", result);
         Assert.Contains("newest first", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
     }
@@ -205,7 +205,7 @@ public class UndoToolsTests
         var result = await Undo(handler);
 
         Assert.Contains("action: refused", result);
-        Assert.Contains("Note: [General] A new note [handle: n1] is now linked from Person: Smith, Anna [handle: p9], " +
+        Assert.Contains("Note N0001: [General] A new note [handle: n1] is now linked from Person I0009: Smith, Anna [handle: p9], " +
                         "which this transaction did not change", result);
         Assert.DoesNotContain("[handle: p1], which", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
@@ -219,7 +219,7 @@ public class UndoToolsTests
         var result = await Undo(handler);
 
         Assert.Contains("action: refused", result);
-        Assert.Contains("The version of Person [handle: p1] to restore links Event [handle: e1], which no longer exist", result);
+        Assert.Contains("The version of Person I0001 [handle: p1] to restore links Event [handle: e1], which no longer exist", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
     }
 
@@ -451,8 +451,8 @@ public class UndoToolsTests
 
         var question = Assert.Single(user.Questions).ReplaceLineEndings("\n");
         Assert.StartsWith("Undo transaction 5 (", question);
-        Assert.Contains("?\n\nIt will:\n  • Delete Note: [General] A new note\n", question);
-        Assert.Contains("  • Restore the earlier version of Person [handle: p1]\n", question);
+        Assert.Contains("?\n\nIt will:\n  • Delete Note N0001: [General] A new note\n", question);
+        Assert.Contains("  • Restore the earlier version of Person I0001\n", question);
         Assert.EndsWith("\n\nThe undo is a new transaction, which undo_change can revert in turn.", question);
         Assert.Single(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
         Assert.Contains("action: undone", result);
@@ -498,7 +498,7 @@ public class UndoToolsTests
 
         var question = Assert.Single(user.Questions);
         Assert.Contains("Conflicts it will override (1):", question);
-        Assert.Contains("  • The version of Person to restore links Event, which no longer exist", question);
+        Assert.Contains("  • The version of Person I0001 to restore links Event, which no longer exist", question);
         Assert.Contains("Overriding overwrites later changes", question);
     }
 

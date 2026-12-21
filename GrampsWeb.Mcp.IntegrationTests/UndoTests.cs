@@ -16,7 +16,7 @@ public sealed class UndoTests(GrampsWebFixture gramps)
 
         var check = await Session.CallAsync("undo_change", new { transactionId = transaction, dryRun = true });
         Assert.Equal("checked", McpSession.Header(check, "action"));
-        Assert.Contains($"Delete Note: ", check);
+        Assert.Contains($"Delete Note {note.GrampsId}: ", check);
         Assert.Contains($"[handle: {note.Handle}]", check);
         Assert.DoesNotContain("Note not found", await GetNoteAsync(note.Handle));
 
@@ -39,7 +39,7 @@ public sealed class UndoTests(GrampsWebFixture gramps)
         var undone = await Session.CallAsync("undo_change", new { transactionId = transaction });
 
         Assert.Equal("undone", McpSession.Header(undone, "action"));
-        Assert.Contains($"Restored the earlier version of Note: ", undone);
+        Assert.Contains($"Restored the earlier version of Note {note.GrampsId}: ", undone);
         var stored = await GetNoteAsync(note.Handle);
         Assert.Contains(original, stored);
         Assert.DoesNotContain(edited, stored);
@@ -91,7 +91,7 @@ public sealed class UndoTests(GrampsWebFixture gramps)
         var refused = await Session.CallAsync("undo_change", new { transactionId = transaction });
 
         Assert.Equal("refused", McpSession.Header(refused, "action"));
-        Assert.Contains("is now linked from Person: ", refused);
+        Assert.Contains($"is now linked from Person {person.GrampsId}: ", refused);
         Assert.Contains($"[handle: {person.Handle}], which this transaction did not change", refused);
         Assert.DoesNotContain("Note not found", await GetNoteAsync(note.Handle));
     }

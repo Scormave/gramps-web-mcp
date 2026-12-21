@@ -242,6 +242,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   built from stored ones put a patronymic after the surname. Reads
   that carry names now send `name_format`; `search` reads its people
   and families again by handle, since `/api/search/` does not take it
+- `undo_change` names every record with its Gramps ID, in the card, the
+  confirmation dialog and the replies, so namesakes can be told apart;
+  before, only the records it restores had one
 
 ### Fixed
 
@@ -267,6 +270,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `delete_records` and in a deleted family's history in
   `get_recent_changes`. It is now named by its partners, from the people
   restored or deleted with it, else as the tree has them
+- A family with no relationship type set was shown as `Ivan Petrov
+  (Unknown)`, which read as an unknown partner. The type is now left
+  out when it is Unknown
 - After merging two children of the same parents, `merge_records`
   advised merging two parent families, though the kept person had one
 

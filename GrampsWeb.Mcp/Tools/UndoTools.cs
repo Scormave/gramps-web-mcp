@@ -252,7 +252,10 @@ public static partial class UndoTools
 
     private sealed record Change(GrampsTransactionChange Source, string Class, string Collection, string Handle, int Kind);
 
-    /// <summary>Summary labels by handle, and the Gramps IDs of deleted records, read from their stored data.</summary>
+    /// <summary>
+    /// Summary labels and Gramps IDs by handle: of the records in the tree as they are now, and of deleted ones
+    /// from their stored data.
+    /// </summary>
     private sealed record Names(IReadOnlyDictionary<string, string> Labels, IReadOnlyDictionary<string, string> GrampsIds)
     {
         public static readonly Names None = new(new Dictionary<string, string>(), new Dictionary<string, string>());
@@ -353,8 +356,16 @@ public static partial class UndoTools
             .Where(link => link.Collection.Length > 0 && link.Handle.Length > 0)
             .GroupBy(link => link.Collection)
             .Select(group => (group.Key, (IEnumerable<string>?)group.Select(link => link.Handle).ToList()));
-        var labels = new Dictionary<string, string>(await LinkedObjectLabels.LoadAsync(client, labelHandles), StringComparer.Ordinal);
-        var grampsIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var loaded = await LinkedObjectLabels.LoadWithIdsAsync(client, labelHandles);
+        var labels = new Dictionary<string, string>(loaded.Labels, StringComparer.Ordinal);
+        var grampsIds = new Dictionary<string, string>(loaded.GrampsIds, StringComparer.Ordinal);
+        // An edited record that could not be read, such as one deleted since, keeps the ID it was stored with.
+        foreach (var change in changes.Where(c => c.Kind == Updated))
+        {
+            if (StoredGrampsId(change) is { } grampsId)
+                grampsIds.TryAdd(change.Handle, grampsId);
+        }
+
         await AddDeletedLabelsAsync(client, changes, labels, grampsIds);
         var names = new Names(labels, grampsIds);
 
@@ -476,8 +487,7 @@ public static partial class UndoTools
             var data = change.Source.OldData!.Value;
             if (StoredRecordLabels.Label(change.Collection, data, tables) is { } summary)
                 labels[change.Handle] = summary;
-            if (data.TryGetProperty("gramps_id", out var id) && id.ValueKind == JsonValueKind.String
-                && id.GetString()?.Trim() is { Length: > 0 } grampsId)
+            if (StoredGrampsId(change) is { } grampsId)
                 grampsIds[change.Handle] = grampsId;
         }
 
@@ -489,6 +499,12 @@ public static partial class UndoTools
         foreach (var (handle, label) in await StoredRecordLabels.FamilyLabelsAsync(client, stored, tables))
             labels[handle] = label;
     }
+
+    /// <summary>The Gramps ID in the version stored before the transaction; null when there is none.</summary>
+    private static string? StoredGrampsId(Change change) =>
+        change.Source.OldData is { } data && ReadString(data, "gramps_id")?.Trim() is { Length: > 0 } grampsId
+            ? grampsId
+            : null;
 
     private enum TaskState { Succeeded, Failed, Pending }
 
@@ -603,8 +619,8 @@ public static partial class UndoTools
         Describe(change.Collection, change.Handle, names, change.Class);
 
     /// <summary>
-    /// "Note N0012: [General] Text [handle: h]"; the Gramps ID only for a deleted record. <paramref name="forUser"/>
-    /// leaves out the handle when the ID or the label names the record.
+    /// "Note N0012: [General] Text [handle: h]", without the Gramps ID or the label when it is not known.
+    /// <paramref name="forUser"/> leaves out the handle when the ID or the label names the record.
     /// </summary>
     private static string Describe(string collection, string handle, Names names, string? className = null,
         bool forUser = false)
