@@ -406,7 +406,7 @@ public class GrampsApiClient
                     if (snapshot.Body != current && !JsonNode.DeepEquals(JsonNode.Parse(snapshot.Body), JsonNode.Parse(current)))
                         throw new GrampsApiException(HttpStatusCode.Conflict, "", conflict);
                 }
-                return await SendWithLoggingAsync(request);
+                return await SendWriteAsync(() => SendWithLoggingAsync(request));
             }));
             var responseBody = await response.Content.ReadAsStringAsync();
             if (response.StatusCode == HttpStatusCode.PreconditionFailed && original?.ETag is not null)
@@ -610,10 +610,30 @@ public class GrampsApiClient
     }
 
     private Task<HttpResponseMessage> SendMutationAsync(HttpRequestMessage request) =>
-        _mutationGate.RunAsync(() => SendWithLoggingAsync(request));
+        _mutationGate.RunAsync(() => SendWriteAsync(() => SendWithLoggingAsync(request)));
 
     private Task<HttpResponseMessage> SendUploadMutationAsync(HttpRequestMessage request) =>
-        _mutationGate.RunAsync(() => SendUploadWithLoggingAsync(request));
+        _mutationGate.RunAsync(() => SendWriteAsync(() => SendUploadWithLoggingAsync(request)));
+
+    /// <summary>
+    /// Sends a write, reporting a lost answer as a <see cref="GrampsApiException"/> that says whether the change
+    /// may have been saved. Wraps the write alone: an error before it, such as in authentication, saved nothing.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWriteAsync(Func<Task<HttpResponseMessage>> send)
+    {
+        try
+        {
+            return await send();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw GrampsApiException.FromMutationTransportError(ex);
+        }
+        catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+        {
+            throw GrampsApiException.FromMutationTimeout(_httpClient.Timeout);
+        }
+    }
 
     private static void ThrowIfMutationFailed(HttpResponseMessage response, string body)
     {

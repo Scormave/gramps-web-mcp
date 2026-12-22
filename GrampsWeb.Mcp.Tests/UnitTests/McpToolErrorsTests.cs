@@ -23,6 +23,17 @@ public class McpToolErrorsTests
     }
 
     [Fact]
+    public void ToMcpException_Says_Where_To_Look_When_A_Write_May_Have_Been_Saved()
+    {
+        var inner = new GrampsApiException(System.Net.HttpStatusCode.InternalServerError, "oops") { OutcomeUnknown = true };
+
+        var ex = Assert.IsType<McpException>(McpToolErrors.ToMcpException(inner));
+
+        Assert.Equal($"{inner.Message}\n{GrampsRetryableWriteErrors.OutcomeUnknown}", ex.Message);
+        Assert.Contains("get_recent_changes", ex.Message);
+    }
+
+    [Fact]
     public void ToMcpException_Wraps_Other_Exceptions_With_Their_Message()
     {
         var inner = new InvalidOperationException("Read-only mode is enabled");

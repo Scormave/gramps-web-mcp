@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using GrampsWeb.Mcp.Config;
 using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Hosting;
@@ -154,6 +155,46 @@ public class McpAppsCardTests
         Assert.Contains("token of this card is used up", text);
         var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
         Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
+        Assert.Single(session.Gramps.Posts);
+    }
+
+    /// <summary>
+    /// A save without an answer, or answered with a server error, may be in the tree all the same. The card's error
+    /// says so once, with where to look, and the token is used up.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "Gramps Web did not answer within")]
+    [InlineData(false, "Gramps API error 502")]
+    public async Task SaveWithoutAnAnswer_IsAnError_AndUsesUpTheToken(bool timesOut, string reason)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        session.Gramps.LoseTheAnswer = timesOut ? AnswerLoss.Timeout : AnswerLoss.BadGateway;
+
+        var created = await session.CallAsync("create_records", JsonNode.Parse(Records)!.AsObject());
+        var failed = await session.FailAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+
+        Assert.Contains(reason, failed);
+        Assert.Contains("token of this card is used up", failed);
+        Assert.Single(Regex.Matches(failed, "get_recent_changes"));
+        var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+        Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
+        Assert.Single(session.Gramps.Posts);
+    }
+
+    /// <summary>Without a card the error of the tool itself says where to look before calling again.</summary>
+    [Theory]
+    [InlineData(true, "Gramps Web did not answer within")]
+    [InlineData(false, "Gramps API error 502")]
+    public async Task SaveWithoutAnAnswer_WithoutACard_SaysWhereToLook(bool timesOut, string reason)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: false);
+        session.Gramps.LoseTheAnswer = timesOut ? AnswerLoss.Timeout : AnswerLoss.BadGateway;
+
+        var failed = await session.FailAsync("create_records", JsonNode.Parse(Records)!.AsObject());
+
+        Assert.Contains(reason, failed);
+        Assert.Contains("may have saved the change all the same", failed);
+        Assert.Contains("get_recent_changes", failed);
         Assert.Single(session.Gramps.Posts);
     }
 
@@ -1058,6 +1099,8 @@ public class McpAppsCardTests
         }
     }
 
+    private enum AnswerLoss { None, Timeout, BadGateway }
+
     /// <summary>
     /// Gramps Web that answers a POST to /api/objects/ with an "add" change and the next Gramps ID per object, and
     /// other requests from the routes a test sets: "GET path?query" or "POST path", 404 when there is none.
@@ -1086,6 +1129,9 @@ public class McpAppsCardTests
         /// <summary>Answer the POST with 400, as Gramps Web does when it refuses the objects.</summary>
         public bool RefuseSaving { get; set; }
 
+        /// <summary>Receive the POST but lose the answer: a timeout, or 502 from a proxy.</summary>
+        public AnswerLoss LoseTheAnswer { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.PathAndQuery;
@@ -1093,6 +1139,10 @@ public class McpAppsCardTests
                 _posts.Enqueue(request.RequestUri.AbsolutePath);
             if (request.Method == HttpMethod.Post && path == "/api/objects/")
             {
+                if (LoseTheAnswer == AnswerLoss.Timeout)
+                    throw new TaskCanceledException("timeout", new TimeoutException());
+                if (LoseTheAnswer == AnswerLoss.BadGateway)
+                    return Json("<html>Bad Gateway</html>", HttpStatusCode.BadGateway);
                 if (RefuseSaving)
                 {
                     return Json("""{"error": {"code": 400, "message": "Bad request"}}""", HttpStatusCode.BadRequest);

@@ -204,7 +204,7 @@ public class MediaUploadToolsTests : IDisposable
 
         var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg", client: server.Client(), config: Config()));
 
-        Assert.Contains("did not finish in time", ex.Message);
+        Assert.Contains("did not answer within", ex.Message);
         Assert.Contains("found by checksum", ex.Message);
     }
 

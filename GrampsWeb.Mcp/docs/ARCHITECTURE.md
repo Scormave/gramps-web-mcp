@@ -412,6 +412,10 @@ The MCP SDK discovers prompts at startup via `WithPrompts<GrampsPrompts>()`.
   or MCP replicas.
 - retryable mapping of SQLite `database is locked` (HTTP 500/503) and upstream
   429 onto clear mutation error messages
+- `GrampsApiException.OutcomeUnknown` on a mutation answered with another 5xx,
+  or sent without an answer (a lost connection, the 30-second timeout): the
+  change may be saved all the same. It is not set when connecting failed, or
+  for an error before the write, such as in authentication
 - request/response logging with sensitive field redaction
 - paged list support (`GetPagedListAsync<T>`)
 - binary GET support for media tools and resources, with payload-free logging,
@@ -573,6 +577,8 @@ GrampsApiException          →  McpToolErrors.ToMcpException()  →  McpExcepti
 (HTTP errors from API)         (catch in each tool method)        (isError=true in MCP)
 SQLite lock / HTTP 429         rewritten retryable message         same isError path
 on mutations
+Write without a clear          OutcomeUnknown: the hint to check  same isError path
+answer (5xx, timeout)          get_recent_changes is added
 
 Validation errors           →  McpToolErrors.ValidationError() →  McpException
 (bad input from agent)

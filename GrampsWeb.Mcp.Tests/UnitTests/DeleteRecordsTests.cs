@@ -398,6 +398,26 @@ public class DeleteRecordsTests
             result.ReplaceLineEndings("\n"));
     }
 
+    /// <summary>Without an answer the notes may be deleted all the same; the sources after them were not sent.</summary>
+    [Fact]
+    public async Task Delete_WhenALaterTypeGetsNoAnswer_SaysItMayBeDeleted()
+    {
+        using var server = NoteServer();
+        server.Get($"/api/people/p1?{Probe}", ProbeJson("p1", "I0001"));
+        server.DeleteReply = body => body.Contains("\"notes\"")
+            ? (HttpStatusCode.BadGateway, "Bad Gateway")
+            : (HttpStatusCode.OK, """[{"_class": "Person", "handle": "p1", "type": "delete", "old": {}, "new": null}]""");
+        server.Get("/api/people/?gramps_id=I0001&pagesize=1", """[{"handle": "p1"}]""");
+
+        var result = await ObjectTools.DeleteRecordsAsync(["I0001", "N0001"], null, false, CreateClient(server),
+            new FakeConfirmation(ConfirmationAnswer.Confirmed));
+
+        Assert.Contains("deleting the notes failed, though Gramps Web may have deleted them all the same", result);
+        Assert.Contains("Perhaps deleted:\nNote: [General] A new note — handle: n1 | gramps_id: N0001",
+            result.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("Not deleted:", result);
+    }
+
     [Fact]
     public async Task Delete_WhenTheFirstTypeFails_Throws()
     {

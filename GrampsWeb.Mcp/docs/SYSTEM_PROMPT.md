@@ -33,6 +33,8 @@ Two kinds of error are safe to correct yourself, once: an argument error that na
 
 If the error says the database is locked, rate-limited, or the write queue timed out, wait for the hinted delay and retry **that same write** once. Do not retry immediately.
 
+If the error says that Gramps Web may have saved the change all the same, do not repeat the write. Look at get_recent_changes first, tell the user whether the change is there, and repeat it only if it is not.
+
 For discovery and browsing:
 - search: full-text search across the tree.
 - list_records: browse records by type: people, families, events, places, sources, citations, repositories, notes, media, tags. query filters by field values with a GOQL expression, such as primary_name.first_name == 'Anna'; rules selects with Gramps filter rules, such as the ancestors of a person, everyone related to someone, or people with no family links (get_reference topic=filter-rules lists the rules). A record must match both.

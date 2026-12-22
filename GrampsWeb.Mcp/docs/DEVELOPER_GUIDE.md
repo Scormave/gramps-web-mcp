@@ -90,6 +90,9 @@ Key rules:
 
 - API errors → `GrampsApiException` → `McpToolErrors.ToMcpException()` → `McpException`
 - SQLite lock / HTTP 429 on mutations → rewritten retryable `GrampsApiException` message, then the same mapping
+- Another 5xx, a lost connection or a timeout on mutations → `GrampsApiException.OutcomeUnknown`;
+  `ToMcpException()` adds the hint to check `get_recent_changes`. A tool that words such an error itself
+  must not say that nothing was saved
 - Input validation → `McpToolErrors.ValidationError(message)` → `McpException`
 - Argument names and JSON types are checked against the input schema by
   `Hosting/ToolArgumentValidator.cs` before the tool runs; tools need no checks of their own

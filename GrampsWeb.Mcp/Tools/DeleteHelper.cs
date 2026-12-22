@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Client;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Formatters;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -706,6 +707,8 @@ internal static class DeleteHelper
         string failedCollection, Exception error)
     {
         var done = deleted.Select(Key).ToHashSet();
+        // Without an answer, Gramps Web may have deleted the type it was asked for all the same.
+        var unknown = error is GrampsApiException { OutcomeUnknown: true };
         var sb = new StringBuilder();
         sb.AppendLine("---");
         sb.AppendLine("type: Transaction");
@@ -714,7 +717,10 @@ internal static class DeleteHelper
         sb.AppendLine("---");
         sb.AppendLine();
         sb.AppendLine($"Deleted {deleted.Count} of {targets.Count} records; deleting the {failedCollection} failed, " +
-                      $"so it and the types after it were not deleted: {error.Message.Trim()}");
+                      (unknown
+                          ? "though Gramps Web may have deleted them all the same, and the types after it were not deleted: "
+                          : "so it and the types after it were not deleted: ") +
+                      error.Message.Trim());
         sb.AppendLine("get_recent_changes lists the transactions that were made; undo_change on each restores what " +
                       "it deleted. Tell the user before calling again for the rest.");
         sb.AppendLine();
@@ -722,12 +728,22 @@ internal static class DeleteHelper
         foreach (var target in targets.Where(t => done.Contains(Key(t))))
             sb.AppendLine(Line(target.Collection, labels.GetValueOrDefault(target.Handle), target.Handle,
                 records[Key(target)].GrampsId));
-        sb.AppendLine();
-        sb.AppendLine("Not deleted:");
-        foreach (var target in targets.Where(t => !done.Contains(Key(t))))
-            sb.AppendLine(Line(target.Collection, labels.GetValueOrDefault(target.Handle), target.Handle,
-                records[Key(target)].GrampsId));
+        var left = targets.Where(t => !done.Contains(Key(t))).ToLookup(t => unknown && t.Collection == failedCollection);
+        AppendLeft("Perhaps deleted:", left[true]);
+        AppendLeft("Not deleted:", left[false]);
         return sb.ToString().TrimEnd();
+
+        void AppendLeft(string heading, IEnumerable<Target> group)
+        {
+            var lines = group.Select(t => Line(t.Collection, labels.GetValueOrDefault(t.Handle), t.Handle,
+                records[Key(t)].GrampsId)).ToList();
+            if (lines.Count == 0)
+                return;
+            sb.AppendLine();
+            sb.AppendLine(heading);
+            foreach (var line in lines)
+                sb.AppendLine(line);
+        }
     }
 
     /// <summary>A delete that did not happen: <paramref name="action"/> such as <c>declined</c>, then why.</summary>

@@ -71,6 +71,9 @@ the user or rotating the Gramps Web secret key invalidates it.
   should set `GRAMPS_MUTATION_MIN_INTERVAL_MS=250` or `500`.
 - On SQLite lock errors or upstream HTTP 429, mutation tools return a retryable
   MCP error with a short backoff hint instead of a generic 500.
+- When Gramps Web answers a write with another server error, or does not answer
+  within 30 seconds, the error says that the change may have been saved and to
+  look at `get_recent_changes` before calling again.
 - Set `GRAMPS_MUTATION_SERIALIZE=false` when Gramps Web uses PostgreSQL and you
   want parallel writes.
 

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Dates;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
@@ -481,17 +482,17 @@ public static class MediaTools
         }
     }
 
-    /// <summary>Runs an upload, explaining a timeout: Gramps Web may have stored the file all the same.</summary>
+    /// <summary>Runs an upload, explaining a lost answer: Gramps Web may have stored the file all the same.</summary>
     private static async Task<T> UploadAsync<T>(Func<Task<T>> upload, MediaUploadFile file)
     {
         try
         {
             return await upload();
         }
-        catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+        catch (GrampsApiException ex) when (ex.OutcomeUnknown)
         {
             throw new McpException(
-                $"Uploading {Path.GetFileName(file.Path)} ({file.Bytes.Length} bytes) did not finish in time; Gramps Web may have stored it anyway. " +
+                $"Uploading {Path.GetFileName(file.Path)} ({file.Bytes.Length} bytes) failed: {ex.Message}\nGramps Web may have stored it anyway. " +
                 "Run the same call again: an identical stored file is found by checksum instead of being uploaded twice.", ex);
         }
     }

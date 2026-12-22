@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -17,6 +18,12 @@ public class GrampsApiException : Exception
     /// Response body from the API.
     /// </summary>
     public string ResponseBody { get; }
+
+    /// <summary>
+    /// True for a write that reached Gramps Web, or may have, and got a server error or no answer: the change may
+    /// be in the tree all the same. False for a read, a refused write (4xx) and a write that was never sent.
+    /// </summary>
+    public bool OutcomeUnknown { get; init; }
 
     public GrampsApiException(
         HttpStatusCode statusCode,
@@ -49,8 +56,25 @@ public class GrampsApiException : Exception
                 GrampsRetryableWriteErrors.RateLimited(retryAfterMs));
         }
 
-        return new GrampsApiException(response.StatusCode, body);
+        return new GrampsApiException(response.StatusCode, body) { OutcomeUnknown = (int)response.StatusCode >= 500 };
     }
+
+    /// <summary>A write that Gramps Web did not answer within <paramref name="timeout"/>.</summary>
+    internal static GrampsApiException FromMutationTimeout(TimeSpan timeout) =>
+        new(HttpStatusCode.GatewayTimeout, "",
+            $"Gramps Web did not answer within {timeout.TotalSeconds.ToString("g", CultureInfo.InvariantCulture)} seconds.")
+        { OutcomeUnknown = true };
+
+    /// <summary>
+    /// A write that failed without a response. Only an error while connecting means that nothing was sent.
+    /// </summary>
+    internal static GrampsApiException FromMutationTransportError(HttpRequestException error) =>
+        new(HttpStatusCode.BadGateway, error.Message)
+        {
+            OutcomeUnknown = error.HttpRequestError is not (HttpRequestError.ConnectionError
+                or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError
+                or HttpRequestError.ProxyTunnelError)
+        };
 
     internal static bool IsSqliteLock(HttpStatusCode statusCode, string body)
     {

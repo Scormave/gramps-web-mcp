@@ -88,7 +88,9 @@ Create/update/delete HTTP calls are serialized in-process by default
 **each** mutation. The policy is
 in-process only; it does not coordinate with the Gramps Web UI or other
 API clients. SQLite lock and upstream 429 failures return a retryable MCP
-error instead of a generic 500.
+error instead of a generic 500. After any other server error, or no answer
+within 30 seconds, the change may be saved all the same: the error says so and
+points to `get_recent_changes`.
 
 ## Incremental link updates
 

@@ -354,7 +354,7 @@ public static class ChangeCardTools
             {
                 change = await change.Choose(client, choices);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 // Nothing is taken yet, so the card can send corrected choices.
                 throw new McpException(
@@ -371,7 +371,7 @@ public static class ChangeCardTools
         {
             return Answer(await change.Apply(client, cancellationToken), choices);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The token is taken: a call that timed out may still have made the change, so it is not offered again.
             throw new McpException(

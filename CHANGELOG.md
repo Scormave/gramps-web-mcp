@@ -299,6 +299,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   out when it is Unknown
 - After merging two children of the same parents, `merge_records`
   advised merging two parent families, though the kept person had one
+- When Gramps Web answered a write with a server error, or did not answer
+  within 30 seconds, the error did not say that the change may have been
+  saved, so repeating the call could enter an event, a citation or a note
+  twice. It now says so and points to `get_recent_changes`; the error of
+  a card's change does too after a timeout, which it left out before, and
+  `delete_records` lists the records that are perhaps deleted apart from
+  those that are not
 
 ## [2.12.1] - 2026-12-10
 

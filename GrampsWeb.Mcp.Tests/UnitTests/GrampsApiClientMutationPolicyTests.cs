@@ -122,6 +122,70 @@ public class GrampsApiClientMutationPolicyTests
         Assert.Contains("internal error", ex.Message);
     }
 
+    /// <summary>
+    /// A server error may come after the change was saved; a refusal, a lock and a rate limit come before.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "internal error", true)]
+    [InlineData(HttpStatusCode.BadGateway, "<html>Bad Gateway</html>", true)]
+    [InlineData(HttpStatusCode.GatewayTimeout, "", true)]
+    [InlineData(HttpStatusCode.InternalServerError, "sqlite3.OperationalError: database is locked", false)]
+    [InlineData(HttpStatusCode.TooManyRequests, "slow down", false)]
+    [InlineData(HttpStatusCode.BadRequest, "bad request", false)]
+    public async Task Failed_Write_Says_Whether_It_May_Have_Been_Saved(HttpStatusCode status, string body, bool unknown)
+    {
+        var client = CreateClient(new RecordingHandler { MutationStatus = status, MutationBody = body }, MutationGate.Disabled);
+
+        foreach (var write in Writes(client))
+            Assert.Equal(unknown, (await Assert.ThrowsAsync<GrampsApiException>(write)).OutcomeUnknown);
+    }
+
+    /// <summary>A request that never connected changed nothing; one whose answer was lost may have.</summary>
+    [Theory]
+    [InlineData(HttpRequestError.ConnectionError, false)]
+    [InlineData(HttpRequestError.NameResolutionError, false)]
+    [InlineData(HttpRequestError.SecureConnectionError, false)]
+    [InlineData(HttpRequestError.ResponseEnded, true)]
+    [InlineData(HttpRequestError.Unknown, true)]
+    public async Task Write_Without_A_Response_Says_Whether_It_May_Have_Been_Saved(HttpRequestError error, bool unknown)
+    {
+        var handler = new RecordingHandler { MutationFailure = new HttpRequestException(error, "no response") };
+        var client = CreateClient(handler, MutationGate.Disabled);
+
+        foreach (var write in Writes(client))
+        {
+            var ex = await Assert.ThrowsAsync<GrampsApiException>(write);
+            Assert.Equal(unknown, ex.OutcomeUnknown);
+            Assert.Contains("no response", ex.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Write_That_Times_Out_May_Have_Been_Saved()
+    {
+        var handler = new RecordingHandler { MutationFailure = new TaskCanceledException("timeout", new TimeoutException()) };
+        var client = CreateClient(handler, MutationGate.Disabled);
+
+        foreach (var write in Writes(client))
+        {
+            var ex = await Assert.ThrowsAsync<GrampsApiException>(write);
+            Assert.True(ex.OutcomeUnknown);
+            Assert.Equal("Gramps Web did not answer within 30 seconds.", ex.Message);
+        }
+    }
+
+    /// <summary>Every kind of write of the client.</summary>
+    private static Func<Task>[] Writes(GrampsApiClient client) =>
+    [
+        () => client.PostMutationAsync("/api/people/", new { }, "Person"),
+        () => client.PostObjectsAsync([]),
+        () => client.PutMutationAsync("/api/people/h1", new { }),
+        () => client.PostMediaFileAsync([1], "image/png"),
+        () => client.PutMediaFileAsync("h1", [1], "image/png"),
+        () => client.DeleteAsync("/api/people/h1"),
+        () => client.PostActionAsync("/api/transactions/history/1/undo")
+    ];
+
     [Fact]
     public async Task RateLimit_429_Is_Rewritten()
     {
@@ -191,6 +255,8 @@ public class GrampsApiClientMutationPolicyTests
         /// <summary>When set, a mutation signals <see cref="MutationStarted"/> and waits for it.</summary>
         public TaskCompletionSource? MutationHold { get; init; }
         public TaskCompletionSource MutationStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>When set, a mutation fails with it instead of an answer.</summary>
+        public Exception? MutationFailure { get; init; }
         public HttpStatusCode MutationStatus { get; init; } = HttpStatusCode.OK;
         public string MutationBody { get; init; } =
             """[{"_class":"Person","new":{"handle":"h1","gramps_id":"I1"}}]""";
@@ -240,6 +306,8 @@ public class GrampsApiClientMutationPolicyTests
 
             var ended = DateTimeOffset.UtcNow;
             Record(request.Method, path, started, ended);
+            if (MutationFailure is not null)
+                throw MutationFailure;
 
             var response = new HttpResponseMessage(MutationStatus)
             {
