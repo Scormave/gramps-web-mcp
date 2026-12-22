@@ -58,9 +58,10 @@ Claude Desktop shows a settings form generated from `user_config` in the manifes
 | Refresh token | `GRAMPS_REFRESH_TOKEN` |
 | Tree ID | `GRAMPS_TREE_ID` |
 | Read-only mode | `GRAMPS_READ_ONLY` |
+| Confirm changes | `GRAMPS_CONFIRMATION` |
 | Serialize writes | `GRAMPS_MUTATION_SERIALIZE` |
 | Minimum write interval (ms) | `GRAMPS_MUTATION_MIN_INTERVAL_MS` |
-| Media file access | `GRAMPS_MEDIA_RESOURCES_ENABLED` |
+| Enable media file access | `GRAMPS_MEDIA_RESOURCES_ENABLED` |
 | Media max bytes | `GRAMPS_MEDIA_MAX_BYTES` |
 | Allow private media | `GRAMPS_MEDIA_ALLOW_PRIVATE` |
 | Media upload folder | `GRAMPS_MEDIA_UPLOAD_DIRS` |
@@ -71,10 +72,16 @@ refresh-token option supports Gramps Web instances with local password login
 disabled; leave the username and password fields blank when using it.
 
 **Read-only mode defaults to enabled** in the extension for safer first use.
+**Confirm changes defaults to enabled**: new records, deletions, merges and
+undos wait in a [change card](../GrampsWeb.Mcp/docs/TOOL_CATALOG.md#change-cards)
+for the user. The form has no lists of values, so the setting is a switch that
+passes `true` (`when-supported`) or `false` (`off`); the third mode,
+`required`, is not offered.
 The settings form does not expose `GRAMPS_LOG_LEVEL`, so the extension logs at
 `Information`: request metadata only, without genealogy data from API bodies.
 **Minimum write interval defaults to 250ms** (SQLite-friendly); the server-side
-env default remains `0` for Docker/registry installs.
+env default remains `0` for Docker/registry installs. A cleared field also
+means no pause.
 **Media upload folder defaults to `~/Downloads`**. Uploading also needs media
 file access, which is disabled by default: once it is enabled and read-only
 mode is off, `upload_media` can upload scans saved there. Clear the folder to

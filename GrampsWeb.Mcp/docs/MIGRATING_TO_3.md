@@ -286,7 +286,8 @@ at once, and clients that do not show cards work as in 2.x.
 - Unattended runs, and scripts that expect the call itself to make the
   change, need `GRAMPS_CONFIRMATION=off`. It turns the cards off together
   with the dialogs: `create_records` saves at once and the other three change
-  the tree without asking.
+  the tree without asking. In the Claude Desktop extension, turn off
+  **Confirm changes** in its settings.
 - Clients that ask per tool ask for `confirm_change` as a new tool.
 - Over stateless HTTP, the default, only clients that declare their
   capabilities with every request (MCP protocol 2026-07-28) get cards.

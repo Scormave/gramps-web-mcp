@@ -83,6 +83,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   showed it, and refuses it when the records changed meanwhile. A
   change is taken once among the copies. A card whose `confirm_change`
   answers `gone` asks the model in the chat instead
+- The settings form of the Claude Desktop extension has a **Confirm
+  changes** switch, on by default, that turns the change cards and
+  dialogs off. For it, `GRAMPS_CONFIRMATION` also accepts `true` and
+  `false`, for `when-supported` and `off`
 
 ### Changed
 
@@ -265,6 +269,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `action: not_confirmed` and says that the box was missing. It returned
   `action: declined`, as if the user had said no. Nothing is changed in
   either case
+- A `GRAMPS_API_URL` that does not start with `http://` or `https://`,
+  such as `gramps.example.com`, stops the server at startup with an
+  error that says so. Before, the server started and every tool call
+  failed, mostly without a reason
 
 ### Fixed
 
@@ -306,6 +314,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a card's change does too after a timeout, which it left out before, and
   `delete_records` lists the records that are perhaps deleted apart from
   those that are not
+- A space pasted before or after the tree ID in `GRAMPS_TREE_ID` blocked
+  every write as if it were another tree; it is now ignored, as it is
+  around `GRAMPS_API_URL`
+- The settings form of the Claude Desktop extension says that read-only
+  mode also blocks merges, undos and uploads, and that a blank write
+  interval means no pause
 
 ## [2.12.1] - 2026-12-10
 

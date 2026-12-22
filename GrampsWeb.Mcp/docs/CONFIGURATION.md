@@ -12,12 +12,14 @@ one the extension's setup form starts with where that differs.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `GRAMPS_API_URL` | Base URL of your Gramps Web instance (no trailing slash) | — |
+| `GRAMPS_API_URL` | Base URL of your Gramps Web instance, starting with `http://` or `https://` (no trailing slash) | — |
 | `GRAMPS_USERNAME` | API user name | — |
 | `GRAMPS_PASSWORD` | API password | — |
 | `GRAMPS_REFRESH_TOKEN` | Used instead of the user name and password; see [Refresh token instead of a password](#refresh-token-instead-of-a-password) | — |
 | `GRAMPS_TREE_ID` | Tree ID of the intended tree: **Settings → System Information** in Gramps Web, or the exact `database.id` from `GET /api/metadata/` | — |
 
+- An address without `http://` or `https://`, such as `gramps.example.com`,
+  stops the server at startup with a configuration error.
 - Before each write, the server checks the tree selected by the Gramps Web
   credentials. A different or unverifiable ID blocks the write. On a mismatch
   the tool reports both IDs and `GET /health` returns HTTP 503. Read tools
@@ -105,6 +107,10 @@ at once.
 | `GRAMPS_CONFIRMATION` | `when-supported` shows change cards to clients that show MCP Apps cards, asks clients that support elicitation, and runs as before in the others; `required` does the same but refuses deletes, merges and undos in clients that can neither show a card nor show the dialog; `off` shows no card and never asks, so `create_records` saves at once and the other three change the tree without a dialog | `when-supported` |
 | `GRAMPS_REQUIRE_USER_INTERACTION` | `true` publishes `delete_records`, `merge_records` and `undo_change` with the `anthropic/requiresUserInteraction` tool metadata, so clients that honour it ask their own permission on every call; `false` leaves the metadata out, and the client's permission settings decide. Clients that show change cards never get it, since the user confirms in the card | `true` |
 
+- `GRAMPS_CONFIRMATION` also accepts `true` or `1` for `when-supported` and
+  `false` or `0` for `off`. The Claude Desktop extension passes these from
+  its **Confirm changes** switch, which is on by default. Any other value
+  stops the server at startup with a configuration error.
 - Stateless Streamable HTTP (`MCP_STATELESS=true`, the default) cannot send
   requests to the client, so it never asks, not even clients that declare
   elicitation: `when-supported` makes the change as in clients without

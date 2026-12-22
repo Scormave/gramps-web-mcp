@@ -38,7 +38,8 @@ bundle for your platform:
    **Tree Information** section; `GET /api/metadata/` returns the same value
    as `database.id`.
 4. Leave **Read-only mode** enabled for your first session; disable it only when you
-   want Claude to create or edit records.
+   want Claude to create or edit records. With **Confirm changes** on, the default,
+   new records, deletions, merges and undos wait for you in a card in the chat.
 5. Complete installation and start a new chat.
 
 The extension runs locally over stdio and does not require the .NET SDK on your

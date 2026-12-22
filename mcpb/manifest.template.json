@@ -38,6 +38,7 @@
         "GRAMPS_REFRESH_TOKEN": "${user_config.gramps_refresh_token}",
         "GRAMPS_TREE_ID": "${user_config.gramps_tree_id}",
         "GRAMPS_READ_ONLY": "${user_config.gramps_read_only}",
+        "GRAMPS_CONFIRMATION": "${user_config.gramps_confirmation}",
         "GRAMPS_MUTATION_SERIALIZE": "${user_config.gramps_mutation_serialize}",
         "GRAMPS_MUTATION_MIN_INTERVAL_MS": "${user_config.gramps_mutation_min_interval_ms}",
         "GRAMPS_MEDIA_RESOURCES_ENABLED": "${user_config.gramps_media_resources_enabled}",
@@ -52,7 +53,7 @@
     "gramps_api_url": {
       "type": "string",
       "title": "Gramps Web URL",
-      "description": "Base URL of your Gramps Web instance (no trailing slash), e.g. https://gramps.example.com",
+      "description": "Address of your Gramps Web instance, starting with http:// or https://, e.g. https://gramps.example.com",
       "required": true
     },
     "gramps_username": {
@@ -84,7 +85,14 @@
     "gramps_read_only": {
       "type": "boolean",
       "title": "Read-only mode",
-      "description": "When enabled, blocks create, update, and delete tool calls. Recommended for first use.",
+      "description": "When enabled, blocks every change to the tree: creating, updating, merging and deleting records, undoing changes and uploading files. Recommended for first use.",
+      "default": true,
+      "required": false
+    },
+    "gramps_confirmation": {
+      "type": "boolean",
+      "title": "Confirm changes",
+      "description": "Show new records, deletions, merges and undos in a card in the chat, and make the change only when you press the button there. Updates to existing records and uploads are saved without a card. When disabled, no card is shown and changes are made at once; Claude's own permission prompts still apply.",
       "default": true,
       "required": false
     },
@@ -98,7 +106,7 @@
     "gramps_mutation_min_interval_ms": {
       "type": "number",
       "title": "Minimum write interval (ms)",
-      "description": "Pause between mutation HTTP calls. Desktop/SQLite trees often need 250ms to avoid database is locked errors. Applies to each write.",
+      "description": "Pause between mutation HTTP calls. Desktop/SQLite trees often need 250ms to avoid database is locked errors. Applies to each write. A blank field means no pause.",
       "default": 250,
       "min": 0,
       "max": 10000,
