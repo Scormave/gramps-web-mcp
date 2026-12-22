@@ -84,10 +84,32 @@ public class McpAppsCardTests
         Assert.Equal(saved.Text, status.GetProperty("message").GetString());
         Assert.Null(saved.Token);
         Assert.Equal(["/api/objects/"], session.Gramps.Posts);
+        Assert.False(status.TryGetProperty("repeated", out _));
 
-        var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = token });
-        Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
-        Assert.Single(session.Gramps.Posts);
+        // A card shown again as it first was, such as after a page reload, may send either button again.
+        foreach (var cancel in new[] { false, true })
+        {
+            var again = await session.CallAsync("confirm_change",
+                new JsonObject { ["token"] = token, ["cancel"] = cancel });
+            AssertRepeated("saved", saved.Text, again);
+            Assert.Equal(["S0001", "C0002"],
+                again.Structured!.Value.GetProperty("grampsIds").EnumerateArray().Select(id => id.GetString()));
+            Assert.StartsWith(cancel
+                ? "Nothing was cancelled: the change was already made with this token."
+                : "This token was already used, and nothing was changed now.", again.Text, StringComparison.Ordinal);
+            Assert.Single(session.Gramps.Posts);
+        }
+    }
+
+    /// <summary>The first reply given again to a used token, marked as repeated.</summary>
+    private static void AssertRepeated(string status, string first, ToolCall again)
+    {
+        var outcome = again.Structured!.Value;
+        Assert.Equal(status, outcome.GetProperty("status").GetString());
+        Assert.True(outcome.GetProperty("repeated").GetBoolean());
+        Assert.EndsWith("confirm_change replied then:\n\n" + first, again.Text, StringComparison.Ordinal);
+        Assert.Equal(again.Text, outcome.GetProperty("message").GetString());
+        Assert.Null(again.Token);
     }
 
     [Fact]
@@ -103,8 +125,12 @@ public class McpAppsCardTests
         Assert.Contains("none of the 2 records was saved", cancelled.Text);
         Assert.Equal(cancelled.Text, cancelled.Structured.Value.GetProperty("message").GetString());
         Assert.Empty(session.Gramps.Posts);
-        var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = token });
-        Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
+        foreach (var cancel in new[] { false, true })
+        {
+            AssertRepeated("cancelled", cancelled.Text, await session.CallAsync("confirm_change",
+                new JsonObject { ["token"] = token, ["cancel"] = cancel }));
+        }
+
         Assert.Empty(session.Gramps.Posts);
     }
 
@@ -177,11 +203,11 @@ public class McpAppsCardTests
         Assert.Equal(tool, made.Structured.Value.GetProperty("tool").GetString());
         Assert.Empty(shown.Gramps.Posts);
         Assert.Equal([post], other.Gramps.Posts);
-        foreach (var session in new[] { shown, other })
-        {
-            var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
-            Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
-        }
+        // Only the copy that made the change knows how it ended.
+        AssertRepeated(status, made.Text,
+            await other.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token }));
+        var unknown = await shown.CallAsync("confirm_change", new JsonObject { ["token"] = card.Token });
+        Assert.Equal("gone", unknown.Structured!.Value.GetProperty("status").GetString());
 
         Assert.Empty(shown.Gramps.Posts);
         Assert.Single(other.Gramps.Posts);
@@ -473,8 +499,8 @@ public class McpAppsCardTests
         Assert.Null(made.Token);
         Assert.Equal([post], session.Gramps.Posts);
 
-        var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token });
-        Assert.Equal("gone", again.Structured!.Value.GetProperty("status").GetString());
+        AssertRepeated(status, made.Text,
+            await session.CallAsync("confirm_change", new JsonObject { ["token"] = shown.Token }));
         Assert.Single(session.Gramps.Posts);
     }
 
@@ -707,6 +733,43 @@ public class McpAppsCardTests
         Assert.Equal(body[0]!["handle"]!.GetValue<string>(), body[2]!["source_handle"]!.GetValue<string>());
         Assert.Empty(body[2]!["note_list"] as JsonArray ?? []);
         Assert.DoesNotContain("Born in Tver", body.ToJsonString());
+
+        // A card shown again without the user's choices gets them back with the first reply.
+        var again = await session.CallAsync("confirm_change", new JsonObject { ["token"] = created.Token });
+        AssertRepeated("saved", saved.Text, again);
+        var repeated = again.Structured!.Value;
+        Assert.Equal([1], repeated.GetProperty("skip").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal([(0, "title", " Metric book 1878 "), (3, "page", "f. 13"), (2, "text", "Second note\nline 2")],
+            repeated.GetProperty("edits").EnumerateArray().Select(e => (e.GetProperty("record").GetInt32(),
+                e.GetProperty("field").GetString(), e.GetProperty("value").GetString())));
+        Assert.Single(session.Gramps.Saved);
+    }
+
+    /// <summary>The model reads the new family's partners before and after the user corrects a name in the card.</summary>
+    [Fact]
+    public async Task CardClient_NamesNewFamiliesByTheirPartners()
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        session.Gramps.Route("GET /api/types/default/",
+            """{ "family_relation_types": ["Married", "Unmarried", "Civil Union", "Unknown"], "name_types": ["Unknown", "Birth Name"] }""");
+        var created = await session.CallAsync("create_records", JsonNode.Parse("""
+            {
+              "people": [
+                { "key": "ivan", "primaryName": "Ivan Petrov" },
+                { "key": "anna", "primaryName": "Anna Petrova" }
+              ],
+              "families": [{ "fatherHandle": "#ivan", "motherHandle": "#anna", "relationshipType": "Married" }]
+            }
+            """)!.AsObject());
+        Assert.Contains("Family: Ivan Petrov and Anna Petrova (Married)", created.Text);
+
+        var saved = await session.CallAsync("confirm_change", new JsonObject
+        {
+            ["token"] = created.Token,
+            ["edits"] = new JsonArray(new JsonObject { ["record"] = 0, ["field"] = "firstName", ["value"] = "Pyotr" })
+        });
+
+        Assert.Contains("Family: Pyotr Petrov and Anna Petrova (Married)", saved.Text);
     }
 
     /// <summary>Choices that do not fit are errors that save nothing, and the card can send corrected ones.</summary>
@@ -1002,7 +1065,7 @@ public class McpAppsCardTests
     private sealed class RecordsServer : HttpMessageHandler
     {
         private static readonly Dictionary<string, string> Prefixes =
-            new() { ["Source"] = "S", ["Citation"] = "C", ["Note"] = "N" };
+            new() { ["Source"] = "S", ["Citation"] = "C", ["Note"] = "N", ["Person"] = "I", ["Family"] = "F" };
 
         private readonly ConcurrentQueue<string> _posts = new();
         private readonly ConcurrentQueue<JsonArray> _saved = new();

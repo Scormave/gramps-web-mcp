@@ -240,6 +240,16 @@ the new people's duplicates again and saves; the others read the records
 again and refuse when they changed while the card was open. Its structured
 content carries the card's `status` and the reply text as `message`.
 
+`PendingChanges` also remembers the replies to used tokens (`UsedToken`), the
+last 50 for 24 hours, in that process alone. A second call with the token gets
+the first reply again with `repeated: true` and the user's `skip` and `edits`.
+The card keeps its outcome in `localStorage`, which some hosts block, as Open
+WebUI does with its opaque-origin frame: there a page reload brings the card
+back with its buttons, and the repeated reply restores the choices and the
+outcome. The card posts no second chat message for it, unless its own first
+call got no answer. An `Apply` that threw is not remembered, since the change
+may or may not have been made.
+
 `PendingChanges` is a singleton service. Over stdio, a client may start
 several copies of the server for one configured entry: Claude Desktop runs one
 for the chat and another for the cards it shows, so the card's

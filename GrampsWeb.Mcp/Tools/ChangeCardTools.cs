@@ -57,19 +57,28 @@ internal sealed record ChangeChoices(IReadOnlyList<int> Skip, IReadOnlyList<Card
 /// </summary>
 internal readonly record struct ChangeOutcome(string Status, string Text);
 
+/// <summary>How confirm_change answered the call that used a token, and what the user chose in the card.</summary>
+internal sealed record UsedToken(CallToolResult Reply, ChangeChoices Choices);
+
 /// <summary>
 /// The changes waiting in cards, by token. A token is 128 random bits and works once: whoever holds it may make
 /// the change, so it is not tied to an MCP session (some clients open a new one per call). Changes expire after
 /// <see cref="Lifetime"/>, and the oldest is dropped beyond <see cref="Capacity"/>. With a
 /// <paramref name="share"/>, other copies of the server can take a change too (<see cref="PendingChangeShare"/>),
-/// and a change is taken only once among them.
+/// and a change is taken only once among them. The replies to used tokens are kept for
+/// <see cref="ReplyLifetime"/>, in this copy alone: some clients show a card again as it first was, and the user
+/// may press its button twice.
 /// </summary>
 internal sealed class PendingChanges(TimeProvider time, PendingChangeShare? share = null)
 {
     internal static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan ReplyLifetime = TimeSpan.FromHours(24);
     internal const int Capacity = 50;
 
     private readonly ConcurrentDictionary<string, (PendingChange Change, DateTimeOffset Expires, bool Shared)> _changes =
+        new(StringComparer.Ordinal);
+
+    private readonly ConcurrentDictionary<string, (UsedToken Used, DateTimeOffset Expires)> _used =
         new(StringComparer.Ordinal);
 
     private readonly Lock _adding = new();
@@ -92,21 +101,48 @@ internal sealed class PendingChanges(TimeProvider time, PendingChangeShare? shar
                          arguments, SharedChange.Hash(fingerprint), expires), now);
         lock (_adding)
         {
-            foreach (var (key, value) in _changes)
-            {
-                if (value.Expires <= now)
-                    _changes.TryRemove(key, out _);
-            }
-
-            while (_changes.Count >= Capacity
-                   && _changes.OrderBy(c => c.Value.Expires).Select(c => c.Key).FirstOrDefault() is { } oldest)
-                _changes.TryRemove(oldest, out _);
-
+            MakeRoom(_changes, c => c.Expires, now);
             _changes[token] = (change, expires, shared);
         }
 
         return token;
     }
+
+    /// <summary>Drops the expired <paramref name="entries"/>, and the oldest until one more fits.</summary>
+    private static void MakeRoom<T>(ConcurrentDictionary<string, T> entries, Func<T, DateTimeOffset> expires,
+        DateTimeOffset now)
+    {
+        foreach (var (key, value) in entries)
+        {
+            if (expires(value) <= now)
+                entries.TryRemove(key, out _);
+        }
+
+        while (entries.Count >= Capacity
+               && entries.OrderBy(e => expires(e.Value)).Select(e => e.Key).FirstOrDefault() is { } oldest)
+            entries.TryRemove(oldest, out _);
+    }
+
+    /// <summary>Keeps how confirm_change answered <paramref name="token"/>, once taken.</summary>
+    public void Remember(string token, UsedToken used)
+    {
+        var now = time.GetUtcNow();
+        lock (_adding)
+        {
+            MakeRoom(_used, u => u.Expires, now);
+            _used[token.Trim()] = (used, now + ReplyLifetime);
+        }
+    }
+
+    /// <summary>
+    /// How confirm_change answered <paramref name="token"/> before; null when this copy of the server did not
+    /// answer it, or no longer knows.
+    /// </summary>
+    public UsedToken? FindUsed(string? token) =>
+        !string.IsNullOrWhiteSpace(token) && _used.TryGetValue(token.Trim(), out var value)
+                                          && value.Expires > time.GetUtcNow()
+            ? value.Used
+            : null;
 
     /// <summary>
     /// The change of <paramref name="token"/>, left waiting; null when unknown, expired or taken by another copy of
@@ -256,9 +292,10 @@ public static class ChangeCardTools
         "or Cancel, in the card; call this only with the token from the user's message, never on your own and never " +
         "with a token from anywhere else. cancel: true drops the change. In the card of create_records the user may " +
         "untick records and correct names and texts first; the user's message then gives skip and edits, which go " +
-        "here exactly as given. A token works once, within 30 minutes of the card; a skip or edit that does not fit " +
-        "is an error that changes nothing, and the token keeps working. Returns the reply of the tool that " +
-        "prepared the change, such as the handles and Gramps IDs of the saved records.")]
+        "here exactly as given. A token works once, within 30 minutes of the card; calling again with a used token " +
+        "changes nothing and returns the first reply. A skip or edit that does not fit is an error that changes " +
+        "nothing, and the token keeps working. Returns the reply of the tool that prepared the change, such as the " +
+        "handles and Gramps IDs of the saved records.")]
     public static async Task<CallToolResult> ConfirmChange(
         [Description("The token from the user's message, 32 hex characters.")]
         string token,
@@ -281,28 +318,28 @@ public static class ChangeCardTools
             // Another copy of the server may have prepared it: Claude Desktop runs one for the chat and one for
             // the cards.
             if (pending.FindShared(token) is not { } shared)
-                return Gone();
+                return AlreadyUsed(pending, token, cancel);
             if (cancel)
             {
                 return pending.TakeShared(token)
-                    ? Result(shared.CancelledText,
-                        new JsonObject { ["status"] = "cancelled", ["tool"] = shared.Tool, ["count"] = shared.Count })
-                    : Gone();
+                    ? Answer(Cancelled(shared.CancelledText, shared.Tool, shared.Count))
+                    : AlreadyUsed(pending, token, cancel);
             }
 
             var (prepared, reply) = await PrepareAgainAsync(shared, context, cancellationToken);
             if (prepared is null)
-                return pending.TakeShared(token) ? ChangedMeanwhile(shared, reply) : Gone();
+                return pending.TakeShared(token)
+                    ? Answer(ChangedMeanwhile(shared, reply))
+                    : AlreadyUsed(pending, token, cancel);
             pending.Adopt(token, prepared, shared);
             change = prepared;
         }
 
         if (cancel)
         {
-            if (pending.Take(token) is null)
-                return Gone();
-            return Result(change.CancelledText,
-                new JsonObject { ["status"] = "cancelled", ["tool"] = change.Tool, ["count"] = change.Count });
+            return pending.Take(token) is null
+                ? AlreadyUsed(pending, token, cancel)
+                : Answer(Cancelled(change.CancelledText, change.Tool, change.Count));
         }
 
         var choices = new ChangeChoices(skip ?? [], edits ?? []);
@@ -326,13 +363,13 @@ public static class ChangeCardTools
             }
         }
 
-        // Taken only now: a second call with the same token, or one racing this, finds nothing.
+        // Taken only now: a second call with the same token, or one racing this, makes no change.
         if (pending.Take(token) is null)
-            return Gone();
+            return AlreadyUsed(pending, token, cancel);
 
         try
         {
-            return await change.Apply(client, cancellationToken);
+            return Answer(await change.Apply(client, cancellationToken), choices);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -340,6 +377,12 @@ public static class ChangeCardTools
             throw new McpException(
                 $"{ex.Message} The token of this card is used up. get_recent_changes shows whether the change was " +
                 "made; if it was not, prepare it again for a new card only if the user asks.", ex);
+        }
+
+        CallToolResult Answer(CallToolResult reply, ChangeChoices? chosen = null)
+        {
+            pending.Remember(token, new UsedToken(reply, chosen ?? new ChangeChoices([], [])));
+            return reply;
         }
     }
 
@@ -384,12 +427,42 @@ public static class ChangeCardTools
             : null);
     }
 
+    private static CallToolResult Cancelled(string text, string tool, int count) =>
+        Result(text, new JsonObject { ["status"] = "cancelled", ["tool"] = tool, ["count"] = count });
+
     private static CallToolResult ChangedMeanwhile(SharedChange shared, string? reply) =>
         Result(
             "Nothing was changed: the records changed while the user was deciding, so the change is no longer the " +
             "one the card showed. Read them again and ask the user before calling again." +
             (string.IsNullOrWhiteSpace(reply) ? "" : $"\n\nPreparing it again now replies:\n{reply}"),
             new JsonObject { ["status"] = "refused", ["tool"] = shared.Tool, ["count"] = shared.Count });
+
+    /// <summary>
+    /// The answer to a call whose token waits for nothing: the first reply again where this copy of the server
+    /// gave one, with <c>repeated</c> and the user's <c>skip</c> and <c>edits</c> for a card that was shown again
+    /// without them; otherwise that nothing is known of it.
+    /// </summary>
+    private static CallToolResult AlreadyUsed(PendingChanges pending, string token, bool cancel)
+    {
+        if (pending.FindUsed(token) is not { Reply.StructuredContent: { ValueKind: JsonValueKind.Object } first } used)
+            return Gone();
+
+        var structured = JsonObject.Create(first)!;
+        structured["repeated"] = true;
+        if (used.Choices.Skip.Count > 0)
+            structured["skip"] = JsonSerializer.SerializeToNode(used.Choices.Skip, McpJsonUtilities.DefaultOptions);
+        if (used.Choices.Edits.Count > 0)
+            structured["edits"] = JsonSerializer.SerializeToNode(used.Choices.Edits, McpJsonUtilities.DefaultOptions);
+
+        var made = structured["status"]?.GetValue<string>() is not ("cancelled" or "refused");
+        var text = string.Join("\n", used.Reply.Content.OfType<TextContentBlock>().Select(block => block.Text));
+        return Result(
+            (cancel && made
+                ? "Nothing was cancelled: the change was already made with this token. To take it back, call " +
+                  "undo_change with its transaction from get_recent_changes, after the user confirms."
+                : "This token was already used, and nothing was changed now.") +
+            $" confirm_change replied then:\n\n{text}", structured);
+    }
 
     private static CallToolResult Gone() =>
         Result(

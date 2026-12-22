@@ -120,6 +120,10 @@ at once.
   a card after that returns `status: gone` and changes nothing. A delete,
   merge or undo reads the records again when the user confirms and is refused
   when they changed while the card was open.
+- For 24 hours the server also keeps the replies to the last 50 used tokens. A
+  client that does not keep a card's state, such as Open WebUI, shows the card
+  with its buttons again after a page reload: pressing one then changes nothing
+  and brings back how the change ended.
 - The Code tab of the Claude desktop app shows the card but does not let it
   call tools: Save, Delete, Merge or Undo posts a chat message with the token,
   and the model calls `confirm_change` with it.

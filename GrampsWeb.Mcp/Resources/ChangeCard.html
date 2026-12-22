@@ -151,6 +151,7 @@
       refused: "The server did not make the change; its reply says why.",
       partially_deleted: "Only some of the records were deleted; the server reply says which.",
       failed: "Failed: ", reply: "Server reply",
+      repeated: " This was done earlier, and nothing was changed now.",
       more: n => `… and ${n} more`,
       kinds: {
         create: {
@@ -163,6 +164,7 @@
             "minutes have passed, or the server restarted. Nothing was written to the tree now.",
           sent: "Sent to the chat: the assistant saves the records with confirm_change.",
           chatDone: n => `Saved ${n} ${plural("en", n, RECORD.en)} from the card.`,
+          chatIds: (ids, more) => ` Gramps IDs: ${ids.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`,
           chatAsk: (n, token, choices) =>
             `Save the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token}${choices || ""})`,
           hintPick: "Untick a record to leave it out.",
@@ -293,6 +295,7 @@
       refused: "Сервер не внёс изменение; почему — в его ответе.",
       partially_deleted: "Удалена только часть записей; какие — в ответе сервера.",
       failed: "Не получилось: ", reply: "Ответ сервера",
+      repeated: " Это сделано раньше, сейчас ничего не изменилось.",
       more: n => `… и ещё ${n}`,
       kinds: {
         create: {
@@ -305,6 +308,7 @@
             "или сервер перезапускался. Сейчас в дерево ничего не записано.",
           sent: "Отправлено в чат: ассистент сохранит записи через confirm_change.",
           chatDone: n => `Записи из карточки сохранены: ${n}.`,
+          chatIds: (ids, more) => ` Gramps ID: ${ids.join(", ")}${more > 0 ? ` и ещё ${more}` : ""}.`,
           chatAsk: (n, token, choices) =>
             `Сохрани ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token}${choices || ""})`,
           hintPick: "Снимите галочку, чтобы не сохранять запись.",
@@ -449,6 +453,7 @@
   let token = null;         // the change's token from the result's _meta, for confirm_change
   let outcome = null;       // {status, ids, count} once made, refused, cancelled, gone or sent to the chat
   let busy = false;
+  let unanswered = false;   // whether a call of this card got no answer, so the change may have been made
   let status = { key: "preparing", kind: "", extra: "" };
   let contextSeen = false;  // whether the host context arrived, which renders the card once
   const shown = new Map();  // record index -> its .head element
@@ -465,6 +470,7 @@
   // The statuses of confirm_change that end a change; "error" is not kept, since the call may not have arrived.
   const DONE = ["saved", "deleted", "merged", "undone"];
   const FINAL = DONE.concat(["sent", "cancelled", "gone", "refused", "partially_deleted", "running"]);
+  const CHAT_IDS = 50;      // how many Gramps IDs a chat message lists
   const TOOL_KINDS = { create_records: "create", delete_records: "delete", merge_records: "merge",
     undo_change: "undo" };
 
@@ -684,7 +690,8 @@
     try {
       localStorage.setItem(storageKey(value), JSON.stringify(result));
     } catch {
-      // Storage may be blocked in the sandbox; the server still refuses a token used twice.
+      // Storage may be blocked in the sandbox: the card offers the change again, and the server answers a used
+      // token with its first reply.
     }
   }
 
@@ -717,6 +724,7 @@
       result = await request("tools/call", { name: "confirm_change", arguments: args });
     } catch (error) {
       busy = false;
+      unanswered = true;
       log("error", "confirm_change failed: " + error.message);
       setStatus("", "error", t.failed + error.message);
       return;
@@ -738,13 +746,16 @@
       // a second press with gone.
       setStatus("", "error", t.failed + (text || done));
     } else {
+      // A repeated answer is to the call that used the token, so it brings the choices made then.
       outcome = {
         status: done,
         ids: Array.isArray(value.grampsIds) ? value.grampsIds : [],
         count: typeof value.count === "number" ? value.count : card.count,
-        skip: choices.skip,
-        edits: choices.edits
+        skip: value.repeated ? indexes(value.skip) : choices.skip,
+        edits: value.repeated ? value.edits || [] : choices.edits,
+        repeated: value.repeated === true
       };
+      if (value.repeated) restoreChoices(outcome);
       if (FINAL.includes(done))
         remember(token, outcome);
       showOutcome(outcome, text);
@@ -752,10 +763,18 @@
 
     const kind = changeKind();
     const pressed = cancel ? "Cancel" : (kind ? STRINGS.en.kinds[kind].primary : "the button");
-    await updateModelContext(
+    const told = await updateModelContext(
       `The user pressed ${pressed} in the card of ${card.tool || "the tool"}; confirm_change replied:\n\n${text}`);
-    if (DONE.includes(done))
-      await sendMessage(strings.chatDone(outcome.count));
+    // The chat already heard of a change made before, unless this card never got the answer to it.
+    if (DONE.includes(done) && (!value.repeated || unanswered))
+      await sendMessage(strings.chatDone(outcome.count) + (told ? "" : idsText(strings, outcome.ids)));
+  }
+
+  // The Gramps IDs of the saved records for the chat message, where the assistant did not get the reply itself.
+  function idsText(strings, ids) {
+    const saved = ids.filter(id => typeof id === "string" && id);
+    if (!strings.chatIds || saved.length === 0) return "";
+    return strings.chatIds(saved.slice(0, CHAT_IDS), saved.length - CHAT_IDS);
   }
 
   // The host does not let the card call tools, or the card's call found no change waiting. The primary button
@@ -787,11 +806,14 @@
     setStatus("sent", "ok");
   }
 
+  // True when the host took the text; some hosts have no such request.
   async function updateModelContext(text) {
     try {
-      await request("ui/update-model-context", { content: [{ type: "text", text }] });
+      const result = await request("ui/update-model-context", { content: [{ type: "text", text }] });
+      return !(result && result.isError);
     } catch (error) {
       log("warning", "ui/update-model-context failed: " + error.message);
+      return false;
     }
   }
 
@@ -1055,7 +1077,8 @@
   function statusText() {
     const strings = kindStrings();
     const value = Object.prototype.hasOwnProperty.call(strings, status.key) ? strings[status.key] : t[status.key];
-    if (typeof value === "function") return value(status.extra);
+    if (typeof value === "function")
+      return value(status.extra) + (outcome && outcome.repeated ? t.repeated : "");
     if (typeof value === "string") return value;
     return String(status.extra || "");
   }

@@ -1566,10 +1566,17 @@ content carries `status`, `tool`, `count`, for `create_records` the saved
 `grampsIds`, and `message`, the reply text. `status` is `saved`, `deleted`,
 `merged` or `undone` when the change was made, `refused` when it was not,
 `partially_deleted` when a delete stopped part way, `running` while Gramps Web
-still undoes in the background, and `cancelled` after Cancel. An unknown, used
-or expired token returns `status: gone` and changes nothing; the card then
-posts the chat message, in case the copy of the server the model talks to
-still has the change.
+still undoes in the background, and `cancelled` after Cancel.
+
+A used token changes nothing. The copy of the server that answered it returns
+its first reply again for 24 hours, for the last 50 used tokens, with
+`repeated: true` and the `skip` and `edits` the user had chosen, so a card
+shown again after a page reload can show how the change ended; a Cancel that
+comes after the change was made says so and does not undo it. An unknown or
+expired token, or one used in another copy, returns `status: gone` and changes
+nothing; the card then posts the chat message, in case the copy of the server
+the model talks to still has the change. A token whose change ended in an
+error is used up and returns `gone` too.
 
 Published only to clients that show MCP Apps cards, and not with
 `GRAMPS_CONFIRMATION=off`.
@@ -1729,7 +1736,10 @@ the records again first and refuses if they changed meanwhile; Cancel drops it
 and tells the model nothing changed. The card calls `confirm_change` itself
 where the client lets cards call tools, and otherwise posts a chat message
 asking the model to call it with the change's token. The token is in the
-result's `_meta`, which the card reads and the model does not see.
+result's `_meta`, which the card reads and the model does not see. After a
+change the card made itself, it gives the model the reply through the client;
+where the client has no way to do that, as in Open WebUI, the chat message
+after Save lists the Gramps IDs of the saved records, up to 50.
 
 In the card of `create_records` the user may untick records and correct names
 and texts before Save. Unticking a record also unticks the records that cannot

@@ -182,7 +182,7 @@ public static class RecordBatchTools
             if (checks.Any(c => c.Result.Strong.Count > 0))
                 return Text(DuplicatePeople.BatchRefusal(checks));
 
-            var batch = new Batch(entries, used, checks);
+            var batch = new Batch(entries, used, checks) { FamilyNames = await FamilyNamesAsync(client, entries) };
             if (!McpApps.ShowsCards(context))
                 return Text((await SaveAsync(client, batch)).Text);
 
@@ -225,11 +225,38 @@ public static class RecordBatchTools
 
         private readonly int? _total;
 
+        /// <summary>The new families by handle, named by their partners; one that cannot be named is left out.</summary>
+        public required IReadOnlyDictionary<string, string> FamilyNames { get; init; }
+
+        /// <summary>
+        /// What names a record in the reply. A family has no name of its own, and its
+        /// <see cref="Entry.Label"/> is only the relationship type.
+        /// </summary>
+        public string Label(Entry entry) => FamilyNames.GetValueOrDefault(entry.Handle, entry.Label);
+
         /// <summary>The records the user left out in the card, such as <c>events[0]</c>.</summary>
         public List<string> LeftOut { get; init; } = [];
 
         /// <summary>The user's corrections in the card, one line each.</summary>
         public List<string> Changed { get; init; } = [];
+    }
+
+    /// <summary>
+    /// The new families of <paramref name="entries"/> named by their partners, such as "Ivan Petrov and Maria
+    /// Petrova (Married)": people of the call under the names they are saved with, and people in the tree.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, string>> FamilyNamesAsync(GrampsApiClient client,
+        List<Entry> entries)
+    {
+        if (!entries.Any(e => e.Request is CreateFamilyRequest))
+            return new Dictionary<string, string>();
+
+        var records = entries
+            .Where(e => e.Request is CreateFamilyRequest or CreatePersonRequest)
+            .Select(e => (e.Request is CreateFamilyRequest ? "families" : "people", e.Handle,
+                JsonSerializer.SerializeToElement(e.Json)));
+        return await StoredRecordLabels.FamilyLabelsAsync(client, records,
+            await GrampsDefaultTypeLabels.PrefetchForSearchAsync(["families"], client));
     }
 
     private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
@@ -377,6 +404,7 @@ public static class RecordBatchTools
 
         var chosen = new Batch(kept, used, checks)
         {
+            FamilyNames = await FamilyNamesAsync(client, kept),
             Indexes = indexes.ToArray(),
             Total = entries.Count,
             LeftOut = skipped.Select(i => entries[i].Where).ToList(),
@@ -460,7 +488,7 @@ public static class RecordBatchTools
         sb.AppendLine();
         foreach (var entry in entries)
         {
-            var label = string.IsNullOrWhiteSpace(entry.Label) ? "(no title)" : entry.Label.Trim();
+            var label = batch.Label(entry) is var name && string.IsNullOrWhiteSpace(name) ? "(no title)" : name.Trim();
             sb.AppendLine(entry.Key == null
                 ? $"{entry.Record.GrampsClass}: {label} — {entry.Path}"
                 : $"{entry.Record.GrampsClass}: {label} — {entry.Path} | key: {entry.Key}");
@@ -728,7 +756,7 @@ public static class RecordBatchTools
         foreach (var entry in entries)
         {
             var grampsId = changes.TryGetValue(entry.Handle, out var change) ? StringValue(change.New?["gramps_id"]) : null;
-            sb.AppendLine(Line(entry.Record.GrampsClass, entry.Label, entry.Handle, grampsId, entry.Key));
+            sb.AppendLine(Line(entry.Record.GrampsClass, batch.Label(entry), entry.Handle, grampsId, entry.Key));
         }
 
         var handles = entries.Select(e => e.Handle).ToHashSet(StringComparer.Ordinal);

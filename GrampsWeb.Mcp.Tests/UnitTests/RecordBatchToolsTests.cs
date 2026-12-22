@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -296,7 +297,7 @@ public class RecordBatchToolsTests
     [Fact]
     public async Task CreateRecords_Lists_Ids_Existing_People_Linked_Back_And_What_Still_Needs_A_Link()
     {
-        var handler = new TreeHandler
+        var handler = new TreeHandler(new Dictionary<string, string> { [MotherByHandle] = Mother })
         {
             ExtraChanges = """
                 [{ "_class": "Person", "handle": "h-mother-0000001", "type": "update", "old": {},
@@ -330,13 +331,60 @@ public class RecordBatchToolsTests
         Assert.Contains($"Note: General — handle: {handles[0]} | gramps_id: N0001\n", result.ReplaceLineEndings("\n"));
         Assert.Contains($"Event: Birth — handle: {handles[1]} | gramps_id: E0002 | key: birth", result);
         Assert.Contains($"Person: Ivan Petrov — handle: {handles[3]} | gramps_id: I0004 | key: ivan", result);
-        Assert.Contains($"Family: Unknown — handle: {handles[5]} | gramps_id: F0006", result);
+        Assert.Contains($"Family: Ivan Petrov and Maria Petrova — handle: {handles[5]} | gramps_id: F0006", result);
         Assert.Equal("Unknown", handler.Body!.AsArray()[5]!["type"]!.GetValue<string>());
         Assert.Contains("Existing records that now link back to a new family (1):", result);
         Assert.Contains("Person: Maria Petrova — handle: h-mother-0000001 | gramps_id: I0007", result);
         Assert.Contains("Not linked from any record of this call (2): notes[0], events[1] (key death).", result);
         Assert.Contains("people[1] (key anna) is in no new family", result);
         Assert.DoesNotContain("people[0]", result);
+    }
+
+    private const string MotherByHandle =
+        $"/api/people/h-mother-0000001?profile=self&{GrampsNameFormat.Query}";
+
+    private const string Mother = """
+        { "handle": "h-mother-0000001", "gramps_id": "I0007",
+          "profile": { "handle": "h-mother-0000001", "name_display": "Maria Petrova", "name_given": "Maria", "name_surname": "Petrova" } }
+        """;
+
+    /// <summary>
+    /// A family is named by its partners, from the call or the tree, and keeps its relationship type alone when a
+    /// partner cannot be named.
+    /// </summary>
+    [Fact]
+    public async Task CreateRecords_Names_New_Families_By_Their_Partners()
+    {
+        var handler = new TreeHandler();
+
+        var result = await CreateRecords("""
+            {
+              "people": [
+                { "key": "ivan", "primaryName": "Ivan Petrov" },
+                { "key": "anna", "primaryName": "Anna Petrova" }
+              ],
+              "families": [
+                { "fatherHandle": "#ivan", "motherHandle": "#anna", "relationshipType": "Married" },
+                { "fatherHandle": "#ivan", "relationshipType": "Unmarried" }
+              ]
+            }
+            """, handler);
+
+        Assert.Contains("Family: Ivan Petrov and Anna Petrova (Married) — handle: ", result);
+        Assert.Contains("Family: Ivan Petrov (Unmarried) — handle: ", result);
+        Assert.All(handler.Requests.Where(r => r.StartsWith("/api/people/", StringComparison.Ordinal)),
+            r => Assert.StartsWith("/api/people/?rules=", r, StringComparison.Ordinal)); // the duplicate check
+
+        var unnamed = new TreeHandler();
+        result = await CreateRecords("""
+            {
+              "people": [{ "key": "ivan", "primaryName": "Ivan Petrov" }],
+              "families": [{ "fatherHandle": "#ivan", "motherHandle": "h-mother-0000001", "relationshipType": "Married" }]
+            }
+            """, unnamed);
+
+        Assert.Contains("Family: Married — handle: ", result);
+        Assert.Contains(MotherByHandle, unnamed.Requests);
     }
 
     [Fact]

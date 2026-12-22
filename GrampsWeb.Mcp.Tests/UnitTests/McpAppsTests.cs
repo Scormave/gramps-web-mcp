@@ -148,4 +148,47 @@ public class PendingChangesTests
         Assert.Equal("change 1", changes.Take(tokens[1])?.CancelledText);
         Assert.Equal($"change {PendingChanges.Capacity}", changes.Take(tokens[^1])?.CancelledText);
     }
+
+    private static UsedToken Used() => new(new CallToolResult(), new ChangeChoices([], []));
+
+    [Fact]
+    public void The_Reply_To_A_Used_Token_Is_Found_Until_It_Expires()
+    {
+        var time = new ManualTime();
+        var changes = new PendingChanges(time);
+        var token = changes.Add(Change("change"));
+        var used = Used();
+
+        Assert.Null(changes.FindUsed(token));
+        changes.Take(token);
+        changes.Remember(token, used);
+
+        Assert.Same(used, changes.FindUsed($" {token}\n"));
+        Assert.Null(changes.FindUsed(null));
+        Assert.Null(changes.FindUsed(" "));
+        Assert.Null(changes.FindUsed("unknown"));
+        Assert.Null(changes.Take(token));
+        time.Advance(PendingChanges.ReplyLifetime - TimeSpan.FromSeconds(1));
+        Assert.Same(used, changes.FindUsed(token));
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Null(changes.FindUsed(token));
+    }
+
+    [Fact]
+    public void The_Oldest_Replies_Are_Dropped_Beyond_Capacity_And_Leave_Waiting_Changes_Alone()
+    {
+        var time = new ManualTime();
+        var changes = new PendingChanges(time);
+        var waiting = changes.Add(Change("waiting"));
+        for (var i = 0; i <= PendingChanges.Capacity; i++)
+        {
+            changes.Remember($"token {i}", Used());
+            time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Null(changes.FindUsed("token 0"));
+        Assert.NotNull(changes.FindUsed("token 1"));
+        Assert.NotNull(changes.FindUsed($"token {PendingChanges.Capacity}"));
+        Assert.Equal("waiting", changes.Take(waiting)?.CancelledText);
+    }
 }

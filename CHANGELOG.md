@@ -58,7 +58,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   calls it where the client lets cards call tools, and otherwise posts
   a chat message with the change's token for the model to pass on. A
   token works once and expires after 30 minutes; the server keeps up
-  to 50 changes waiting and forgets them when it restarts. A delete,
+  to 50 changes waiting and forgets them when it restarts. A used
+  token changes nothing and returns the first reply again, with
+  `repeated`, for 24 hours: a client that shows the card again as it
+  first was, such as Open WebUI after a page reload, gets the saved
+  state on the next press instead of an unknown token. Where the
+  client does not pass the card's reply to the model, the chat message
+  after Save lists the new Gramps IDs. A delete,
   merge or undo reads the records again first and is refused when they
   changed while the card was open. `skip` and `edits` carry the choices
   of the `create_records` card, and choices that do not fit are an
