@@ -208,9 +208,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lists, a field the object does not take, a value of the wrong kind,
   a link without `ref` and a list entry that is neither a string nor an
   object are refused before anything is saved, with an error that
-  names the entry and lists the fields it takes, as name objects
-  already were. Before, `{"ref": "O0001", "regoin": [10, 20, 60, 45]}`
-  linked the whole image and a number in `tagHandles` was skipped.
+  names the entry and lists the fields it takes. Names and child links
+  already refused unknown fields. Before,
+  `{"ref": "O0001", "regoin": [10, 20, 60, 45]}` linked the whole image
+  and a number in `tagHandles` was skipped.
   Field names match in any case and `_class` is accepted. Records read
   from Gramps Web are not checked
 - `urls` takes a bare link such as `https://archive.example.org` as a
@@ -262,11 +263,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   conflicts it overrides in that line. Claude Code shows only the first
   three lines of a dialog, which left out the duplicate of a merge and
   every record of an undo
-- The confirmation dialog of `delete_records` with `force` counts, in
-  the first line, the other records that lose links and the citations
-  deleted with a source, when it deletes several records: `Delete 2
-  records and remove links to them from 1 other record?`. Claude Code
-  left that part out
 - Accepting the confirmation dialog with its box left unticked returns
   `action: not_confirmed` and says that the box was missing. It returned
   `action: declined`, as if the user had said no. Nothing is changed in
@@ -293,8 +289,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deleted. The record's own `citationHandles` and
   `noteHandles` still take any handle, so `linkMode: "remove"` can take
   away a link to a citation or note that is gone
-- A Gramps ID starting with `T`, such as `T0001`, was looked up as a tag
-  and ended in a server error: tags have no Gramps ID
 - A deleted family was shown by its Gramps ID alone: in what
   `undo_change` restores, in the records Gramps Web deletes along with
   `delete_records` and in a deleted family's history in
@@ -312,8 +306,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When Gramps Web answered a write with a server error, or did not answer
   within 30 seconds, the error did not say that the change may have been
   saved, so repeating the call could enter an event, a citation or a note
-  twice. It now says so and points to `get_recent_changes`; the error of
-  a card's change does too after a timeout, which it left out before, and
+  twice. It now says so and points to `get_recent_changes`, and
   `delete_records` lists the records that are perhaps deleted apart from
   those that are not
 - A space pasted before or after the tree ID in `GRAMPS_TREE_ID` blocked
