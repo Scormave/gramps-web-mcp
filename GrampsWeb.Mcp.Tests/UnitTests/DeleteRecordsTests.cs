@@ -36,7 +36,8 @@ public class DeleteRecordsTests
             "Delete Note N0001: [General] A new note?\n\nThe change history keeps it: undo_change can restore it later.",
             question.ReplaceLineEndings("\n"));
         Assert.Equal("""{"namespace":"notes","handles":["n1"]}""", Assert.Single(server.Deletes));
-        Assert.StartsWith("---\ntype: Transaction\naction: deleted\nrecords: 1\n---\n", result);
+        Assert.StartsWith("---\ntype: Transaction\naction: deleted\nrecords: 1\n---\n",
+            result.ReplaceLineEndings("\n"));
         Assert.Contains("Deleted 1 record in one transaction", result);
         Assert.Contains("Note: [General] A new note — handle: n1 | gramps_id: N0001", result);
         Assert.DoesNotContain("Also deleted", result);
@@ -389,7 +390,8 @@ public class DeleteRecordsTests
         var result = await ObjectTools.DeleteRecordsAsync(["I0001", "N0001"], null, false, CreateClient(server),
             new FakeConfirmation(ConfirmationAnswer.Confirmed));
 
-        Assert.StartsWith("---\ntype: Transaction\naction: partially_deleted\nrecords: 1\n---\n", result);
+        Assert.StartsWith("---\ntype: Transaction\naction: partially_deleted\nrecords: 1\n---\n",
+            result.ReplaceLineEndings("\n"));
         Assert.Contains("Deleted 1 of 2 records; deleting the notes failed", result);
         Assert.Contains("Deleted:\nPerson — handle: p1 | gramps_id: I0001", result.ReplaceLineEndings("\n"));
         Assert.Contains("Not deleted:\nNote: [General] A new note — handle: n1 | gramps_id: N0001",
