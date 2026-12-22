@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-22
+
 ### Added
 
 - `create_records` creates tags: `tags` takes records with a name,
@@ -320,6 +322,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The settings form of the Claude Desktop extension says that read-only
   mode also blocks merges, undos and uploads, and that a blank write
   interval means no pause
+
+### Security
+
+- The Docker image is built on a base image with libc6 2.39-0ubuntu8.13,
+  which fixes CVE-2026-136270 (HIGH, privilege escalation). The weekly
+  image scan found it in the 2.12.1 image, which has no setuid programs
+  for it to use and does not run as root; `latest` was already rebuilt
 
 ## [2.12.1] - 2026-12-10
 
@@ -1959,7 +1968,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...v3.0.0
 [2.12.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...v2.12.0
 [2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6

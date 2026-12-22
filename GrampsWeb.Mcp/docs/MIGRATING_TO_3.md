@@ -1,6 +1,6 @@
 # Migrating from 2.x to 3.0
 
-This guide compares the 2.11 tool catalog with the 3.0 catalog. 3.0 needs a
+This guide compares the 2.12 tool catalog with the 3.0 catalog. 3.0 needs a
 newer Gramps Web, renames the tools that read, list, merge and delete
 records and the arguments that name the record a tool acts on, replaces the
 nine single-record `create_*` tools with `create_records`, makes
