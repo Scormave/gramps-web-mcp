@@ -76,6 +76,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "GrampsWeb.Mcp" / "GrampsWeb.Mcp.csproj"
 
 PROTOCOL_VERSION = "2025-06-18"
+# The server refuses a Gramps Web older than GrampsServerVersion.Minimum;
+# ReleaseVersionTests checks that this one is new enough.
+GRAMPS_WEB_API_VERSION = "3.26.0"
 CORE_TOOLS = ("search", "get_records", "list_records", "get_reference")
 EDIT_TOOL_PREFIXES = ("create_", "update_", "delete_", "undo_")
 
@@ -162,7 +165,7 @@ class FakeGramps:
             return 200, {
                 "database": {"id": TREE_ID, "name": TREE_NAME, "type": "sqlite"},
                 "gramps": {"version": "6.0.0"},
-                "gramps_webapi": {"version": "3.0.0"},
+                "gramps_webapi": {"version": GRAMPS_WEB_API_VERSION},
                 "object_counts": {"people": 0, "families": 0, "events": 0},
             }
         return 404, {"error": {"code": 404, "message": "Not found"}}

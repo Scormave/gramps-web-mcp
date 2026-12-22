@@ -616,7 +616,9 @@ and exits with 0.
   test of both release workflows. It starts the built server against a
   stand-in for Gramps Web on `127.0.0.1` and runs MCP over it: `initialize`
   with the expected version, the tool, prompt and resource lists, and a
-  `get_reference` call that reads the stand-in's metadata. In `image` mode it
+  `get_reference` call that reads the stand-in's metadata. Pull request
+  checks do not run it; `ReleaseVersionTests` checks that the stand-in
+  reports a Gramps Web version the server accepts. In `image` mode it
   runs the image over HTTP, with the API key, origin check and `HEALTHCHECK`
   command, and over stdio; in `mcpb` mode it starts the bundle's binary from
   its `manifest.json` with the default `user_config` values passed literally,

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using GrampsWeb.Mcp.Client;
 using Xunit;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
@@ -96,6 +97,22 @@ public partial class ReleaseVersionTests
             + string.Join("\n", stale));
     }
 
+    /// <summary>
+    /// The release workflows run scripts/smoke-test.py before they publish anything, and pull request checks do not,
+    /// so a stand-in the server refuses as too old would first show up on the merge into main or on the tag.
+    /// </summary>
+    [Fact]
+    public void Smoke_Test_Stand_In_Is_A_Supported_Gramps_Web_Version()
+    {
+        var match = StandInVersion().Match(ReadText("scripts/smoke-test.py"));
+        Assert.True(match.Success, "scripts/smoke-test.py: no GRAMPS_WEB_API_VERSION = \"x.y.z\" line.");
+
+        var version = Version.Parse(match.Groups["version"].Value);
+        Assert.True(version >= GrampsServerVersion.Minimum,
+            $"scripts/smoke-test.py: the stand-in reports Gramps Web API {version}, which the server refuses; "
+            + $"set GRAMPS_WEB_API_VERSION to {GrampsServerVersion.Minimum} or newer.");
+    }
+
     private static List<ChangelogSection> ChangelogSections()
     {
         var sections = new List<ChangelogSection>();
@@ -155,4 +172,7 @@ public partial class ReleaseVersionTests
 
     [GeneratedRegex(@"pack-release\.sh [\w-]+ (\d+\.\d+\.\d+\S*)")]
     private static partial Regex PackExample();
+
+    [GeneratedRegex(@"^GRAMPS_WEB_API_VERSION = ""(?<version>\d+\.\d+\.\d+)""", RegexOptions.Multiline)]
+    private static partial Regex StandInVersion();
 }
