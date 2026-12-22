@@ -101,6 +101,21 @@ public static class JsonElementPropertyReader
         return null;
     }
 
+    /// <summary>The value of the first property named by one of the aliases, of any kind; null when there is none.</summary>
+    public static JsonElement? FindProperty(JsonElement element, params string[] aliases)
+    {
+        foreach (var prop in element.EnumerateObject())
+        {
+            foreach (var alias in aliases)
+            {
+                if (prop.Name.Equals(alias, StringComparison.OrdinalIgnoreCase))
+                    return prop.Value;
+            }
+        }
+
+        return null;
+    }
+
     public static JsonElement? FindArrayProperty(JsonElement element, params string[] aliases)
     {
         foreach (var prop in element.EnumerateObject())

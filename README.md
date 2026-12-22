@@ -32,7 +32,7 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
 
 ## Features
 
-- **Up to 35 MCP tools** — read, create, update, merge, and delete people,
+- **Up to 27 MCP tools** — read, create, update, merge, and delete people,
   families, events, places, sources, citations, notes, media, repositories,
   and tags
 - **Search and kinship** — full-text search, listings filtered by field values
@@ -41,13 +41,17 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
   rest; save a whole register entry in one transaction with `create_records`;
   dates in every Gramps form and calendar
 - **Duplicates** — `find_duplicates` pairs people entered twice, across
-  spellings and name forms, and the create tools refuse a person the tree
+  spellings and name forms, and `create_records` refuses a person the tree
   already has
 - **History and undo** — `get_recent_changes` shows the edit history, or
   who changed each field of one record and what it held before;
-  `undo_change` reverts one transaction. It, `delete_object` and
-  `merge_objects` ask the user, not the model, before they change the
-  tree, in clients that support MCP elicitation
+  `undo_change` reverts one transaction
+- **Changes the user confirms** — in clients that show MCP Apps cards,
+  `create_records`, `delete_records`, `merge_records` and `undo_change`
+  show the change in a card and make it only when the user, not the
+  model, presses Save, Delete, Merge or Undo; new records can be
+  unticked or corrected there first. Other clients that support MCP
+  elicitation ask in a dialog before deletes, merges and undos
 - **Scans and photos** — opt-in previews that vision-capable agents can read,
   with EXIF/GPS metadata stripped, and uploads from a folder you choose
 - **8 MCP resources and guided prompts** — type vocabularies, tree metadata,
@@ -58,8 +62,9 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
   Desktop extension, a Docker image, or a single-file release binary
 
 The [tool catalog](GrampsWeb.Mcp/docs/TOOL_CATALOG.md) describes every tool,
-resource and prompt. Upgrading from 1.x? Follow the
-[2.0 migration guide](GrampsWeb.Mcp/docs/MIGRATING_TO_2.md).
+resource and prompt. Upgrading from 2.x? Follow the
+[3.0 migration guide](GrampsWeb.Mcp/docs/MIGRATING_TO_3.md); from 1.x, the
+[2.0 migration guide](GrampsWeb.Mcp/docs/MIGRATING_TO_2.md) first.
 
 ## What to ask
 
@@ -82,8 +87,8 @@ requests and the tools each one uses.
 
 ## Install
 
-You need a running Gramps Web instance and an account on it. Choose the setup
-by client:
+You need a running Gramps Web instance, version 26.10.0 or newer (Gramps Web
+API 3.23 or newer), and an account on it. Choose the setup by client:
 
 | Client | Setup |
 |--------|-------|
@@ -144,14 +149,14 @@ Every setting is an environment variable. The main ones:
 | `GRAMPS_TREE_ID` | Tree ID on that server: **Settings → System Information** in Gramps Web, or `database.id` from `GET /api/metadata/` | — |
 | `GRAMPS_READ_ONLY` | `true` publishes only read tools and blocks writes | `false` (the Claude Desktop extension: `true`) |
 | `GRAMPS_MEDIA_RESOURCES_ENABLED` | Lets agents read scans and photos, and enables uploads | `false` |
-| `GRAMPS_MEDIA_UPLOAD_DIRS` | Folders that `create_media` may upload from | unset (off) |
+| `GRAMPS_MEDIA_UPLOAD_DIRS` | Folders that `upload_media` may upload from | unset (off) |
 | `GRAMPS_MEDIA_UPLOAD_HOSTS` | Hosts that files attached in the chat may be downloaded from (ChatGPT: `oaiusercontent.com,oaisdmntpr*.blob.core.windows.net`) | unset (off) |
 | `MCP_TRANSPORT` | `stdio`, `http` (Streamable HTTP) or `sse` | `stdio` (the Docker image: `http`) |
 | `MCP_API_KEY` | Key that HTTP clients must send; set it whenever other machines can reach the port | — |
 
 [Configuration](GrampsWeb.Mcp/docs/CONFIGURATION.md) describes every setting,
-including write pacing for SQLite, confirmation dialogs, media limits,
-transports, browser origins and logging.
+including write pacing for SQLite, change cards and confirmation dialogs,
+media limits, transports, browser origins and logging.
 
 ## Documentation
 
@@ -162,6 +167,7 @@ transports, browser origins and logging.
 | [Configuration](GrampsWeb.Mcp/docs/CONFIGURATION.md) | Every environment variable |
 | [Tool catalog](GrampsWeb.Mcp/docs/TOOL_CATALOG.md) | Every tool, resource and prompt, and more example requests |
 | [System prompt](GrampsWeb.Mcp/docs/SYSTEM_PROMPT.md) | Suggested prompt for MCP clients |
+| [Migrating to 3.0](GrampsWeb.Mcp/docs/MIGRATING_TO_3.md) | Renamed tools, create_records and the new linkMode default for 2.x users |
 | [Migrating to 2.0](GrampsWeb.Mcp/docs/MIGRATING_TO_2.md) | Tool replacements and setup changes for 1.x users |
 | [Claude Desktop MCPB](mcpb/README.md) | Desktop extension packaging |
 | [Architecture](GrampsWeb.Mcp/docs/ARCHITECTURE.md) | System design overview |

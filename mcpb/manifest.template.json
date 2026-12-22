@@ -4,7 +4,7 @@
   "display_name": "Gramps Web MCP",
   "version": "__VERSION__",
   "description": "Structured MCP access to your Gramps Web family tree",
-  "long_description": "Connect Claude Desktop to a self-hosted [Gramps Web](https://www.grampsweb.org/) instance. Browse, search, and optionally edit people, families, events, places, sources, citations, repositories, notes, media, and tags through up to 35 MCP tools, and upload photos and document scans from a folder you choose.",
+  "long_description": "Connect Claude Desktop to a self-hosted [Gramps Web](https://www.grampsweb.org/) instance. Browse, search, and optionally edit people, families, events, places, sources, citations, repositories, notes, media, and tags through up to 27 MCP tools, and upload photos and document scans from a folder you choose.",
   "author": {
     "name": "Scormave",
     "url": "https://github.com/Scormave"
@@ -38,6 +38,7 @@
         "GRAMPS_REFRESH_TOKEN": "${user_config.gramps_refresh_token}",
         "GRAMPS_TREE_ID": "${user_config.gramps_tree_id}",
         "GRAMPS_READ_ONLY": "${user_config.gramps_read_only}",
+        "GRAMPS_CONFIRMATION": "${user_config.gramps_confirmation}",
         "GRAMPS_MUTATION_SERIALIZE": "${user_config.gramps_mutation_serialize}",
         "GRAMPS_MUTATION_MIN_INTERVAL_MS": "${user_config.gramps_mutation_min_interval_ms}",
         "GRAMPS_MEDIA_RESOURCES_ENABLED": "${user_config.gramps_media_resources_enabled}",
@@ -52,7 +53,7 @@
     "gramps_api_url": {
       "type": "string",
       "title": "Gramps Web URL",
-      "description": "Base URL of your Gramps Web instance (no trailing slash), e.g. https://gramps.example.com",
+      "description": "Address of your Gramps Web instance, starting with http:// or https://, e.g. https://gramps.example.com",
       "required": true
     },
     "gramps_username": {
@@ -84,7 +85,14 @@
     "gramps_read_only": {
       "type": "boolean",
       "title": "Read-only mode",
-      "description": "When enabled, blocks create, update, and delete tool calls. Recommended for first use.",
+      "description": "When enabled, blocks every change to the tree: creating, updating, merging and deleting records, undoing changes and uploading files. Recommended for first use.",
+      "default": true,
+      "required": false
+    },
+    "gramps_confirmation": {
+      "type": "boolean",
+      "title": "Confirm changes",
+      "description": "Show new records, deletions, merges and undos in a card in the chat, and make the change only when you press the button there. Updates to existing records and uploads are saved without a card. When disabled, no card is shown and changes are made at once; Claude's own permission prompts still apply.",
       "default": true,
       "required": false
     },
@@ -98,7 +106,7 @@
     "gramps_mutation_min_interval_ms": {
       "type": "number",
       "title": "Minimum write interval (ms)",
-      "description": "Pause between mutation HTTP calls. Desktop/SQLite trees often need 250ms to avoid database is locked errors. Applies to each write.",
+      "description": "Pause between mutation HTTP calls. Desktop/SQLite trees often need 250ms to avoid database is locked errors. Applies to each write. A blank field means no pause.",
       "default": 250,
       "min": 0,
       "max": 10000,
@@ -107,7 +115,7 @@
     "gramps_media_resources_enabled": {
       "type": "boolean",
       "title": "Enable media file access",
-      "description": "Allow read_media for image previews (rendered locally, location and other metadata removed) and original files, and uploads from the media upload folder. Disabled by default for privacy; when disabled, read_media and create_media are hidden from the catalog.",
+      "description": "Allow get_media_image for image previews (rendered locally, location and other metadata removed) and original files, and uploads from the media upload folder. Disabled by default for privacy; when disabled, get_media_image and upload_media are hidden from the catalog.",
       "default": false,
       "required": false
     },
@@ -130,14 +138,14 @@
     "gramps_media_upload_dir": {
       "type": "directory",
       "title": "Media upload folder",
-      "description": "Folder create_media and update_media may upload photos, scans and PDFs from (files in its subfolders too) while media file access is enabled. Clear it to turn uploading off; create_media is then hidden. On macOS, Claude may ask for access to this folder.",
+      "description": "Folder upload_media and update_media may upload photos, scans and PDFs from (files in its subfolders too) while media file access is enabled. Clear it to turn uploading off; upload_media is then hidden. On macOS, Claude may ask for access to this folder.",
       "default": "${HOME}/Downloads",
       "required": false
     },
     "gramps_media_upload_max_bytes": {
       "type": "number",
       "title": "Media upload max bytes",
-      "description": "Largest file create_media and update_media upload. Gramps Web must accept files this large, and an upload must finish within 30 seconds.",
+      "description": "Largest file upload_media and update_media upload. Gramps Web must accept files this large, and an upload must finish within 30 seconds.",
       "default": 52428800,
       "min": 1,
       "max": 524288000,

@@ -14,7 +14,7 @@ namespace GrampsWeb.Mcp.Tools;
 
 /// <summary>
 /// MCP tools for reading Event objects from the Gramps Web API.
-/// Covers event mutations (browse events via list_objects('events') or search).
+/// Covers event mutations (browse events via list_records('events') or search).
 /// </summary>
 [McpServerToolType]
 public static class EventTools
@@ -143,64 +143,7 @@ public static class EventTools
         return handles.Length == 0 ? null : handles;
     }
 
-    [McpServerTool(Title = "Create Event", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [Description(
-        "Create a standalone event (Birth, Marriage, Residence, Census, …) with its date, place, description, citations, " +
-        "notes and media. Returns the new handle, Gramps ID and type, with next steps. The event is linked to nobody yet: " +
-        "attach it with update_person or update_family (eventRefs, linkMode add), which keeps their other events; several people " +
-        "can share one event, each with their own role. The role is stored on their eventRefs (HANDLE::Role, default Primary " +
-        "on a person and Family on a family), " +
-        "not on the event, and a Birth or Death becomes a person's birth or death only in the Primary role. " +
-        "The place must exist: find it with search or create it with create_place. " +
-        "A dated range such as 1890-1900 means the event happened once, some time within it; for something that " +
-        "lasted, such as a Residence or Occupation, write from 1890 to 1900. A register that gives both birth and " +
-        "baptism makes two events, Birth and Baptism. Citations, notes, media, tags and attributes passed here belong " +
-        "to the event and show for everyone who shares it; one participant's own details, such as their Age or the " +
-        "citation of the entry that names a witness, go on that person's eventRefs entry ({ref, role, " +
-        "attributes:[\"Age: 65\"], citation_list:[\"CITATION_HANDLE\"]}). " +
-        "Change an existing event with update_event. " +
-        "An unknown type or unreadable date is rejected before anything is saved. " + ToolDescriptionFragments.BatchCreate + " " +
-        ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
-    public static async Task<string> CreateEvent(
-        [Description("Event type, e.g. Birth, Baptism, Death, Burial, Marriage, Residence, Occupation. " + ToolDescriptionFragments.KnownType)]
-        string eventType,
-        [Description("When it happened, optional. " + ToolDescriptionFragments.DateText)]
-        string? date = null,
-        [Description("Where it happened, optional; the place must exist (create_place). " + ToolDescriptionFragments.HandleDiscovery)]
-        string? placeHandle = null,
-        [Description("Short description, optional.")]
-        string? description = null,
-        [Description("Citations supporting the event. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? citationHandles = null,
-        [Description("Notes. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? noteHandles = null,
-        [Description("Tags. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? tagHandles = null,
-        [Description("Media. " + FlexibleMediaLinkList.DescriptionHint)]
-        FlexibleMediaLinkList? mediaHandles = null,
-        [Description(FlexibleAttributeList.DescriptionHint)]
-        FlexibleAttributeList? attributes = null,
-        [Description("Mark the event private (default false).")]
-        bool isPrivate = false,
-        GrampsApiClient client = null!)
-    {
-        try
-        {
-            var request = await BuildEventRequestAsync(eventType, date, placeHandle, description,
-                citationHandles, noteHandles, tagHandles, mediaHandles, attributes, isPrivate, client);
-            var (handle, grampsId) = await client.PostMutationAsync("/api/events/", request, "Event");
-            var typeLabel = await GrampsDefaultTypeLabels.FormatEventTypeAsync(client, request.Type);
-            return ResponseEnvelope.CreateSuccess(
-                "Event", handle, grampsId,
-                typeLabel, ResponseEnvelope.EventCreateNextSteps(handle!));
-        }
-        catch (Exception ex)
-        {
-            throw McpToolErrors.ToMcpException(ex);
-        }
-    }
-
-    /// <summary>The checked request body of create_event; create_records sends it too.</summary>
+    /// <summary>The checked request body of a new event for create_records.</summary>
     internal static async Task<CreateEventRequest> BuildEventRequestAsync(
         string eventType, string? date, string? placeHandle, string? description,
         FlexibleHandleList? citationHandles, FlexibleHandleList? noteHandles, FlexibleHandleList? tagHandles,
@@ -215,15 +158,20 @@ public static class EventTools
         await KnownTypes.CheckMediaLinksAsync(mediaHandles, client);
 
         var dateRequest = AgentDateParser.ToDateRequestOrNull(date, DateComponentOrder.Iso, DateIntervalPreference.Range);
-        var resolvedPlaceHandle = placeHandle is null
-            ? null
-            : await HandleResolver.ResolveToHandleAsync(placeHandle, client, "places");
+        await new LinkIds()
+            .One("placeHandle", placeHandle, "places", h => placeHandle = h)
+            .Handles("citationHandles", citationHandles, "citations")
+            .Handles("noteHandles", noteHandles, "notes")
+            .Handles("tagHandles", tagHandles, "tags")
+            .MediaLinks("mediaHandles", mediaHandles)
+            .Attributes("attributes", attributes)
+            .ResolveAsync(client);
 
         return new CreateEventRequest
         {
             Type = eventType,
             Date = dateRequest,
-            Place = resolvedPlaceHandle,
+            Place = placeHandle,
             Description = description,
             MediaList = GrampsRequestMapping.ToMediaRefRequests(mediaHandles),
             AttributeList = GrampsRequestMapping.ToAttributeRequests((GrampsAttribute[]?)attributes),
@@ -239,14 +187,14 @@ public static class EventTools
         "Change an existing event's type, date, place, description, attributes or links to citations, notes, media and tags; " +
         "everyone who shares the event sees the change. Who takes part is not set here: add or remove the event in a person's " +
         "or family's eventRefs with update_person or update_family, which also hold each participant's role. " +
-        "For a new event use create_event; to remove one, delete_object. An empty string clears date, and attributes " +
+        "For a new event use create_records; to remove one, delete_records. An empty string clears date, and attributes " +
         "replace the whole list whatever linkMode says. " + ToolDescriptionFragments.UpdateSemantics + " " +
         "Returns the handle and Gramps ID; a missing event returns a not-found message, and an unknown type or unreadable " +
         "date is rejected before anything is saved. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateEvent(
         [Description("The event to change. " + ToolDescriptionFragments.HandleDiscovery)]
-        string handle,
+        string identifier,
         [Description("New event type. " + ToolDescriptionFragments.OmitToKeepScalar + " " + ToolDescriptionFragments.KnownType)]
         string? eventType = null,
         [Description("New date. Omit to keep the current date; pass an empty string to remove it. " + ToolDescriptionFragments.DateText)]
@@ -259,7 +207,7 @@ public static class EventTools
         FlexibleHandleList? citationHandles = null,
         [Description("Notes. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
         FlexibleHandleList? noteHandles = null,
-        [Description("Tags. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
+        [Description("Tags. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.TagHint)]
         FlexibleHandleList? tagHandles = null,
         [Description("Media. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleMediaLinkList.DescriptionHint + " " + FlexibleMediaLinkList.UpdateHint)]
         FlexibleMediaLinkList? mediaHandles = null,
@@ -269,29 +217,34 @@ public static class EventTools
         bool? isPrivate = null,
         GrampsApiClient client = null!,
         [Description(LinkUpdates.Description)]
-        string linkMode = "replace")
+        string linkMode = "add")
     {
         try
         {
             LinkUpdates.Validate(linkMode);
             await KnownTypes.CheckAttributesAsync(attributes, client);
             await KnownTypes.CheckMediaLinksAsync(mediaHandles, client, linkMode);
+            await new LinkIds()
+                .One("placeHandle", placeHandle, "places", h => placeHandle = h)
+                .Handles("citationHandles", citationHandles, "citations")
+                .Handles("noteHandles", noteHandles, "notes")
+                .Handles("tagHandles", tagHandles, "tags")
+                .MediaLinks("mediaHandles", mediaHandles)
+                .Attributes("attributes", attributes)
+                .ResolveAsync(client, "Nothing was changed.");
             using var updateLease = await client.BeginUpdateAsync();
             if (eventType != null)
                 eventType = await KnownTypes.ResolveAsync(eventType, "event_types", client);
 
-            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(handle, client, "events");
-            var resolvedPlaceHandle = placeHandle is null
-                ? null
-                : await HandleResolver.ResolveToHandleAsync(placeHandle, client, "places");
+            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(identifier, client, "events");
             var evt = await GrampsObjectPatch.LoadAsync(client, $"/api/events/{Uri.EscapeDataString(resolvedHandle)}");
             if (evt is null)
-                return NotFoundHelper.NotFoundMessage("Event", handle);
+                return NotFoundHelper.NotFoundMessage("Event", identifier);
 
             evt.Set("type", eventType);
             if (date != null)
                 evt.SetOrRemove("date", AgentDateParser.ToDateRequestOrNull(date, DateComponentOrder.Iso, DateIntervalPreference.Range));
-            evt.Set("place", resolvedPlaceHandle);
+            evt.Set("place", placeHandle);
             evt.Set("description", description);
             evt.ApplyMediaLinks(mediaHandles, linkMode);
             evt.ReplaceAttributes(attributes);

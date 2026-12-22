@@ -48,7 +48,7 @@ polymorphic wire shapes.
 
 | Model | File | Notes |
 |-------|------|-------|
-| `GrampsName` | `GrampsName.cs` | Person names; `SurnameList` → `GrampsSurname[]`, `Type` via wire-type converter, `Date` via date converter |
+| `GrampsName` | `GrampsName.cs` | Person names; `SurnameList` → `GrampsSurname[]`, `Type` via wire-type converter, `Date` via date converter, `CitationList`, `NoteList` |
 | `GrampsSurname` | `GrampsSurname.cs` | `Surname`, `Prefix`, `Connector`, `OriginType`, `Primary` |
 | `GrampsEventRef` | in `GrampsPerson.cs` | `Ref` (handle), `Role` (wire-type), `CitationList`, `NoteList`, `AttributeList`; whole-type converter, which writes an empty citation or note list so a replaced link can drop them (`citation_list` is missing from the OpenAPI `EventReference`) |
 | `GrampsChildRef` | in `GrampsFamily.cs` | `Ref`, `FatherRelType` (frel), `MotherRelType` (mrel), `Private`, `CitationList`, `NoteList` (Gramps child references have no `tag_list`); whole-type converter, which writes an empty citation or note list so a replaced link can drop them |
@@ -187,7 +187,7 @@ canonical model type.
 | Type | Target type | Agent-friendly formats |
 |------|-------------|----------------------|
 | `FlexibleHandleList` | `string[]` | JSON array; single string; comma/semicolon/pipe/newline-separated; `{ref}`/`{handle}` objects |
-| `FlexibleMediaLinkList` | `MediaLink[]` | As `FlexibleHandleList`, plus objects `{ref, region}` (`rect` alias) with a region as a 4-number array or `"l,t,r,b"` string; an unreadable region is kept in `RegionError` for the tool to report |
+| `FlexibleMediaLinkList` | `MediaLink[]` | As `FlexibleHandleList`, plus objects `{ref, region, attributes, citation_list, note_list}` (`rect` alias) with a region as a 4-number array or `"l,t,r,b"` string; an unreadable region is kept in `RegionError` for the tool to report |
 | `FlexibleGrampsName` | `GrampsName` | Full JSON; shorthand `"Given Surname"` or `"Given :: Surname"` with `\|`-separated fields |
 | `FlexibleAlternateNameList` | `GrampsName[]` | Array of names (objects or strings); newline-separated strings |
 | `FlexibleAttributeList` | `GrampsAttribute[]` | Object array; `"Type: Value"` strings; multiline/pipe-separated |
@@ -210,28 +210,32 @@ Name parsing has additional logic in `FlexibleGrampsNameParsing.cs`.
 
 ## Request DTOs (`Requests/`)
 
-Create/update request DTOs sent to the Gramps Web API via POST/PUT.
+Request DTOs for new records. `create_records` serializes one per record and
+sends them all in one `POST /api/objects/` list. The update tools load the
+stored record and send it back changed with `PUT` (`GrampsObjectPatch`), using
+only the nested request types below.
 
-| DTO | Target API endpoint |
-|-----|-------------------|
-| `CreatePersonRequest` | `POST /api/people/` / `PUT /api/people/{handle}` |
-| `CreateFamilyRequest` | `POST /api/families/` / `PUT /api/families/{handle}` |
-| `CreateEventRequest` | `POST /api/events/` / `PUT /api/events/{handle}` |
-| `CreatePlaceRequest` | `POST /api/places/` / `PUT /api/places/{handle}` |
-| `CreateSourceRequest` | `POST /api/sources/` / `PUT /api/sources/{handle}` |
-| `CreateCitationRequest` | `POST /api/citations/` / `PUT /api/citations/{handle}` |
-| `CreateNoteRequest` | `POST /api/notes/` / `PUT /api/notes/{handle}` |
-| `CreateRepositoryRequest` | `POST /api/repositories/` / `PUT /api/repositories/{handle}` |
-| `CreateTagRequest` | `POST /api/tags/` |
+| DTO | Gramps class |
+|-----|--------------|
+| `CreatePersonRequest` | `Person` |
+| `CreateFamilyRequest` | `Family` |
+| `CreateEventRequest` | `Event` |
+| `CreatePlaceRequest` | `Place` |
+| `CreateSourceRequest` | `Source` |
+| `CreateCitationRequest` | `Citation` |
+| `CreateNoteRequest` | `Note` |
+| `CreateRepositoryRequest` | `Repository` |
+| `CreateTagRequest` | `Tag` |
 
-Media has no request DTO: `create_media` uploads the file bytes to
+Media has no request DTO: `upload_media` uploads the file bytes to
 `POST /api/media/`, which creates the record, and `update_media` replaces them
 through `PUT /api/media/{handle}/file`. Metadata is changed on the stored JSON
 record and sent back with `PUT /api/media/{handle}`.
 
 Common pattern:
 - `_class` field matches Gramps class name
-- `handle`, `gramps_id`, `change` — optional (API generates on create)
+- `handle` — set by `create_records`, so other records of the call can link
+  to it; `gramps_id` and `change` are left to Gramps Web
 - `[JsonPropertyName("snake_case")]` for all fields
 - Nested request types: `GrampsNameRequest`, `SurnameRequest`,
   `EventRefRequest`, `MediaRefRequest`, `AttributeRequest`,
@@ -257,7 +261,7 @@ patch the raw stored JSON instead (`Tools/GrampsObjectPatch.cs`, see
 
 | Class | Location | Purpose |
 |-------|----------|---------|
-| `NotFoundHelper` | `Tools/NotFoundHelper.cs` | Builds not-found messages with contextual hints (e.g. names the type of a Gramps ID passed for another type, or says no object has a missing Gramps ID and points to `search` and `list_objects`) |
+| `NotFoundHelper` | `Tools/NotFoundHelper.cs` | Builds not-found messages with contextual hints (e.g. names the type of a Gramps ID passed for another type, or says no object has a missing Gramps ID and points to `search` and `list_records`) |
 | `ResponseEnvelope` | `Formatters/ResponseEnvelope.cs` | Adds machine-readable YAML-like headers (`type`, `handle`, `gramps_id`, `action`) to tool responses and provides next-step hints for create operations |
 
 ---

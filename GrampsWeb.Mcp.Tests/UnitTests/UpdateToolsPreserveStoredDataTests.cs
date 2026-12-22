@@ -72,7 +72,7 @@ public class UpdateToolsPreserveStoredDataTests
 
         await PersonTools.UpdatePerson("h-person",
             eventRefs: Deserialize<FlexibleEventRefList>("""["e1::Primary", "e1::Witness", "e3"]"""),
-            client: CreateClient(handler));
+            client: CreateClient(handler), linkMode: "replace");
 
         var refs = handler.Body!["event_ref_list"]!.AsArray();
         Assert.Equal(3, refs.Count);
@@ -125,7 +125,8 @@ public class UpdateToolsPreserveStoredDataTests
     {
         var handler = new StoredObjectHandler(StoredScanLinks);
 
-        await PersonTools.UpdatePerson("h-person", mediaHandles: MediaLinks(mediaHandles), client: CreateClient(handler));
+        await PersonTools.UpdatePerson("h-person", mediaHandles: MediaLinks(mediaHandles), client: CreateClient(handler),
+            linkMode: "replace");
 
         AssertJsonEqual(JsonNode.Parse(expected), handler.Body!["media_list"]);
     }
@@ -220,7 +221,7 @@ public class UpdateToolsPreserveStoredDataTests
         """;
 
     [Fact]
-    public async Task UpdateFamily_Add_Cites_Stored_And_New_Child_Links_And_Keeps_The_Rest()
+    public async Task UpdateFamily_Add_Cites_Stored_And_New_Child_Links_And_Keeps_Unsent_Fields()
     {
         var handler = new StoredObjectHandler(StoredFamilyWithCitedChild);
 
@@ -231,8 +232,9 @@ public class UpdateToolsPreserveStoredDataTests
                 """),
             client: CreateClient(handler), linkMode: "add");
 
+        // Add mode updates a stored link with the fields it sends: frel changes, mrel stays.
         AssertJsonEqual(JsonNode.Parse("""
-            [{ "_class": "ChildRef", "ref": "i-adopted", "frel": "Adopted", "mrel": "Birth",
+            [{ "_class": "ChildRef", "ref": "i-adopted", "frel": "Birth", "mrel": "Birth",
                "citation_list": ["c-old", "c-new"], "note_list": ["n-old", "n-new"] },
              { "_class": "ChildRef", "ref": "i-second", "frel": "Birth", "mrel": "Birth" },
              { "ref": "i-third", "frel": "Adopted", "mrel": "Adopted", "citation_list": ["c-third"] }]
@@ -639,7 +641,7 @@ public class UpdateToolsPreserveStoredDataTests
             NoteTools.UpdateNote("h-note", appendText: "My edit", client: CreateClient(handler)));
 
         Assert.Contains("HTTP 412", error.Message);
-        Assert.Contains("get_object", error.Message);
+        Assert.Contains("get_records", error.Message);
         Assert.Equal(["\"original\""], handler.PutConditions);
     }
 
@@ -672,7 +674,7 @@ public class UpdateToolsPreserveStoredDataTests
         var conflict = await Assert.ThrowsAsync<GrampsApiException>(() => patch.SaveAsync(client));
 
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        Assert.Contains("get_object", conflict.Message);
+        Assert.Contains("get_records", conflict.Message);
         Assert.Null(handler.Body);
     }
 

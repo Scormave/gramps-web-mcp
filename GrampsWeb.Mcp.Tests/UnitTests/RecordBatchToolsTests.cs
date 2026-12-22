@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -39,7 +40,10 @@ public class RecordBatchToolsTests
     [Fact]
     public async Task CreateRecords_Saves_Every_Record_In_One_Post_With_Keys_As_Handles()
     {
-        var handler = new TreeHandler();
+        var handler = new TreeHandler(new Dictionary<string, string>
+        {
+            ["/api/people/?gramps_id=I0007&pagesize=1"] = """[{ "handle": "h-mother-0000001", "gramps_id": "I0007" }]"""
+        });
 
         await CreateRecords(Family, handler);
 
@@ -61,12 +65,86 @@ public class RecordBatchToolsTests
         Assert.Equal(handles[3], petr["event_ref_list"]![0]!["ref"]!.GetValue<string>());
         Assert.Equal(handles[5], ivan["person_ref_list"]![0]!["ref"]!.GetValue<string>());
         Assert.Equal(handles[6], family["father_handle"]!.GetValue<string>());
-        Assert.Equal("I0007", family["mother_handle"]!.GetValue<string>());
+        Assert.Equal("h-mother-0000001", family["mother_handle"]!.GetValue<string>());
         Assert.Equal(handles[4], family["event_ref_list"]![0]!["ref"]!.GetValue<string>());
         Assert.Equal(handles[5], family["child_ref_list"]![0]!["ref"]!.GetValue<string>());
         Assert.DoesNotContain("\"#", handler.Body.ToJsonString().Replace("\"#1 in the book\"", ""));
         Assert.Equal("State Archive", repository["name"]!.GetValue<string>());
         Assert.Equal("Marriage", marriage["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task CreateRecords_Looks_Up_Gramps_Ids_In_Link_Fields_Among_The_Records_The_Field_Links()
+    {
+        var handler = new TreeHandler(new Dictionary<string, string>
+        {
+            ["/api/places/?gramps_id=P0101&pagesize=1"] = """[{ "handle": "h-place" }]""",
+            ["/api/citations/?gramps_id=C0101&pagesize=1"] = """[{ "handle": "h-citation" }]""",
+            ["/api/notes/?gramps_id=N0101&pagesize=1"] = """[{ "handle": "h-note" }]""",
+            ["/api/notes/?gramps_id=X0101&pagesize=1"] = """[{ "handle": "h-note-x" }]""",
+            ["/api/events/?gramps_id=E0101&pagesize=1"] = """[{ "handle": "h-death" }]""",
+            ["/api/events/h-death"] = """{ "handle": "h-death", "type": "Death" }"""
+        });
+
+        await CreateRecords("""
+            {
+              "events": [{ "key": "birth", "eventType": "Birth", "placeHandle": "P0101", "citationHandles": ["C0101"] }],
+              "people": [{ "primaryName": "Ivan Petrov",
+                           "eventRefs": ["#birth", { "ref": "E0101", "note_list": ["N0101"] }],
+                           "noteHandles": ["N0101", "X0101"],
+                           "attributes": [{ "type": "Age", "value": "65", "citation_list": ["C0101"] }] }]
+            }
+            """, handler);
+
+        var body = handler.Body!.AsArray();
+        var (birth, person) = (body[0]!, body[1]!);
+        Assert.Equal("h-place", birth["place"]!.GetValue<string>());
+        Assert.Equal(["h-citation"], birth["citation_list"]!.AsArray().Select(c => c!.GetValue<string>()));
+        var eventRefs = person["event_ref_list"]!.AsArray();
+        Assert.Equal(birth["handle"]!.GetValue<string>(), eventRefs[0]!["ref"]!.GetValue<string>());
+        Assert.Equal("h-death", eventRefs[1]!["ref"]!.GetValue<string>());
+        Assert.Equal(["h-note"], eventRefs[1]!["note_list"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(0, person["birth_ref_index"]!.GetValue<int>());
+        Assert.Equal(1, person["death_ref_index"]!.GetValue<int>());
+        Assert.Equal(["h-note", "h-note-x"], person["note_list"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(["h-citation"],
+            person["attribute_list"]![0]!["citation_list"]!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Single(handler.Requests, r => r == "/api/notes/?gramps_id=N0101&pagesize=1");
+    }
+
+    [Fact]
+    public async Task CreateRecords_Names_Each_Field_With_A_Gramps_Id_The_Tree_Lacks_And_Saves_Nothing()
+    {
+        var handler = new TreeHandler();
+
+        var error = await Assert.ThrowsAsync<McpException>(() => CreateRecords("""
+            {
+              "people": [{ "key": "ivan", "primaryName": "Ivan Petrov", "eventRefs": ["E0404"], "noteHandles": ["I0404"] }]
+            }
+            """, handler));
+
+        Assert.Equal(
+            "Error: people[0] (key ivan): eventRefs: there is no event E0404. noteHandles: there is no note I0404. " +
+            "I is the prefix of people, and noteHandles links notes. Nothing was saved.",
+            error.Message);
+        Assert.Empty(handler.Posts);
+    }
+
+    [Fact]
+    public async Task CreateRecords_Refuses_A_Gramps_Id_As_A_Tag_Without_Asking_Gramps_Web()
+    {
+        var handler = new TreeHandler();
+
+        var error = await Assert.ThrowsAsync<McpException>(() => CreateRecords("""
+            { "notes": [{ "text": "To do", "tagHandles": ["T0001"] }] }
+            """, handler));
+
+        Assert.Equal(
+            "Error: notes[0]: tagHandles: T0001 is not a tag handle; tags have no Gramps ID, so give the tag's handle " +
+            "from list_records(objectType: \"tags\"). Nothing was saved.",
+            error.Message);
+        Assert.DoesNotContain(handler.Requests, r => r.Contains("gramps_id=", StringComparison.Ordinal));
+        Assert.Empty(handler.Posts);
     }
 
     [Fact]
@@ -111,8 +189,8 @@ public class RecordBatchToolsTests
     {
         var handler = new TreeHandler(new Dictionary<string, string>
         {
-            ["/api/events/?handles=e-baptism,e-death&page=1&pagesize=2"] = """
-                [{ "handle": "e-baptism", "type": "Baptism" }, { "handle": "e-death", "type": "Death" }]
+            ["/api/events/?handles=e-baptism-000001,e-death-00000001&page=1&pagesize=2"] = """
+                [{ "handle": "e-baptism-000001", "type": "Baptism" }, { "handle": "e-death-00000001", "type": "Death" }]
                 """
         });
 
@@ -120,7 +198,7 @@ public class RecordBatchToolsTests
             {
               "events": [{ "key": "birth", "eventType": "Birth" }, { "key": "burial", "eventType": "Burial" }],
               "people": [
-                { "primaryName": "Ivan Petrov", "eventRefs": ["e-baptism", "#burial", "#birth", "e-death"] },
+                { "primaryName": "Ivan Petrov", "eventRefs": ["e-baptism-000001", "#burial", "#birth", "e-death-00000001"] },
                 { "primaryName": "Anna Petrova", "eventRefs": ["#birth::Witness"] }
               ]
             }
@@ -131,7 +209,7 @@ public class RecordBatchToolsTests
         Assert.Equal(3, people[0]!["death_ref_index"]!.GetValue<int>());
         Assert.Equal(-1, people[1]!["birth_ref_index"]!.GetValue<int>());
         Assert.Equal(-1, people[1]!["death_ref_index"]!.GetValue<int>());
-        Assert.Equal(["/api/events/?handles=e-baptism,e-death&page=1&pagesize=2"],
+        Assert.Equal(["/api/events/?handles=e-baptism-000001,e-death-00000001&page=1&pagesize=2"],
             handler.Requests.Where(p => p.StartsWith("/api/events/", StringComparison.Ordinal)));
     }
 
@@ -219,11 +297,11 @@ public class RecordBatchToolsTests
     [Fact]
     public async Task CreateRecords_Lists_Ids_Existing_People_Linked_Back_And_What_Still_Needs_A_Link()
     {
-        var handler = new TreeHandler
+        var handler = new TreeHandler(new Dictionary<string, string> { [MotherByHandle] = Mother })
         {
             ExtraChanges = """
-                [{ "_class": "Person", "handle": "h-mother", "type": "update", "old": {},
-                   "new": { "_class": "Person", "handle": "h-mother", "gramps_id": "I0007",
+                [{ "_class": "Person", "handle": "h-mother-0000001", "type": "update", "old": {},
+                   "new": { "_class": "Person", "handle": "h-mother-0000001", "gramps_id": "I0007",
                             "primary_name": { "_class": "Name", "first_name": "Maria",
                                               "type": { "_class": "NameType", "value": 2, "string": "" },
                                               "surname_list": [{ "_class": "Surname", "surname": "Petrova",
@@ -244,7 +322,7 @@ public class RecordBatchToolsTests
                 { "key": "ivan", "primaryName": "Ivan Petrov", "eventRefs": ["#birth"] },
                 { "key": "anna", "primaryName": "Anna Petrova" }
               ],
-              "families": [{ "fatherHandle": "#ivan", "motherHandle": "h-mother" }]
+              "families": [{ "fatherHandle": "#ivan", "motherHandle": "h-mother-0000001" }]
             }
             """, handler);
 
@@ -253,13 +331,114 @@ public class RecordBatchToolsTests
         Assert.Contains($"Note: General — handle: {handles[0]} | gramps_id: N0001\n", result.ReplaceLineEndings("\n"));
         Assert.Contains($"Event: Birth — handle: {handles[1]} | gramps_id: E0002 | key: birth", result);
         Assert.Contains($"Person: Ivan Petrov — handle: {handles[3]} | gramps_id: I0004 | key: ivan", result);
-        Assert.Contains($"Family: Unknown — handle: {handles[5]} | gramps_id: F0006", result);
+        Assert.Contains($"Family: Ivan Petrov and Maria Petrova — handle: {handles[5]} | gramps_id: F0006", result);
         Assert.Equal("Unknown", handler.Body!.AsArray()[5]!["type"]!.GetValue<string>());
         Assert.Contains("Existing records that now link back to a new family (1):", result);
-        Assert.Contains("Person: Maria Petrova — handle: h-mother | gramps_id: I0007", result);
+        Assert.Contains("Person: Maria Petrova — handle: h-mother-0000001 | gramps_id: I0007", result);
         Assert.Contains("Not linked from any record of this call (2): notes[0], events[1] (key death).", result);
         Assert.Contains("people[1] (key anna) is in no new family", result);
         Assert.DoesNotContain("people[0]", result);
+    }
+
+    private const string MotherByHandle =
+        $"/api/people/h-mother-0000001?profile=self&{GrampsNameFormat.Query}";
+
+    private const string Mother = """
+        { "handle": "h-mother-0000001", "gramps_id": "I0007",
+          "profile": { "handle": "h-mother-0000001", "name_display": "Maria Petrova", "name_given": "Maria", "name_surname": "Petrova" } }
+        """;
+
+    /// <summary>
+    /// A family is named by its partners, from the call or the tree, and keeps its relationship type alone when a
+    /// partner cannot be named.
+    /// </summary>
+    [Fact]
+    public async Task CreateRecords_Names_New_Families_By_Their_Partners()
+    {
+        var handler = new TreeHandler();
+
+        var result = await CreateRecords("""
+            {
+              "people": [
+                { "key": "ivan", "primaryName": "Ivan Petrov" },
+                { "key": "anna", "primaryName": "Anna Petrova" }
+              ],
+              "families": [
+                { "fatherHandle": "#ivan", "motherHandle": "#anna", "relationshipType": "Married" },
+                { "fatherHandle": "#ivan", "relationshipType": "Unmarried" }
+              ]
+            }
+            """, handler);
+
+        Assert.Contains("Family: Ivan Petrov and Anna Petrova (Married) — handle: ", result);
+        Assert.Contains("Family: Ivan Petrov (Unmarried) — handle: ", result);
+        Assert.All(handler.Requests.Where(r => r.StartsWith("/api/people/", StringComparison.Ordinal)),
+            r => Assert.StartsWith("/api/people/?rules=", r, StringComparison.Ordinal)); // the duplicate check
+
+        var unnamed = new TreeHandler();
+        result = await CreateRecords("""
+            {
+              "people": [{ "key": "ivan", "primaryName": "Ivan Petrov" }],
+              "families": [{ "fatherHandle": "#ivan", "motherHandle": "h-mother-0000001", "relationshipType": "Married" }]
+            }
+            """, unnamed);
+
+        Assert.Contains("Family: Married — handle: ", result);
+        Assert.Contains(MotherByHandle, unnamed.Requests);
+    }
+
+    [Fact]
+    public async Task CreateRecords_Saves_New_Tags_First_And_Links_Them_By_Key()
+    {
+        var handler = new TreeHandler { Tags = """[{ "handle": "h-old-0000000001", "name": "Checked", "color": "#00ff00", "priority": 0 }]""" };
+
+        var result = (await CreateRecords("""
+            {
+              "notes": [{ "text": "Read in 2026", "tagHandles": ["#todo", "h-old-0000000001"] }],
+              "people": [{ "key": "ivan", "primaryName": "Ivan Petrov", "tagHandles": ["#todo"] }],
+              "tags": [{ "key": "todo", "name": " To check ", "color": "FF5733", "priority": 2 }, { "name": "Spare" }]
+            }
+            """, handler)).ReplaceLineEndings("\n");
+
+        var body = handler.Body!.AsArray();
+        Assert.Equal(["Tag", "Tag", "Note", "Person"], body.Select(o => o!["_class"]!.GetValue<string>()));
+        var (todo, spare, note, person) = (body[0]!, body[1]!, body[2]!, body[3]!);
+        Assert.Equal("To check", todo["name"]!.GetValue<string>());
+        Assert.Equal("#ff5733", todo["color"]!.GetValue<string>());
+        Assert.Equal(2, todo["priority"]!.GetValue<int>());
+        Assert.Null(todo["gramps_id"]);
+        Assert.Equal("#000000", spare["color"]!.GetValue<string>());
+        var todoHandle = todo["handle"]!.GetValue<string>();
+        Assert.Equal([todoHandle, "h-old-0000000001"], note["tag_list"]!.AsArray().Select(t => t!.GetValue<string>()));
+        Assert.Equal([todoHandle], person["tag_list"]!.AsArray().Select(t => t!.GetValue<string>()));
+
+        Assert.Contains($"Tag: To check — handle: {todoHandle} | key: todo\n", result);
+        Assert.Contains($"Tag: Spare — handle: {spare["handle"]!.GetValue<string>()}\n", result);
+        Assert.Contains("Not linked from any record of this call (2): tags[1], notes[0].", result);
+    }
+
+    [Fact]
+    public async Task CreateRecords_Refuses_A_Tag_Name_The_Tree_Already_Has()
+    {
+        var handler = new TreeHandler { Tags = """[{ "handle": "h-todo", "name": "To Check", "color": "#000000", "priority": 0 }]""" };
+
+        var error = await Assert.ThrowsAsync<McpException>(() => CreateRecords("""
+            { "tags": [{ "key": "todo", "name": "to check" }], "notes": [{ "text": "x", "tagHandles": ["#todo"] }] }
+            """, handler));
+
+        Assert.Equal("Error: tags[0] (key todo): the tree already has a tag named \"To Check\" (handle h-todo); " +
+                     "give that handle in tagHandles instead of creating the tag again.", error.Message);
+        Assert.Empty(handler.Posts);
+    }
+
+    [Fact]
+    public async Task CreateRecords_Reads_The_Tags_Only_When_It_Creates_One()
+    {
+        var handler = new TreeHandler();
+
+        await CreateRecords("""{ "notes": [{ "text": "x", "tagHandles": ["h-old-0000000001"] }] }""", handler);
+
+        Assert.DoesNotContain("/api/tags/", handler.Requests);
     }
 
     [Theory]
@@ -270,9 +449,17 @@ public class RecordBatchToolsTests
     [InlineData("""{ "people": [{ "key": "ivan", "primaryName": "Ivan Petrov", "eventRefs": ["#maria"] }, { "key": "maria", "primaryName": "Maria Petrova" }] }""",
         "Error: people[0] (key ivan): eventRefs takes an event, but \"#maria\" is people[1], a person.")]
     [InlineData("""{ "events": [{ "eventType": "Birth", "mediaHandles": ["#scan"] }] }""",
-        "Error: events[0]: mediaHandles has \"#scan\", but create_records does not create media: create it first with create_media and give its handle.")]
+        "Error: events[0]: mediaHandles has \"#scan\", but create_records does not create media: upload the file first with upload_media and give its handle.")]
     [InlineData("""{ "notes": [{ "text": "To do", "tagHandles": ["#todo"] }] }""",
-        "Error: notes[0]: tagHandles has \"#todo\", but create_records does not create tags: create it first with create_tag and give its handle.")]
+        "Error: notes[0]: tagHandles has \"#todo\", which is not a key of this call. No tag of this call has a key.")]
+    [InlineData("""{ "tags": [{ "key": "todo", "name": "To check" }], "events": [{ "eventType": "Birth", "citationHandles": ["#todo"] }] }""",
+        "Error: events[0]: citationHandles takes a citation, but \"#todo\" is tags[0], a tag.")]
+    [InlineData("""{ "tags": [{ "name": "  " }] }""",
+        "Error: tags[0]: name is required")]
+    [InlineData("""{ "tags": [{ "name": "To check", "color": "red" }] }""",
+        "Error: tags[0]: color must be six hex digits RRGGBB")]
+    [InlineData("""{ "tags": [{ "key": "a", "name": "To check" }, { "key": "b", "name": "to CHECK " }] }""",
+        "Error: tags[1] (key b): tags[0] already creates a tag named \"to CHECK\"; tag names must differ.")]
     [InlineData("""{ "events": [{ "key": "b", "eventType": "Birth" }], "people": [{ "key": "#b", "primaryName": "Ivan Petrov" }] }""",
         "Error: people[0]: key \"b\" is already used by events[0]; keys must be unique in the call.")]
     [InlineData("""{ "notes": [{ "key": "my note", "text": "x" }] }""",
@@ -280,14 +467,14 @@ public class RecordBatchToolsTests
     [InlineData("""{ "people": [null] }""",
         "Error: people[0] is empty; give each record as an object, or leave it out.")]
     [InlineData("{}",
-        "Error: nothing to create. Give at least one record in repositories, places, sources, notes, citations, events, people or families.")]
+        "Error: nothing to create. Give at least one record in tags, repositories, places, sources, notes, citations, events, people or families.")]
     public async Task CreateRecords_Rejects_A_Bad_Call_Before_Saving(string arguments, string expected)
     {
         var handler = new TreeHandler();
 
         var error = await Assert.ThrowsAsync<McpException>(() => CreateRecords(arguments, handler));
 
-        Assert.Equal(expected, error.Message);
+        Assert.StartsWith(expected, error.Message);
         Assert.Empty(handler.Posts);
     }
 
@@ -310,15 +497,15 @@ public class RecordBatchToolsTests
         var handler = new TreeHandler
         {
             Refusal = (HttpStatusCode.UnprocessableEntity,
-                """{"error": {"code": 422, "message": "Family references a person that does not exist: h-missing"}}""")
+                """{"error": {"code": 422, "message": "Family references a person that does not exist: h-missing-000001"}}""")
         };
 
         var error = await Assert.ThrowsAsync<McpException>(() => CreateRecords("""
-            { "families": [{ "fatherHandle": "h-missing" }] }
+            { "families": [{ "fatherHandle": "h-missing-000001" }] }
             """, handler));
 
         Assert.StartsWith("Gramps Web refused the call and saved none of the records. Gramps API error 422", error.Message);
-        Assert.Contains("Family references a person that does not exist: h-missing", error.Message);
+        Assert.Contains("Family references a person that does not exist: h-missing-000001", error.Message);
     }
 
     [Fact]
@@ -353,10 +540,10 @@ public class RecordBatchToolsTests
     {
         var handler = new TreeHandler
         {
-            People = $"[{DuplicatePeopleTests.Person("h-ivan", "I0012", "Иван", "Образцов", 1, fatherHandle: "h-petr")}]"
+            People = $"[{DuplicatePeopleTests.Person("h-ivan", "I0012", "Иван", "Образцов", 1, fatherHandle: "h-petr-000000001")}]"
         };
 
-        var result = await CreateRecords(Ivan(families: """[{ "fatherHandle": "h-petr", "childRefs": ["#ivan"] }]"""), handler);
+        var result = await CreateRecords(Ivan(families: """[{ "fatherHandle": "h-petr-000000001", "childRefs": ["#ivan"] }]"""), handler);
 
         Assert.Empty(handler.Posts);
         Assert.Contains("same name and parents, no birth years to compare", result);
@@ -374,7 +561,7 @@ public class RecordBatchToolsTests
         Assert.Contains("Similar people already in the tree, possibly the same as a new person:\n" +
                         $"  people[0] (key ivan), Иван Образцов — handle: {person["handle"]!.GetValue<string>()} (1):\n" +
                         "    • Образцов, Иван (I0012) [handle: h-ivan], b. 1884 — same name, born 4 years apart", result);
-        Assert.Contains("merge_objects(objectType: \"person\"", result);
+        Assert.Contains("merge_records(objectType: \"person\"", result);
     }
 
     [Fact]
@@ -388,21 +575,28 @@ public class RecordBatchToolsTests
         Assert.DoesNotContain("I0012", result);
     }
 
+    /// <summary>
+    /// Each record has the fields of its update tool, except those that only change a stored record, and every
+    /// field is described.
+    /// </summary>
     [Theory]
-    [InlineData(typeof(PersonRecord), typeof(PersonTools), nameof(PersonTools.CreatePerson))]
-    [InlineData(typeof(EventRecord), typeof(EventTools), nameof(EventTools.CreateEvent))]
-    [InlineData(typeof(FamilyRecord), typeof(FamilyTools), nameof(FamilyTools.CreateFamily))]
-    [InlineData(typeof(CitationRecord), typeof(CitationTools), nameof(CitationTools.CreateCitation))]
-    [InlineData(typeof(NoteRecord), typeof(NoteTools), nameof(NoteTools.CreateNote))]
-    [InlineData(typeof(SourceRecord), typeof(SourceTools), nameof(SourceTools.CreateSource))]
-    [InlineData(typeof(RepositoryRecord), typeof(RepositoryTools), nameof(RepositoryTools.CreateRepository))]
-    [InlineData(typeof(PlaceRecord), typeof(PlaceTools), nameof(PlaceTools.CreatePlace))]
-    public void Each_Record_Takes_The_Arguments_Of_Its_Create_Tool(Type record, Type tools, string method)
+    [InlineData(typeof(PersonRecord), typeof(PersonTools), nameof(PersonTools.UpdatePerson), new[] { "notDuplicateOf" })]
+    [InlineData(typeof(EventRecord), typeof(EventTools), nameof(EventTools.UpdateEvent), new string[0])]
+    [InlineData(typeof(FamilyRecord), typeof(FamilyTools), nameof(FamilyTools.UpdateFamily), new string[0])]
+    [InlineData(typeof(CitationRecord), typeof(CitationTools), nameof(CitationTools.UpdateCitation), new string[0])]
+    [InlineData(typeof(NoteRecord), typeof(NoteTools), nameof(NoteTools.UpdateNote), new string[0])]
+    [InlineData(typeof(SourceRecord), typeof(SourceTools), nameof(SourceTools.UpdateSource), new string[0])]
+    [InlineData(typeof(RepositoryRecord), typeof(RepositoryTools), nameof(RepositoryTools.UpdateRepository), new string[0])]
+    [InlineData(typeof(PlaceRecord), typeof(PlaceTools), nameof(PlaceTools.UpdatePlace), new string[0])]
+    [InlineData(typeof(TagRecord), typeof(TagTools), nameof(TagTools.UpdateTag), new string[0])]
+    public void Each_Record_Takes_The_Fields_Of_Its_Update_Tool(Type record, Type tools, string method, string[] createOnly)
     {
+        string[] updateOnly = ["identifier", "linkMode", "sort", "familyHandles", "parentFamilyHandles", "appendText", "replaceText", "withText"];
         var arguments = tools.GetMethod(method)!.GetParameters()
             .Where(p => p.ParameterType != typeof(GrampsApiClient))
             .Select(p => p.Name!)
-            .Except(["familyHandles", "parentFamilyHandles"])
+            .Except(updateOnly)
+            .Concat(createOnly)
             .Order();
         var fields = record.GetProperties()
             .Select(p => p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name)
@@ -415,21 +609,20 @@ public class RecordBatchToolsTests
             p => Assert.NotNull(p.GetCustomAttribute<DescriptionAttribute>()));
     }
 
-    /// <summary>Each create tool whose records create_records takes points to it for linked records.</summary>
-    [Theory]
-    [InlineData(typeof(PersonTools), nameof(PersonTools.CreatePerson))]
-    [InlineData(typeof(EventTools), nameof(EventTools.CreateEvent))]
-    [InlineData(typeof(FamilyTools), nameof(FamilyTools.CreateFamily))]
-    [InlineData(typeof(CitationTools), nameof(CitationTools.CreateCitation))]
-    [InlineData(typeof(NoteTools), nameof(NoteTools.CreateNote))]
-    [InlineData(typeof(SourceTools), nameof(SourceTools.CreateSource))]
-    [InlineData(typeof(RepositoryTools), nameof(RepositoryTools.CreateRepository))]
-    [InlineData(typeof(PlaceTools), nameof(PlaceTools.CreatePlace))]
-    public void Create_Tools_Point_To_CreateRecords(Type tools, string method)
+    /// <summary>The descriptions of create_records and its records name no create tool but itself.</summary>
+    [Fact]
+    public void CreateRecords_Names_No_Other_Create_Tool()
     {
-        var description = tools.GetMethod(method)!.GetCustomAttribute<DescriptionAttribute>()!.Description;
+        var method = typeof(RecordBatchTools).GetMethod(nameof(RecordBatchTools.CreateRecords))!;
+        var texts = method.GetParameters().Select(p => p.GetCustomAttribute<DescriptionAttribute>()?.Description)
+            .Append(method.GetCustomAttribute<DescriptionAttribute>()!.Description)
+            .Concat(typeof(BatchRecord).Assembly.GetTypes()
+                .Where(type => type.IsSubclassOf(typeof(BatchRecord)) || type == typeof(BatchRecord))
+                .SelectMany(type => type.GetProperties())
+                .Select(p => p.GetCustomAttribute<DescriptionAttribute>()?.Description))
+            .OfType<string>();
 
-        Assert.Contains(ToolDescriptionFragments.BatchCreate, description);
+        Assert.All(texts, text => Assert.DoesNotMatch(@"create_(?!records)", text));
     }
 
     /// <summary>create_records arguments for Иван Образцов (key ivan), born in <paramref name="birth"/> if given.</summary>
@@ -447,15 +640,8 @@ public class RecordBatchToolsTests
             """;
     }
 
-    private static Task<string> CreateRecords(string json, TreeHandler handler)
-    {
-        var arguments = JsonNode.Parse(json)!.AsObject();
-        T[]? Records<T>(string name) => arguments[name]?.Deserialize<T[]>();
-        return RecordBatchTools.CreateRecords(
-            Records<RepositoryRecord>("repositories"), Records<PlaceRecord>("places"), Records<SourceRecord>("sources"),
-            Records<NoteRecord>("notes"), Records<CitationRecord>("citations"), Records<EventRecord>("events"),
-            Records<PersonRecord>("people"), Records<FamilyRecord>("families"), CreateClient(handler));
-    }
+    private static Task<string> CreateRecords(string json, TreeHandler handler) =>
+        CreateRecordsCall.RunAsync(json, CreateClient(handler));
 
     private static GrampsApiClient CreateClient(HttpMessageHandler handler)
     {
@@ -486,12 +672,6 @@ public class RecordBatchToolsTests
             }
             """;
 
-        private static readonly Dictionary<string, string> Prefixes = new()
-        {
-            ["Person"] = "I", ["Family"] = "F", ["Event"] = "E", ["Place"] = "P", ["Source"] = "S",
-            ["Citation"] = "C", ["Repository"] = "R", ["Note"] = "N"
-        };
-
         private readonly ConcurrentQueue<string> _requests = new();
         private readonly ConcurrentQueue<string> _posts = new();
 
@@ -509,6 +689,9 @@ public class RecordBatchToolsTests
         /// <summary>The answer to the duplicate check's people searches.</summary>
         public string People { get; init; } = "[]";
 
+        /// <summary>The tags of the tree, read when the call creates tags.</summary>
+        public string Tags { get; init; } = "[]";
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.PathAndQuery;
@@ -522,19 +705,7 @@ public class RecordBatchToolsTests
                 Body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
                 if (Refusal is var (status, refusal))
                     return Json(refusal, status);
-                var changes = new JsonArray(Body!.AsArray().Select((o, i) =>
-                {
-                    var grampsClass = o!["_class"]!.GetValue<string>();
-                    var handle = o["handle"]!.GetValue<string>();
-                    return (JsonNode)new JsonObject
-                    {
-                        ["_class"] = grampsClass, ["handle"] = handle, ["type"] = "add", ["old"] = null,
-                        ["new"] = new JsonObject
-                        {
-                            ["_class"] = grampsClass, ["handle"] = handle, ["gramps_id"] = $"{Prefixes[grampsClass]}{i + 1:D4}"
-                        }
-                    };
-                }).ToArray());
+                var changes = CreateRecordsCall.Changes(Body!);
                 foreach (var change in JsonNode.Parse(ExtraChanges)!.AsArray())
                     changes.Add(change!.DeepClone());
                 return Json(changes.ToJsonString(), HttpStatusCode.Created);
@@ -544,6 +715,7 @@ public class RecordBatchToolsTests
             {
                 "/api/types/default/" => Json(DefaultTypes),
                 "/api/types/custom/" => Json("{}"),
+                "/api/tags/" => Json(Tags),
                 _ when path.StartsWith("/api/people/?rules=", StringComparison.Ordinal) => Json(People),
                 _ => bodies?.TryGetValue(path, out var body) == true ? Json(body) : new HttpResponseMessage(HttpStatusCode.NotFound)
             };

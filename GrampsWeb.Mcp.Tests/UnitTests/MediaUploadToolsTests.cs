@@ -13,7 +13,7 @@ using Xunit;
 namespace GrampsWeb.Mcp.Tests.UnitTests;
 
 /// <summary>
-/// create_media and update_media's filePath and file against a fake Gramps Web: what is uploaded, in which
+/// upload_media and update_media's filePath and file against a fake Gramps Web: what is uploaded, in which
 /// order, and that a stored copy of the file is reused instead of uploaded again.
 /// </summary>
 public class MediaUploadToolsTests : IDisposable
@@ -23,10 +23,9 @@ public class MediaUploadToolsTests : IDisposable
 
     private const string AttachedLink = "https://files.example.com/download/file-1?sig=signature";
 
-    // The duplicate check on API 3.23 or later: the server's version, then the MatchesQuery rule (GOQL).
+    // The duplicate check: the MatchesQuery rule (GOQL) with the file's checksum.
     private static readonly string[] ChecksumLookup =
     [
-        "GET /api/metadata/",
         "GET /api/media/?rules=" + Uri.EscapeDataString(
             $$"""{"rules":[{"name":"MatchesQuery","values":["checksum == '{{JpegChecksum}}'"]}]}""") + "&page=1&pagesize=1",
     ];
@@ -39,14 +38,14 @@ public class MediaUploadToolsTests : IDisposable
     public void Dispose() => Directory.Delete(_uploads, recursive: true);
 
     [Fact]
-    public async Task CreateMedia_Uploads_The_Bytes_Then_Saves_The_Record_And_Shows_It_On_The_Owner()
+    public async Task UploadMedia_Uploads_The_Bytes_Then_Saves_The_Record_And_Shows_It_On_The_Owner()
     {
         var server = new FakeGramps();
         server.Lists["/api/people/?gramps_id=I0001&pagesize=1"] = """[{"handle":"h-person","gramps_id":"I0001"}]""";
         server.Objects["/api/people/h-person"] = """{"_class":"Person","handle":"h-person","gramps_id":"I0001","media_list":[{"_class":"MediaRef","ref":"h-photo"}]}""";
 
-        var result = await MediaTools.CreateMedia("metric book 1890.jpg", date: "1890",
-            attachTo: Links("I0001"), noteHandles: Handles("h-note"), client: server.Client(), config: Config());
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", date: "1890",
+            attachTo: Links("I0001"), noteHandles: Handles("h-note-000000001"), client: server.Client(), config: Config());
 
         Assert.Equal(
         [
@@ -68,7 +67,7 @@ public class MediaUploadToolsTests : IDisposable
         Assert.Equal("metric book 1890", media["desc"]!.GetValue<string>());
         Assert.Equal(JpegChecksum, media["checksum"]!.GetValue<string>());
         Assert.Equal(1890, media["date"]!["dateval"]![2]!.GetValue<int>());
-        Assert.Equal(["h-note"], media["note_list"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(["h-note-000000001"], media["note_list"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Null(media["private"]);
         Assert.Equal(["h-photo", "h-new"],
             server.Saved["/api/people/h-person"]["media_list"]!.AsArray().Select(r => r!["ref"]!.GetValue<string>()));
@@ -80,14 +79,14 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Reuses_A_Stored_Identical_File_And_Only_Adds_Missing_Links()
+    public async Task UploadMedia_Reuses_A_Stored_Identical_File_And_Only_Adds_Missing_Links()
     {
         var server = new FakeGramps { StoredByChecksum = """[{"handle":"h-old","gramps_id":"O0007","checksum":"x","mime":"image/jpeg","desc":"Old scan"}]""" };
         server.Objects["/api/events/h-event-handle-1"] = """{"_class":"Event","handle":"h-event-handle-1","gramps_id":"E0003","media_list":[]}""";
         server.Objects["/api/people/h-person-handle-1"] =
             """{"_class":"Person","handle":"h-person-handle-1","gramps_id":"I0002","media_list":[{"_class":"MediaRef","ref":"h-old"}]}""";
 
-        var result = await MediaTools.CreateMedia("metric book 1890.jpg", description: "ignored",
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", description: "ignored",
             attachTo: Links("h-event-handle-1", "h-person-handle-1"), client: server.Client(), config: Config());
 
         Assert.DoesNotContain("POST /api/media/", server.Requests);
@@ -100,49 +99,47 @@ public class MediaUploadToolsTests : IDisposable
         Assert.Contains("nothing was uploaded", result);
     }
 
-    [Theory]
-    [InlineData("3.22.1")]
-    [InlineData("3.16.0")]
-    public async Task CreateMedia_Looks_Up_The_Checksum_With_Gramps_QL_Before_API_3_23(string version)
+    [Fact]
+    public async Task UploadMedia_Attaches_To_An_Owner_Given_By_A_Gramps_Id_In_A_Custom_Format()
     {
-        var server = new FakeGramps
-        {
-            ApiVersion = version,
-            StoredByChecksum = """[{"handle":"h-old","gramps_id":"O0007","checksum":"x","mime":"image/jpeg","desc":"Old scan"}]""",
-        };
+        var server = new FakeGramps();
+        server.Lists["/api/events/?gramps_id=E_1890&pagesize=1"] = """[{"handle":"h-event-handle-1","gramps_id":"E_1890"}]""";
+        server.Objects["/api/events/h-event-handle-1"] = """{"_class":"Event","handle":"h-event-handle-1","gramps_id":"E_1890","media_list":[]}""";
 
-        var result = await MediaTools.CreateMedia("metric book 1890.jpg", client: server.Client(), config: Config());
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", attachTo: Links("E_1890"),
+            client: server.Client(), config: Config());
 
-        Assert.Equal(
-        [
-            "GET /api/metadata/",
-            $"GET /api/media/?gql={Uri.EscapeDataString($"checksum = \"{JpegChecksum}\"")}&page=1&pagesize=1",
-        ], server.Requests);
-        Assert.Contains("action: existing", result);
+        Assert.Equal(["h-new"],
+            server.Saved["/api/events/h-event-handle-1"]["media_list"]!.AsArray().Select(r => r!["ref"]!.GetValue<string>()));
+        Assert.Contains("""attached_to: ["E_1890"]""", result);
     }
 
     [Fact]
-    public async Task CreateMedia_Looks_Up_The_Checksum_With_MatchesQuery_When_The_Version_Is_Unknown()
+    public async Task UploadMedia_Attaches_To_An_Owner_Given_By_A_Short_Handle()
     {
-        var server = new FakeGramps { ApiVersion = "unknown" };
+        var server = new FakeGramps();
+        server.Objects["/api/events/h-event"] = """{"_class":"Event","handle":"h-event","gramps_id":"E0003","media_list":[]}""";
 
-        await MediaTools.CreateMedia("metric book 1890.jpg", client: server.Client(), config: Config());
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", attachTo: Links("h-event"),
+            client: server.Client(), config: Config());
 
-        Assert.Equal(ChecksumLookup, server.Requests.Take(2));
-        Assert.Contains("POST /api/media/", server.Requests);
+        Assert.Contains("GET /api/events/?gramps_id=h-event&pagesize=1", server.Requests);
+        Assert.Equal(["h-new"],
+            server.Saved["/api/events/h-event"]["media_list"]!.AsArray().Select(r => r!["ref"]!.GetValue<string>()));
+        Assert.Contains("""attached_to: ["E0003"]""", result);
     }
 
     [Theory]
     [InlineData("I0009", "there is no person I0009")]
     [InlineData("N0001", "media can be shown only on those")]
     [InlineData("h-nowhere-handle-1", "no person, family, event, place, source or citation has handle")]
-    [InlineData("Ivan", "has the Gramps ID Ivan")]
-    public async Task CreateMedia_Rejects_Unknown_Owners_Before_Uploading(string owner, string message)
+    [InlineData("Ivan", "has the Gramps ID or handle Ivan")]
+    public async Task UploadMedia_Rejects_Unknown_Owners_Before_Uploading(string owner, string message)
     {
         var server = new FakeGramps();
         server.Lists["/api/people/?gramps_id=I0009&pagesize=1"] = "[]";
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia("metric book 1890.jpg",
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg",
             attachTo: Links(owner), client: server.Client(), config: Config()));
 
         Assert.Contains(message, ex.Message);
@@ -150,11 +147,11 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Rejects_An_Unreadable_Date_Before_Uploading()
+    public async Task UploadMedia_Rejects_An_Unreadable_Date_Before_Uploading()
     {
         var server = new FakeGramps();
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia("metric book 1890.jpg",
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg",
             date: "1890-02-30", client: server.Client(), config: Config()));
 
         Assert.Contains("1890-02-30", ex.Message);
@@ -162,11 +159,11 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Without_Owners_Suggests_How_To_Link()
+    public async Task UploadMedia_Without_Owners_Suggests_How_To_Link()
     {
         var server = new FakeGramps();
 
-        var result = await MediaTools.CreateMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config());
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config());
 
         var record = Assert.Single(server.Saved).Value;
         Assert.True(record["private"]!.GetValue<bool>());
@@ -182,7 +179,7 @@ public class MediaUploadToolsTests : IDisposable
     {
         var server = new FakeGramps { IgnorePrivate = true };
         var ex = await Assert.ThrowsAsync<McpException>(() =>
-            MediaTools.CreateMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config()));
+            MediaTools.UploadMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config()));
 
         Assert.Contains("did not confirm a private media record", ex.Message);
         Assert.Null(server.UploadBytes);
@@ -193,7 +190,7 @@ public class MediaUploadToolsTests : IDisposable
     {
         var server = new FakeGramps { StoredByChecksum = """[{"handle":"first","private":true},{"handle":"second","gramps_id":"O0012","private":false}]""" };
         var ex = await Assert.ThrowsAsync<McpException>(() =>
-            MediaTools.CreateMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config()));
+            MediaTools.UploadMedia("metric book 1890.jpg", isPrivate: true, client: server.Client(), config: Config()));
 
         Assert.Contains("public media O0012", ex.Message);
         Assert.Empty(server.Saved);
@@ -201,13 +198,13 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Timeout_Says_A_Retry_Is_Safe()
+    public async Task UploadMedia_Timeout_Says_A_Retry_Is_Safe()
     {
         var server = new FakeGramps { UploadTimesOut = true };
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia("metric book 1890.jpg", client: server.Client(), config: Config()));
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg", client: server.Client(), config: Config()));
 
-        Assert.Contains("did not finish in time", ex.Message);
+        Assert.Contains("did not answer within", ex.Message);
         Assert.Contains("found by checksum", ex.Message);
     }
 
@@ -274,7 +271,7 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Shows_A_Region_On_One_Owner_And_The_Whole_Image_On_Another()
+    public async Task UploadMedia_Shows_A_Region_On_One_Owner_And_The_Whole_Image_On_Another()
     {
         var server = new FakeGramps();
         server.Lists["/api/people/?gramps_id=I0001&pagesize=1"] = """[{"handle":"h-person","gramps_id":"I0001"}]""";
@@ -282,7 +279,7 @@ public class MediaUploadToolsTests : IDisposable
         server.Lists["/api/citations/?gramps_id=C0001&pagesize=1"] = """[{"handle":"h-citation","gramps_id":"C0001"}]""";
         server.Objects["/api/citations/h-citation"] = """{"_class":"Citation","handle":"h-citation","gramps_id":"C0001"}""";
 
-        var result = await MediaTools.CreateMedia("metric book 1890.jpg",
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg",
             attachTo: LinksJson("""[{"ref":"I0001","region":[10,20,60,45]},"C0001"]"""), client: server.Client(), config: Config());
 
         Assert.Equal(
@@ -293,11 +290,11 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Rejects_An_Unreadable_Region_Before_Uploading()
+    public async Task UploadMedia_Rejects_An_Unreadable_Region_Before_Uploading()
     {
         var server = new FakeGramps();
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia("metric book 1890.jpg",
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg",
             attachTo: LinksJson("""[{"ref":"I0001","region":[10,20,5,45]}]"""), client: server.Client(), config: Config()));
 
         Assert.Contains("attachTo: I0001: region [10, 20, 5, 45] is empty", ex.Message);
@@ -353,6 +350,34 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateMedia_AttachTo_Gives_A_Shown_Scan_Link_Citations_And_Notes_Once()
+    {
+        var server = new FakeGramps();
+        server.Objects["/api/media/h-media-000000001"] = """{"_class":"Media","handle":"h-media-000000001","gramps_id":"O0100","checksum":"0ld","desc":"Page 12"}""";
+        server.Lists["/api/people/?gramps_id=I0002&pagesize=1"] = """[{"handle":"h-person","gramps_id":"I0002"}]""";
+        server.Lists["/api/citations/?gramps_id=C0003&pagesize=1"] = """[{"handle":"h-citation-0000001","gramps_id":"C0003"}]""";
+        server.Lists["/api/citations/h-citation-0000001?keys=handle"] = """{"handle":"h-citation-0000001"}""";
+        server.Lists["/api/notes/h-note-00000000001?keys=handle"] = """{"handle":"h-note-00000000001"}""";
+        server.Objects["/api/people/h-person"] =
+            """{"_class":"Person","handle":"h-person","gramps_id":"I0002","media_list":[{"_class":"MediaRef","ref":"h-media-000000001","rect":[5,50,95,75]}]}""";
+        var attachTo = LinksJson("""
+            [{"ref":"I0002","region":[5,50,95,75],"citation_list":["C0003"]},
+             {"ref":"I0002","region":[5,50,95,75],"citation_list":["h-citation-0000001"],"note_list":["h-note-00000000001"]}]
+            """);
+
+        await MediaTools.UpdateMedia("h-media-000000001", client: server.Client(), config: Config(), attachTo: attachTo);
+
+        Assert.Equal(
+            """[{"_class":"MediaRef","ref":"h-media-000000001","rect":[5,50,95,75],"citation_list":["h-citation-0000001"],"note_list":["h-note-00000000001"]}]""",
+            server.Saved["/api/people/h-person"]["media_list"]!.ToJsonString());
+
+        server.Requests.Clear();
+        await MediaTools.UpdateMedia("h-media-000000001", client: server.Client(), config: Config(), attachTo: attachTo);
+
+        Assert.DoesNotContain(server.Requests, r => r.StartsWith("PUT", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task UpdateMedia_AttachTo_Saves_Metadata_Then_Links()
     {
         var server = new FakeGramps();
@@ -387,18 +412,18 @@ public class MediaUploadToolsTests : IDisposable
     {
         var server = new FakeGramps();
 
-        await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia("metric book 1890.jpg",
+        await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg",
             client: server.Client(readOnly: true), config: Config()));
 
         Assert.DoesNotContain("POST /api/media/", server.Requests);
     }
 
     [Fact]
-    public async Task CreateMedia_Uploads_A_File_Attached_In_The_Chat()
+    public async Task UploadMedia_Uploads_A_File_Attached_In_The_Chat()
     {
         var server = new FakeGramps();
 
-        var result = await MediaTools.CreateMedia(file: Attached("metric book 1890.jpg"), date: "1890",
+        var result = await MediaTools.UploadMedia(file: Attached("metric book 1890.jpg"), date: "1890",
             client: server.Client(), config: Config(folders: false, hosts: true), downloader: Downloader());
 
         Assert.Equal(Jpeg, server.UploadBytes);
@@ -408,11 +433,11 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Takes_One_Source_Only()
+    public async Task UploadMedia_Takes_One_Source_Only()
     {
         var server = new FakeGramps();
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia("metric book 1890.jpg",
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia("metric book 1890.jpg",
             file: Attached("metric book 1890.jpg"), client: server.Client(), config: Config(hosts: true), downloader: Downloader()));
 
         Assert.Contains("Give filePath or file, not both", ex.Message);
@@ -422,11 +447,11 @@ public class MediaUploadToolsTests : IDisposable
     [Theory]
     [InlineData(true, "Give the file to upload: filePath for a file in the server's upload folder, or file for one attached in the chat.")]
     [InlineData(false, "Give the file to upload in file: the file object the chat client passes for a file attached in the chat.")]
-    public async Task CreateMedia_Without_A_File_Names_The_Sources_The_Server_Allows(bool folders, string message)
+    public async Task UploadMedia_Without_A_File_Names_The_Sources_The_Server_Allows(bool folders, string message)
     {
         var server = new FakeGramps();
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia(" ",
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia(" ",
             client: server.Client(), config: Config(folders, hosts: true), downloader: Downloader()));
 
         Assert.Equal(message, ex.Message);
@@ -434,11 +459,11 @@ public class MediaUploadToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateMedia_Says_Attached_Files_Are_Off_When_No_Host_Is_Allowed()
+    public async Task UploadMedia_Says_Attached_Files_Are_Off_When_No_Host_Is_Allowed()
     {
         var server = new FakeGramps();
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.CreateMedia(file: Attached("scan.jpg"),
+        var ex = await Assert.ThrowsAsync<McpException>(() => MediaTools.UploadMedia(file: Attached("scan.jpg"),
             client: server.Client(), config: Config(), downloader: Downloader()));
 
         Assert.Contains("set GRAMPS_MEDIA_UPLOAD_HOSTS", ex.Message);
@@ -500,8 +525,6 @@ public class MediaUploadToolsTests : IDisposable
 
         public string StoredByChecksum { get; init; } = "[]";
 
-        public string ApiVersion { get; init; } = "3.26.0";
-
         public bool UploadTimesOut { get; init; }
 
         public bool IgnorePrivate { get; init; }
@@ -528,10 +551,7 @@ public class MediaUploadToolsTests : IDisposable
 
             if (request.Method == HttpMethod.Get)
             {
-                if (path == "/api/metadata/")
-                    return Json($$$"""{"gramps_webapi":{"version":"{{{ApiVersion}}}"}}""");
-                if (path.StartsWith("/api/media/?rules=", StringComparison.Ordinal)
-                    || path.StartsWith("/api/media/?gql=", StringComparison.Ordinal))
+                if (path.StartsWith("/api/media/?rules=", StringComparison.Ordinal))
                     return Json(StoredByChecksum);
                 if (Lists.TryGetValue(path, out var list))
                     return Json(list);

@@ -3,7 +3,7 @@
   "name": "io.github.Scormave/gramps-web-mcp",
   "title": "Gramps Web MCP",
   "description": "MCP server for structured access to Gramps Web genealogy data",
-  "version": "2.12.1",
+  "version": "3.0.0",
   "repository": {
     "url": "https://github.com/Scormave/gramps-web-mcp",
     "source": "github"
@@ -11,7 +11,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/scormave/gramps-web-mcp:2.12.1",
+      "identifier": "ghcr.io/scormave/gramps-web-mcp:3.0.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -66,12 +66,12 @@
         },
         {
           "name": "GRAMPS_CONFIRMATION",
-          "description": "Whether delete_object, merge_objects and undo_change ask the user to confirm through MCP elicitation: when-supported, required (refuse in clients that cannot ask), or off",
+          "description": "How the user confirms changes: a change card for create_records, delete_records, merge_records and undo_change in clients that show MCP Apps cards, otherwise an MCP elicitation dialog for the last three. when-supported, required (refuse deletes, merges and undos with neither), or off (no card and no dialog)",
           "default": "when-supported"
         },
         {
           "name": "GRAMPS_REQUIRE_USER_INTERACTION",
-          "description": "Set to false to publish delete_object, merge_objects and undo_change without the anthropic/requiresUserInteraction tool metadata, so the client's own permission settings decide whether to ask",
+          "description": "Set to false to publish delete_records, merge_records and undo_change without the anthropic/requiresUserInteraction tool metadata, so the client's own permission settings decide whether to ask",
           "default": "true"
         },
         {
@@ -81,12 +81,12 @@
         },
         {
           "name": "GRAMPS_MEDIA_RESOURCES_ENABLED",
-          "description": "Set to true to expose read_media and the media resources for thumbnails and full files, and to allow uploads from GRAMPS_MEDIA_UPLOAD_DIRS and GRAMPS_MEDIA_UPLOAD_HOSTS",
+          "description": "Set to true to expose get_media_image and the media resources for thumbnails and full files, and to allow uploads from GRAMPS_MEDIA_UPLOAD_DIRS and GRAMPS_MEDIA_UPLOAD_HOSTS",
           "default": "false"
         },
         {
           "name": "GRAMPS_MEDIA_MAX_BYTES",
-          "description": "Maximum bytes returned by read_media or a media resource",
+          "description": "Maximum bytes returned by get_media_image or a media resource",
           "default": "5242880"
         },
         {
@@ -96,15 +96,15 @@
         },
         {
           "name": "GRAMPS_MEDIA_UPLOAD_DIRS",
-          "description": "Absolute folders, separated by : (; on Windows), that create_media and update_media may upload photos, scans and PDFs from while GRAMPS_MEDIA_RESOURCES_ENABLED is true. With this and GRAMPS_MEDIA_UPLOAD_HOSTS unset, uploading is off and create_media is hidden"
+          "description": "Absolute folders, separated by : (; on Windows), that upload_media and update_media may upload photos, scans and PDFs from while GRAMPS_MEDIA_RESOURCES_ENABLED is true. With this and GRAMPS_MEDIA_UPLOAD_HOSTS unset, uploading is off and upload_media is hidden"
         },
         {
           "name": "GRAMPS_MEDIA_UPLOAD_HOSTS",
-          "description": "Host names, separated by commas, that files attached in the chat (ChatGPT file parameters) may be downloaded from over HTTPS by create_media and update_media while GRAMPS_MEDIA_RESOURCES_ENABLED is true; each also allows its subdomains, and the first label may hold one * matched within that label (ChatGPT: oaiusercontent.com,oaisdmntpr*.blob.core.windows.net). Unset turns uploading attached files off"
+          "description": "Host names, separated by commas, that files attached in the chat (ChatGPT file parameters) may be downloaded from over HTTPS by upload_media and update_media while GRAMPS_MEDIA_RESOURCES_ENABLED is true; each also allows its subdomains, and the first label may hold one * matched within that label (ChatGPT: oaiusercontent.com,oaisdmntpr*.blob.core.windows.net). Unset turns uploading attached files off"
         },
         {
           "name": "GRAMPS_MEDIA_UPLOAD_MAX_BYTES",
-          "description": "Largest file create_media or update_media uploads",
+          "description": "Largest file upload_media or update_media uploads",
           "default": "52428800"
         }
       ]

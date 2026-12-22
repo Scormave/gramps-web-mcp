@@ -68,9 +68,10 @@ services:
       GRAMPS_READ_ONLY: ${GRAMPS_READ_ONLY:-false}
       GRAMPS_MUTATION_SERIALIZE: ${GRAMPS_MUTATION_SERIALIZE:-true}
       GRAMPS_MUTATION_MIN_INTERVAL_MS: ${GRAMPS_MUTATION_MIN_INTERVAL_MS:-0}
-      # Confirmation dialogs for delete_object, merge_objects and undo_change need MCP_STATELESS=false.
+      # Change cards show in MCP Apps clients; the confirmation dialogs of delete_records,
+      # merge_records and undo_change need MCP_STATELESS=false. off turns both off.
       GRAMPS_CONFIRMATION: ${GRAMPS_CONFIRMATION:-when-supported}
-      # false publishes delete_object, merge_objects and undo_change without the
+      # false publishes delete_records, merge_records and undo_change without the
       # anthropic/requiresUserInteraction metadata that makes Claude Code ask on every call.
       GRAMPS_REQUIRE_USER_INTERACTION: ${GRAMPS_REQUIRE_USER_INTERACTION:-true}
       MCP_API_KEY: ${MCP_API_KEY:-}
@@ -78,7 +79,7 @@ services:
       GRAMPS_MEDIA_RESOURCES_ENABLED: ${GRAMPS_MEDIA_RESOURCES_ENABLED:-false}
       GRAMPS_MEDIA_MAX_BYTES: ${GRAMPS_MEDIA_MAX_BYTES:-5242880}
       GRAMPS_MEDIA_ALLOW_PRIVATE: ${GRAMPS_MEDIA_ALLOW_PRIVATE:-false}
-      # Folders inside the container that create_media may upload from; mount them below.
+      # Folders inside the container that upload_media may upload from; mount them below.
       GRAMPS_MEDIA_UPLOAD_DIRS: ${GRAMPS_MEDIA_UPLOAD_DIRS:-}
       # Hosts that files attached in the chat (ChatGPT) are downloaded from.
       GRAMPS_MEDIA_UPLOAD_HOSTS: ${GRAMPS_MEDIA_UPLOAD_HOSTS:-}
@@ -89,7 +90,7 @@ services:
       MCP_PATH: ${MCP_PATH:-/mcp}
       MCP_STATELESS: ${MCP_STATELESS:-true}
       MCP_ENABLE_LEGACY_SSE: ${MCP_ENABLE_LEGACY_SSE:-false}
-    # For create_media: set GRAMPS_MEDIA_RESOURCES_ENABLED=true, mount a folder of scans
+    # For upload_media: set GRAMPS_MEDIA_RESOURCES_ENABLED=true, mount a folder of scans
     # and set GRAMPS_MEDIA_UPLOAD_DIRS=/uploads.
     # volumes:
     #   - ./media-inbox:/uploads:ro

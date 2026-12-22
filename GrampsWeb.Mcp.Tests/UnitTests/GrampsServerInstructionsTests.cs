@@ -14,7 +14,7 @@ public class GrampsServerInstructionsTests
         Assert.Contains("start with search", text);
         Assert.Contains("Changing the tree:", text);
         Assert.Contains("check for duplicates", text);
-        Assert.DoesNotContain("read_media", text);
+        Assert.DoesNotContain("get_media_image", text);
         Assert.DoesNotContain("read-only: no tool", text);
     }
 
@@ -26,32 +26,32 @@ public class GrampsServerInstructionsTests
         Assert.Contains("This server is read-only", text);
         Assert.Contains("find_duplicates", text);
         Assert.DoesNotContain("Changing the tree:", text);
-        Assert.DoesNotContain("delete_object", text);
+        Assert.DoesNotContain("delete_records", text);
     }
 
     [Fact]
-    public void For_MediaEnabled_MentionsReadMedia()
+    public void For_MediaEnabled_MentionsGetMediaImage()
     {
         var text = GrampsServerInstructions.For(Config(readOnly: true, mediaResourcesEnabled: true));
 
-        Assert.Contains("read_media", text);
+        Assert.Contains("get_media_image", text);
     }
 
     [Fact]
-    public void For_MentionsCreateMediaOnlyWhenUploadingIsOn()
+    public void For_MentionsUploadMediaOnlyWhenUploadingIsOn()
     {
-        Assert.Contains("create_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: true)));
-        Assert.DoesNotContain("create_media", GrampsServerInstructions.For(Config(readOnly: true, mediaResourcesEnabled: true, uploadFolders: true)));
-        Assert.DoesNotContain("create_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: false)));
-        Assert.DoesNotContain("create_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: false, uploadFolders: true)));
-        Assert.Contains("create_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadHosts: true)));
-        Assert.DoesNotContain("create_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: false, uploadHosts: true)));
+        Assert.Contains("upload_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: true)));
+        Assert.DoesNotContain("upload_media", GrampsServerInstructions.For(Config(readOnly: true, mediaResourcesEnabled: true, uploadFolders: true)));
+        Assert.DoesNotContain("upload_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: false)));
+        Assert.DoesNotContain("upload_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: false, uploadFolders: true)));
+        Assert.Contains("upload_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadHosts: true)));
+        Assert.DoesNotContain("upload_media", GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: false, uploadHosts: true)));
     }
 
     [Theory]
-    [InlineData(true, false, "create_media uploads a photo, scan or PDF from the server's upload folder and shows it")]
-    [InlineData(false, true, "create_media uploads a photo, scan or PDF attached in the chat (file) and shows it")]
-    [InlineData(true, true, "create_media uploads a photo, scan or PDF from the server's upload folder (filePath) or attached in the chat (file) and shows it")]
+    [InlineData(true, false, "upload_media uploads a photo, scan or PDF from the server's upload folder and shows it")]
+    [InlineData(false, true, "upload_media uploads a photo, scan or PDF attached in the chat (file) and shows it")]
+    [InlineData(true, true, "upload_media uploads a photo, scan or PDF from the server's upload folder (filePath) or attached in the chat (file) and shows it")]
     public void For_NamesTheUploadSourcesTheServerAllows(bool uploadFolders, bool uploadHosts, string expected)
     {
         var text = GrampsServerInstructions.For(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders, uploadHosts));
@@ -82,12 +82,12 @@ public class GrampsServerInstructionsTests
         foreach (var (name, toolReadOnly) in published)
         {
             var hidden = (readOnly && !toolReadOnly)
-                         || (!mediaResourcesEnabled && name == "read_media")
-                         || (!(mediaResourcesEnabled && uploadFolders) && name == "create_media");
+                         || (!mediaResourcesEnabled && name == "get_media_image")
+                         || (!(mediaResourcesEnabled && uploadFolders) && name == "upload_media");
             if (hidden)
                 Assert.DoesNotContain(name, text);
         }
-        foreach (var named in new[] { "search", "list_objects", "get_object", "get_person_tree", "get_relations", "get_timeline" })
+        foreach (var named in new[] { "search", "list_records", "get_records", "get_person_tree", "get_relations", "get_timeline" })
             Assert.Contains(published, tool => tool.Name == named);
     }
 

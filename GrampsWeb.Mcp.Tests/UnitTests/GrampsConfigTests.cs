@@ -366,6 +366,10 @@ public class GrampsConfigTests
     [InlineData("when-supported", ConfirmationMode.WhenSupported)]
     [InlineData("Required", ConfirmationMode.Required)]
     [InlineData(" off ", ConfirmationMode.Off)]
+    [InlineData("true", ConfirmationMode.WhenSupported)]
+    [InlineData("1", ConfirmationMode.WhenSupported)]
+    [InlineData("False", ConfirmationMode.Off)]
+    [InlineData("0", ConfirmationMode.Off)]
     public void FromEnvironment_Reads_Confirmation_Mode(string? value, ConfirmationMode expected)
     {
         var config = LoadConfig(readOnlyEnv: null, confirmation: value);
@@ -406,6 +410,55 @@ public class GrampsConfigTests
         Assert.Contains("GRAMPS_REQUIRE_USER_INTERACTION must be true or false", ex.Message);
     }
 
+    [Theory]
+    [InlineData("https://gramps.example.com", "https://gramps.example.com")]
+    [InlineData(" http://localhost:5000/ ", "http://localhost:5000")]
+    [InlineData("HTTPS://gramps.example.com/", "HTTPS://gramps.example.com")]
+    public void FromEnvironment_Reads_Api_Url(string value, string expected)
+    {
+        var config = LoadConfig(readOnlyEnv: null, apiUrl: value);
+
+        Assert.Equal(expected, config.ApiUrl);
+    }
+
+    [Theory]
+    [InlineData("gramps.example.com")]
+    [InlineData("localhost:5000")]
+    [InlineData("192.168.1.10:5000")]
+    [InlineData("//gramps.example.com")]
+    [InlineData("/gramps")]
+    [InlineData("ftp://gramps.example.com")]
+    [InlineData("https://")]
+    [InlineData("\"https://gramps.example.com\"")]
+    public void FromEnvironment_Rejects_An_Api_Url_That_Is_Not_A_Web_Address(string value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => LoadConfig(readOnlyEnv: null, apiUrl: value));
+
+        Assert.Contains("GRAMPS_API_URL must be a web address that starts with http:// or https://", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("${user_config.gramps_api_url}")]
+    public void FromEnvironment_Requires_An_Api_Url(string? value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => LoadConfig(readOnlyEnv: null, apiUrl: value));
+
+        Assert.Contains("GRAMPS_API_URL is not set or empty", ex.Message);
+        Assert.DoesNotContain("must be a web address", ex.Message);
+    }
+
+    [Fact]
+    public void FromEnvironment_Trims_The_Tree_Id()
+    {
+        var config = LoadConfig(readOnlyEnv: null, treeId: " 1f0c-tree\n");
+
+        Assert.Equal("1f0c-tree", config.TreeId);
+    }
+
     private static GrampsConfig LoadConfig(
         string? readOnlyEnv,
         string? username = "user",
@@ -421,7 +474,9 @@ public class GrampsConfigTests
         string? mediaUploadMaxBytes = null,
         string? confirmation = null,
         string? requireUserInteraction = null,
-        string? mediaUploadHosts = null) =>
+        string? mediaUploadHosts = null,
+        string? apiUrl = "https://gramps-web.test/",
+        string? treeId = "tree") =>
         WithEnvironment(
             GrampsConfig.FromEnvironment,
             readOnlyEnv,
@@ -438,7 +493,9 @@ public class GrampsConfigTests
             mediaUploadMaxBytes,
             confirmation,
             requireUserInteraction,
-            mediaUploadHosts);
+            mediaUploadHosts,
+            apiUrl,
+            treeId);
 
     private static T WithEnvironment<T>(
         Func<T> action,
@@ -456,18 +513,20 @@ public class GrampsConfigTests
         string? mediaUploadMaxBytes = null,
         string? confirmation = null,
         string? requireUserInteraction = null,
-        string? mediaUploadHosts = null)
+        string? mediaUploadHosts = null,
+        string? apiUrl = "https://gramps-web.test/",
+        string? treeId = "tree")
     {
         lock (EnvironmentLock)
         {
             var previous = CaptureEnvironment();
             try
             {
-                Environment.SetEnvironmentVariable("GRAMPS_API_URL", "https://gramps-web.test/");
+                Environment.SetEnvironmentVariable("GRAMPS_API_URL", apiUrl);
                 Environment.SetEnvironmentVariable("GRAMPS_USERNAME", username);
                 Environment.SetEnvironmentVariable("GRAMPS_PASSWORD", password);
                 Environment.SetEnvironmentVariable("GRAMPS_REFRESH_TOKEN", refreshToken);
-                Environment.SetEnvironmentVariable("GRAMPS_TREE_ID", "tree");
+                Environment.SetEnvironmentVariable("GRAMPS_TREE_ID", treeId);
                 Environment.SetEnvironmentVariable("GRAMPS_READ_ONLY", readOnlyEnv);
                 Environment.SetEnvironmentVariable("GRAMPS_MEDIA_RESOURCES_ENABLED", mediaResourcesEnabled);
                 Environment.SetEnvironmentVariable("GRAMPS_MEDIA_MAX_BYTES", mediaMaxBytes);

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Net;
 using System.Text.Json;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Exceptions;
@@ -21,13 +20,13 @@ public static class SystemTools
         "user, an undo marker, and each changed object's class, change kind (added/updated/deleted) and handle, " +
         "with the first 10 objects of each transaction and how many more it changed. A link added or removed between " +
         "objects appears as Reference from one handle to the other. limit counts transactions, not objects, and stops at " +
-        "the latest 100, so older history is out of reach here; list_objects with sort -change lists records by last edit " +
+        "the latest 100, so older history is out of reach here; list_records with sort -change lists records by last edit " +
         "instead. With identifier it shows one record's own history instead, from its first save, newest first: per change " +
         "the time, added/updated/deleted, the user and the transaction, and the fields it changed as field: before → after " +
-        "(up to 12 per change), with linked records named; this needs Gramps Web API 3.22 or later. Use it to see what " +
+        "(up to 12 per change), with linked records named. Use it to see what " +
         "was changed last and by whom, who changed a field of a record and what it held before, to check that your own " +
         "writes landed, or to find the number undo_change takes to revert a transaction; " +
-        "for the dated events of one person use get_timeline, and read a changed record with get_object.")]
+        "for the dated events of one person use get_timeline, and read a changed record with get_records.")]
     public static async Task<string> GetRecentChanges(
         [Description("How many transactions to show, 1–100 (default 20); with identifier, how many changes of that record. Other values are clamped.")]
         int limit = 20,
@@ -76,20 +75,10 @@ public static class SystemTools
                    "get_recent_changes without identifier shows the transaction that deleted it, with the handle.";
         }
 
-        GrampsPagedResult<GrampsObjectChange> history;
-        try
-        {
-            // sort=-id orders by change time; old/new add the record as stored before and after each change.
-            history = await client.GetPagedListAsync<GrampsObjectChange>(
-                $"/api/transactions/history/objects/{className}/{Uri.EscapeDataString(handle)}" +
-                $"?page=1&pagesize={limit}&sort=-id&old=true&new=true");
-        }
-        catch (GrampsApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            throw McpToolErrors.ValidationError(
-                "The history of one record needs Gramps Web API 3.22 or later, and this server does not have it. " +
-                "get_recent_changes without identifier lists the tree's latest transactions with the records they changed.");
-        }
+        // sort=-id orders by change time; old/new add the record as stored before and after each change.
+        var history = await client.GetPagedListAsync<GrampsObjectChange>(
+            $"/api/transactions/history/objects/{className}/{Uri.EscapeDataString(handle)}" +
+            $"?page=1&pagesize={limit}&sort=-id&old=true&new=true");
 
         var changes = history.Objects ?? [];
         var diffs = changes
@@ -113,7 +102,7 @@ public static class SystemTools
     }
 
     /// <summary>
-    /// "Person I0004: Smith, John [handle: h]": the Gramps ID from the latest stored version, and the label of the
+    /// "Person I0004: John Smith [handle: h]": the Gramps ID from the latest stored version, and the label of the
     /// record as it reads now or, once deleted, as it was last stored.
     /// </summary>
     private static async Task<string> RecordLineAsync(string identifier, string className, string collection, string handle,
@@ -128,10 +117,16 @@ public static class SystemTools
             : handle != identifier ? identifier : null;
 
         var label = labels.GetValueOrDefault(handle);
-        if (label is null && latest is { } data && UndoTools.ReadModel(collection, data) is { } model)
+        if (label is null && latest is { } data && StoredRecordLabels.ReadModel(collection, data) is { } model)
         {
             var tables = await GrampsDefaultTypeLabels.PrefetchForSearchAsync([collection], client);
             label = SearchFormatter.FormatSummary(model, tables)?.Trim();
+        }
+        else if (label is null && latest is { } family && collection == "families")
+        {
+            var tables = await GrampsDefaultTypeLabels.PrefetchForSearchAsync([collection], client);
+            label = (await StoredRecordLabels.FamilyLabelsAsync(client, [(collection, handle, family)], tables))
+                .GetValueOrDefault(handle);
         }
 
         var name = string.IsNullOrEmpty(grampsId) ? className : $"{className} {grampsId}";
@@ -146,7 +141,7 @@ public static class SystemTools
         "not through this server, and a tree may have none. All bookmarks come in one response, without paging: types in the " +
         "order above, records in the tree's bookmark order, and a record that can no longer be read as its bare handle. " +
         "Use it to start from the records the tree's users marked; " +
-        "to find records by name use search, to browse one type use list_objects, for recent edits use get_recent_changes.")]
+        "to find records by name use search, to browse one type use list_records, for recent edits use get_recent_changes.")]
     public static async Task<string> GetBookmarks(GrampsApiClient client)
     {
         try

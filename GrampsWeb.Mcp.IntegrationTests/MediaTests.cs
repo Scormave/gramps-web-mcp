@@ -14,12 +14,12 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     private McpSession Session => gramps.Session;
 
     [IntegrationFact]
-    public async Task CreateMedia_UploadsFileAndAttachesIt()
+    public async Task UploadMedia_UploadsFileAndAttachesIt()
     {
-        var person = await Session.CreateAsync("create_person", new { primaryName = new { first = "Ivan", surname = TestNames.Surname() } });
+        var person = await Session.CreateAsync("people", new { primaryName = new { first = "Ivan", surname = TestNames.Surname() } });
         var file = gramps.WriteUpload(".png", TestImages.Png());
 
-        var media = await Session.CreateAsync("create_media", new
+        var media = await Session.UploadAsync(new
         {
             filePath = file,
             description = "Birth record",
@@ -29,18 +29,18 @@ public sealed class MediaTests(GrampsWebFixture gramps)
         Assert.Equal("created", media.Action);
         Assert.Equal("\"image/png\"", McpSession.Header(media.Text, "mime"));
         Assert.Equal($"[\"{person.GrampsId}\"]", McpSession.Header(media.Text, "attached_to"));
-        var stored = await Session.CallAsync("get_object", new { identifier = person.GrampsId });
+        var stored = await Session.CallAsync("get_records", new { identifiers = new[] { person.GrampsId } });
         Assert.Contains($"[image] Birth record", stored);
         Assert.Contains(media.Handle, stored);
     }
 
     [IntegrationFact]
-    public async Task CreateMedia_SameFileAgain_ReusesTheRecord()
+    public async Task UploadMedia_SameFileAgain_ReusesTheRecord()
     {
         var bytes = TestImages.Png();
-        var first = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", bytes) });
+        var first = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", bytes) });
 
-        var second = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", bytes) });
+        var second = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", bytes) });
 
         Assert.Equal("existing", second.Action);
         Assert.Equal(first.Handle, second.Handle);
@@ -50,24 +50,24 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     [IntegrationFact]
     public async Task PrivateUpload_RejectsAnExistingPublicFileBeforeAttachingOrReplacing()
     {
-        var person = await Session.CreateAsync("create_person", new { primaryName = new { surname = TestNames.Surname() } });
+        var person = await Session.CreateAsync("people", new { primaryName = new { surname = TestNames.Surname() } });
         var bytes = TestImages.Png();
         var path = gramps.WriteUpload(".png", bytes);
-        var existing = await Session.CreateAsync("create_media", new { filePath = path, description = "Public scan" });
+        var existing = await Session.UploadAsync(new { filePath = path, description = "Public scan" });
         var original = TestImages.Png();
-        var target = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", original) });
+        var target = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", original) });
 
-        var create = await Session.CallErrorAsync("create_media", new { filePath = path, isPrivate = true, attachTo = new[] { person.Handle } });
-        var update = await Session.CallErrorAsync("update_media", new { handle = target.Handle, filePath = path, isPrivate = true });
+        var create = await Session.CallErrorAsync("upload_media", new { filePath = path, isPrivate = true, attachTo = new[] { person.Handle } });
+        var update = await Session.CallErrorAsync("update_media", new { identifier = target.Handle, filePath = path, isPrivate = true });
 
         Assert.Contains("public", create);
         Assert.Contains(existing.GrampsId, create);
         Assert.Contains("public", update);
-        var owner = await Session.CallAsync("get_object", new { identifier = person.GrampsId });
+        var owner = await Session.CallAsync("get_records", new { identifiers = new[] { person.GrampsId } });
         Assert.DoesNotContain(existing.Handle, owner);
-        // read_media itself refuses private records, even for the tree owner.
-        Assert.Equal(bytes, (await ReadImageAsync(new { handle = existing.Handle, mode = "file" })).DecodedData.ToArray());
-        Assert.Equal(original, (await ReadImageAsync(new { handle = target.Handle, mode = "file" })).DecodedData.ToArray());
+        // get_media_image itself refuses private records, even for the tree owner.
+        Assert.Equal(bytes, (await ReadImageAsync(new { identifier = existing.Handle, mode = "file" })).DecodedData.ToArray());
+        Assert.Equal(original, (await ReadImageAsync(new { identifier = target.Handle, mode = "file" })).DecodedData.ToArray());
 
         // Imported trees can also have a private alias that sorts before the public record.
         using var http = await SignInAsync(GrampsWebFixture.OwnerName, gramps.OwnerPassword);
@@ -80,12 +80,12 @@ public sealed class MediaTests(GrampsWebFixture gramps)
         };
         using var imported = await http.PostAsJsonAsync("/api/objects/", new[] { alias });
         imported.EnsureSuccessStatusCode();
-        var conflict = await Session.CallErrorAsync("create_media", new { filePath = path, isPrivate = true });
+        var conflict = await Session.CallErrorAsync("upload_media", new { filePath = path, isPrivate = true });
         Assert.Contains($"public media {existing.GrampsId}", conflict);
     }
 
     [IntegrationFact]
-    public async Task CreatePrivateMedia_ResumesAnInterruptedUpload() => await CheckPrivateTransferAsync(replace: false);
+    public async Task UploadPrivateMedia_ResumesAnInterruptedUpload() => await CheckPrivateTransferAsync(replace: false);
 
     [IntegrationFact]
     public async Task UpdateMedia_MakesTheOldFilePrivateBeforeSendingItsReplacement() => await CheckPrivateTransferAsync(replace: true);
@@ -100,15 +100,15 @@ public sealed class MediaTests(GrampsWebFixture gramps)
         created.EnsureSuccessStatusCode();
         using var guest = await SignInAsync(guestName, password);
         var oldFile = TestImages.Png();
-        var original = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", oldFile) });
+        var original = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", oldFile) });
         Assert.Equal(oldFile, await guest.GetByteArrayAsync($"/api/media/{original.Handle}/file"));
 
         var bytes = TestImages.Png();
         var path = gramps.WriteUpload(".png", bytes);
         var caption = TestNames.Unique("private");
-        var tool = replace ? "update_media" : "create_media";
+        var tool = replace ? "update_media" : "upload_media";
         object args = replace
-            ? new { handle = original.Handle, filePath = path, isPrivate = true, description = caption }
+            ? new { identifier = original.Handle, filePath = path, isPrivate = true, description = caption }
             : new { filePath = path, isPrivate = true, description = caption, date = "1890" };
         var interruption = new InterruptFileUpload();
         await using var interrupted = await McpSession.StartAsync(gramps.Config, apiHandler: () => interruption);
@@ -140,7 +140,7 @@ public sealed class MediaTests(GrampsWebFixture gramps)
         if (!replace)
         {
             Assert.Equal(1890, saved.GetProperty("date").GetProperty("dateval")[2].GetInt32());
-            var repeated = await Session.CreateAsync(tool, args);
+            var repeated = await Session.UploadAsync(args);
             Assert.Equal("existing", repeated.Action);
             Assert.Equal(pending.GetProperty("handle").GetString(), repeated.Handle);
             var records = await owner.GetFromJsonAsync<JsonElement>("/api/media/?keys=handle,checksum");
@@ -189,30 +189,30 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
-    public async Task ReadMedia_TimesOutWhenOnlyTheFilePrefixArrives()
+    public async Task GetMediaImage_TimesOutWhenOnlyTheFilePrefixArrives()
     {
         var bytes = TestImages.Png();
-        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", bytes) });
+        var media = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", bytes) });
         var stall = new StallFirstFileRead();
         await using var session = await McpSession.StartAsync(gramps.Config, apiHandler: () => stall);
-        var args = new { handle = media.GrampsId, mode = "file" };
+        var args = new { identifier = media.GrampsId, mode = "file" };
 
-        var error = await session.CallErrorAsync("read_media", args);
+        var error = await session.CallErrorAsync("get_media_image", args);
         Assert.Contains("Reading media from Gramps Web timed out after 30 seconds", error);
         Assert.Equal(bytes[..8], stall.Prefix);
-        var retry = await session.CallToolAsync("read_media", args);
+        var retry = await session.CallToolAsync("get_media_image", args);
         Assert.Equal(bytes, Assert.IsType<ImageContentBlock>(Assert.Single(retry.Content)).DecodedData.ToArray());
     }
 
     [IntegrationFact]
-    public async Task ReadMedia_McpCancellationStopsTheStalledDownload()
+    public async Task GetMediaImage_McpCancellationStopsTheStalledDownload()
     {
-        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", TestImages.Png()) });
+        var media = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", TestImages.Png()) });
         var stall = new StallFirstFileRead();
         await using var session = await McpSession.StartAsync(gramps.Config, apiHandler: () => stall);
         using var caller = new CancellationTokenSource();
-        var read = session.Client.CallToolAsync("read_media",
-            new Dictionary<string, object?> { ["handle"] = media.Handle, ["mode"] = "thumbnail" }, cancellationToken: caller.Token);
+        var read = session.Client.CallToolAsync("get_media_image",
+            new Dictionary<string, object?> { ["identifier"] = media.Handle, ["mode"] = "thumbnail" }, cancellationToken: caller.Token);
 
         await stall.WaitingForBytes.Task.WaitAsync(TimeSpan.FromSeconds(10));
         caller.Cancel();
@@ -269,29 +269,29 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
-    public async Task CreateMedia_AttachesRegion()
+    public async Task UploadMedia_AttachesRegion()
     {
-        var person = await Session.CreateAsync("create_person", new { primaryName = new { first = "Anna", surname = TestNames.Surname() } });
+        var person = await Session.CreateAsync("people", new { primaryName = new { first = "Anna", surname = TestNames.Surname() } });
 
-        var media = await Session.CreateAsync("create_media", new
+        var media = await Session.UploadAsync(new
         {
             filePath = gramps.WriteUpload(".png", TestImages.Png()),
             attachTo = new object[] { new { @ref = person.GrampsId, region = new[] { 10, 20, 60, 80 } } }
         });
 
-        var stored = await Session.CallAsync("get_object", new { identifier = person.GrampsId });
+        var stored = await Session.CallAsync("get_records", new { identifiers = new[] { person.GrampsId } });
         Assert.Contains(media.Handle, stored);
         Assert.Contains("10, 20, 60, 80", stored);
     }
 
     [IntegrationFact]
-    public async Task CreateMedia_OutsideUploadFolder_IsRefused()
+    public async Task UploadMedia_OutsideUploadFolder_IsRefused()
     {
         var outside = Path.Combine(Path.GetTempPath(), TestNames.Unique("outside") + ".png");
         await File.WriteAllBytesAsync(outside, TestImages.Png());
         try
         {
-            var error = await Session.CallErrorAsync("create_media", new { filePath = outside });
+            var error = await Session.CallErrorAsync("upload_media", new { filePath = outside });
 
             Assert.Contains("is outside the upload folders", error);
         }
@@ -302,19 +302,19 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
-    public async Task ReadMedia_ReturnsThumbnailFileAndRegion()
+    public async Task GetMediaImage_ReturnsThumbnailFileAndRegion()
     {
         var bytes = TestImages.Png(width: 200, height: 120);
-        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", bytes) });
+        var media = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", bytes) });
 
-        var thumbnail = await ReadImageAsync(new { handle = media.Handle });
+        var thumbnail = await ReadImageAsync(new { identifier = media.Handle });
         Assert.Equal("image/jpeg", thumbnail.MimeType);
 
-        var file = await ReadImageAsync(new { handle = media.Handle, mode = "file" });
+        var file = await ReadImageAsync(new { identifier = media.Handle, mode = "file" });
         Assert.Equal("image/png", file.MimeType);
         Assert.Equal(bytes, file.DecodedData.ToArray());
 
-        var region = await ReadImageAsync(new { handle = media.Handle, region = new[] { 0, 0, 50, 50 } });
+        var region = await ReadImageAsync(new { identifier = media.Handle, region = new[] { 0, 0, 50, 50 } });
         Assert.Equal("image/jpeg", region.MimeType);
     }
 
@@ -322,7 +322,7 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     public async Task MediaFileResource_ReturnsOriginalBytes()
     {
         var bytes = TestImages.Png();
-        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", bytes) });
+        var media = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", bytes) });
 
         var resource = await Session.Client.ReadResourceAsync($"gramps://media/{media.Handle}/file");
 
@@ -334,20 +334,20 @@ public sealed class MediaTests(GrampsWebFixture gramps)
     [IntegrationFact]
     public async Task UpdateMedia_ReplacesTheFile()
     {
-        var media = await Session.CreateAsync("create_media", new { filePath = gramps.WriteUpload(".png", TestImages.Png()), description = "Scan" });
+        var media = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", TestImages.Png()), description = "Scan" });
         var replacement = TestImages.Png(width: 32, height: 32);
 
-        await Session.CallAsync("update_media", new { handle = media.Handle, filePath = gramps.WriteUpload(".png", replacement) });
+        await Session.CallAsync("update_media", new { identifier = media.Handle, filePath = gramps.WriteUpload(".png", replacement) });
 
-        var file = await ReadImageAsync(new { handle = media.Handle, mode = "file" });
+        var file = await ReadImageAsync(new { identifier = media.Handle, mode = "file" });
         Assert.Equal(replacement, file.DecodedData.ToArray());
-        var stored = await Session.CallAsync("get_object", new { identifier = media.GrampsId });
+        var stored = await Session.CallAsync("get_records", new { identifiers = new[] { media.GrampsId } });
         Assert.Contains("Scan", stored);
     }
 
     private async Task<ImageContentBlock> ReadImageAsync(object arguments)
     {
-        var result = await Session.CallToolAsync("read_media", arguments);
+        var result = await Session.CallToolAsync("get_media_image", arguments);
         Assert.False(result.IsError == true, McpSession.TextOf(result));
         return Assert.Single(result.Content.OfType<ImageContentBlock>());
     }

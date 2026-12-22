@@ -45,11 +45,7 @@ public sealed class GrampsWebFixture : IAsyncLifetime
 
     public string TreeId { get; private set; } = "";
 
-    /// <summary>
-    /// Whether the container's Gramps Web takes the gql argument of the list endpoints, which API 3.26 removed.
-    /// </summary>
-    public bool HasGql => ApiVersion < new Version(3, 26);
-
+    /// <summary>The Gramps Web API version of the container.</summary>
     public Version ApiVersion { get; private set; } = null!;
 
     /// <summary>The folder the shared server may upload media files from.</summary>
@@ -155,7 +151,7 @@ public sealed class GrampsWebFixture : IAsyncLifetime
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/metadata/");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         var metadata = await ReadJsonAsync(await http.SendAsync(request));
-        var apiVersion = GrampsApiClientExtensions.ParseVersion(metadata.GetProperty("gramps_webapi").GetProperty("version").GetString())
+        var apiVersion = GrampsServerVersion.Parse(metadata.GetProperty("gramps_webapi").GetProperty("version").GetString() ?? "")
             ?? throw new InvalidOperationException("Gramps Web returned an unreadable API version.");
         return (metadata.GetProperty("database").GetProperty("id").GetString()!, apiVersion);
     }

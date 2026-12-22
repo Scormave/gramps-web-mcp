@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -9,8 +10,8 @@ using Xunit;
 
 namespace GrampsWeb.Mcp.Tests.UnitTests;
 
-/// <summary>merge_objects asks the user, then has Gramps Web merge the duplicate into the record to keep.</summary>
-public class MergeObjectsTests
+/// <summary>merge_records asks the user, then has Gramps Web merge the duplicate into the record to keep.</summary>
+public class MergeRecordsTests
 {
     private const string NoteMerge = "POST /api/notes/n1/merge/n2";
     private const string HistoryPath = "/api/transactions/history/?page=1&pagesize=10&sort=-id";
@@ -28,7 +29,7 @@ public class MergeObjectsTests
 
         var question = Assert.Single(user.Questions).ReplaceLineEndings("\n");
         Assert.StartsWith(
-            "Merge Note N0002 into N0001?\n\n  • Keep N0001: [General] Born in Tver\n" +
+            "Merge Note N0002 into N0001?\n  • Keep N0001: [General] Born in Tver\n" +
             "  • Merge into it and delete N0002: [General] Born at Tver\n\nThe kept note keeps its text and type",
             question);
         Assert.EndsWith("\n\nThe change history keeps the duplicate: undo_change can undo the merge later.", question);
@@ -44,6 +45,7 @@ public class MergeObjectsTests
 
     [Theory]
     [InlineData("Declined", "declined", "Do not call again unless the user asks again")]
+    [InlineData("NotTicked", "not_confirmed", "left its box \"Yes, make this change\" unticked")]
     [InlineData("Cancelled", "cancelled", "Ask the user in chat before calling again")]
     [InlineData("Unavailable", "not_confirmed", "GRAMPS_CONFIRMATION=required")]
     [InlineData("Failed", "not_confirmed", "could not show the confirmation dialog")]
@@ -78,7 +80,7 @@ public class MergeObjectsTests
     {
         using var server = NoteServer();
 
-        var result = await MergeTools.MergeObjectsAsync("note", "n1", "n2", true, null, null,
+        var result = await MergeTools.MergeRecordsAsync("note", "n1", "n2", true, null, null,
             CreateClient(server), UserConfirmation.None);
 
         Assert.Contains("action: merged", result);
@@ -142,14 +144,25 @@ public class MergeObjectsTests
         var result = await MergePeople(server, new FakeConfirmation(ConfirmationAnswer.Confirmed));
 
         Assert.Contains("now has two parent families", result);
-        Assert.Contains("merge_objects(objectType: \"family\"", result);
+        Assert.Contains("merge_records(objectType: \"family\"", result);
+    }
+
+    [Fact]
+    public async Task Merge_OfChildrenOfTheSameFamily_DoesNotSuggestMergingParentFamilies()
+    {
+        using var server = PeopleServer(keepParents: """["f1"]""", duplicateParents: """["f1"]""");
+
+        var result = await MergePeople(server, new FakeConfirmation(ConfirmationAnswer.Confirmed));
+
+        Assert.Contains("action: merged", result);
+        Assert.DoesNotContain("parent families", result);
     }
 
     [Fact]
     public async Task Merge_OfFamilies_KeepsTheKeptFamilysParentsAndMergesTheOthers()
     {
         using var server = FamilyServer(keepFather: "a1", keepMother: "b1", duplicateFather: "a2", duplicateMother: "b1");
-        server.Get("/api/people/?handles=a1,a2&profile=self&page=1&pagesize=2",
+        server.Get($"/api/people/?handles=a1,a2&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
             """[{"handle": "a1", "gramps_id": "I0001", "profile": {"handle": "a1", "name_display": "Smith, John"}},""" +
             """ {"handle": "a2", "gramps_id": "I0002", "profile": {"handle": "a2", "name_display": "Smith, Johann"}}]""");
         var user = new FakeConfirmation(ConfirmationAnswer.Confirmed);
@@ -213,7 +226,7 @@ public class MergeObjectsTests
     }
 
     [Fact]
-    public async Task Merge_OnAServerWithoutTheEndpoint_SaysWhichVersionItNeeds()
+    public async Task Merge_AnsweredWithABareNotFound_IsAnError()
     {
         using var server = NoteServer();
         server.Post(NoteMerge, HttpStatusCode.NotFound,
@@ -221,7 +234,7 @@ public class MergeObjectsTests
 
         var ex = await Assert.ThrowsAsync<McpException>(() => Merge(server, new FakeConfirmation(ConfirmationAnswer.Confirmed)));
 
-        Assert.Contains("merging needs Gramps Web API 3.15 or newer", ex.Message);
+        Assert.Contains("The requested URL was not found on the server.", ex.Message);
     }
 
     [Fact]
@@ -269,14 +282,14 @@ public class MergeObjectsTests
     [InlineData("tag", "n1", "n2", "Tags cannot be merged")]
     [InlineData("thing", "n1", "n2", "Invalid objectType")]
     [InlineData("note", "n1", "n1", "name the same record")]
-    [InlineData("note", "n1", " ", "keepHandle and duplicateHandle are both required")]
+    [InlineData("note", "n1", " ", "keep and duplicate are both required")]
     public async Task Merge_WithInvalidArguments_AsksNothing(string objectType, string keep, string duplicate, string error)
     {
         using var server = NoteServer();
         var user = new FakeConfirmation(ConfirmationAnswer.Confirmed);
 
         var ex = await Assert.ThrowsAsync<McpException>(() =>
-            MergeTools.MergeObjectsAsync(objectType, keep, duplicate, true, null, null, CreateClient(server), user));
+            MergeTools.MergeRecordsAsync(objectType, keep, duplicate, true, null, null, CreateClient(server), user));
 
         Assert.Contains(error, ex.Message);
         Assert.Empty(user.Questions);
@@ -289,7 +302,7 @@ public class MergeObjectsTests
         using var server = NoteServer();
 
         var ex = await Assert.ThrowsAsync<McpException>(() =>
-            MergeTools.MergeObjectsAsync("note", "n1", "n2", true, "a1", null, CreateClient(server),
+            MergeTools.MergeRecordsAsync("note", "n1", "n2", true, "a1", null, CreateClient(server),
                 new FakeConfirmation(ConfirmationAnswer.Confirmed)));
 
         Assert.Contains("apply only to objectType family", ex.Message);
@@ -302,20 +315,20 @@ public class MergeObjectsTests
         var user = new FakeConfirmation(ConfirmationAnswer.Confirmed);
 
         await Assert.ThrowsAsync<McpException>(() =>
-            MergeTools.MergeObjectsAsync("note", "n1", "n2", true, null, null, CreateClient(server, readOnly: true), user));
+            MergeTools.MergeRecordsAsync("note", "n1", "n2", true, null, null, CreateClient(server, readOnly: true), user));
 
         Assert.Empty(user.Questions);
         Assert.Empty(server.Requests);
     }
 
     private static Task<string> Merge(RouteServer server, IUserConfirmation user) =>
-        MergeTools.MergeObjectsAsync("note", "n1", "n2", true, null, null, CreateClient(server), user);
+        MergeTools.MergeRecordsAsync("note", "n1", "n2", true, null, null, CreateClient(server), user);
 
     private static Task<string> MergePeople(RouteServer server, IUserConfirmation user, bool mergeFamilies = true) =>
-        MergeTools.MergeObjectsAsync("person", "p1", "p2", mergeFamilies, null, null, CreateClient(server), user);
+        MergeTools.MergeRecordsAsync("person", "p1", "p2", mergeFamilies, null, null, CreateClient(server), user);
 
     private static Task<string> MergeFamilies(RouteServer server, IUserConfirmation user, string? fatherHandle = null) =>
-        MergeTools.MergeObjectsAsync("family", "k1", "d1", true, fatherHandle, null, CreateClient(server), user);
+        MergeTools.MergeRecordsAsync("family", "k1", "d1", true, fatherHandle, null, CreateClient(server), user);
 
     private static string Note(string handle, string id, long change = 1700000000) =>
         $$"""{"handle": "{{handle}}", "gramps_id": "{{id}}", "change": {{change}}, "type": "General", "text": {"string": "x"} }""";

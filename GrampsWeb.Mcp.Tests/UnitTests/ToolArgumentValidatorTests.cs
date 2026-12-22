@@ -52,11 +52,23 @@ public class ToolArgumentValidatorTests
     [InlineData("extend", "extended")]
     [InlineData("identifer", "identifier")]
     [InlineData("page_size", "pagesize")]
+    [InlineData("handle", "identifier")]
     public void CheckNames_Suggests_The_Likely_Parameter(string name, string suggestion)
     {
         var error = ToolArgumentValidator.CheckNames(Schema, Args($$"""{"identifier":"I0001","{{name}}":1}"""));
 
         Assert.StartsWith($"Unknown argument: {name} (did you mean {suggestion}?). Parameters:", error);
+    }
+
+    [Fact]
+    public void CheckNames_Points_The_2x_Gql_Argument_To_Query()
+    {
+        var schema = JsonDocument.Parse(
+            """{"type":"object","properties":{"objectType":{"type":"string"},"query":{"type":["string","null"],"default":null}},"required":["objectType"]}""").RootElement;
+
+        Assert.StartsWith(
+            "Unknown argument: gql (did you mean query?).",
+            ToolArgumentValidator.CheckNames(schema, Args("""{"objectType":"people","gql":"gender = 1"}""")));
     }
 
     [Fact]
@@ -93,8 +105,8 @@ public class ToolArgumentValidatorTests
     }
 
     [Theory]
-    [InlineData("""{"handle":"E0001"}""")]
-    [InlineData("""{"handle":"E0001","linkMode":"add","objectType":null}""")]
+    [InlineData("""{"identifier":"E0001"}""")]
+    [InlineData("""{"identifier":"E0001","linkMode":"add","objectType":null}""")]
     public void CheckSomethingToUpdate_Refuses_An_Update_Without_A_Field(string arguments)
     {
         Assert.Equal(
@@ -103,10 +115,45 @@ public class ToolArgumentValidatorTests
             ToolArgumentValidator.CheckSomethingToUpdate("update_event", Schema, Args(arguments)));
     }
 
+    private static readonly JsonElement UpdateSchema = JsonDocument.Parse($$"""
+        {
+          "type": "object",
+          "properties": {
+            "identifier": { "type": "string" },
+            "noteHandles": { "type": ["array", "null"], "description": "Notes. {{GrampsWeb.Mcp.Tools.ToolDescriptionFragments.LinkListOnUpdate}}" },
+            "tagHandles": { "type": ["array", "null"], "description": "Tags. {{GrampsWeb.Mcp.Tools.ToolDescriptionFragments.LinkListOnUpdate}}" },
+            "attributes": { "type": ["array", "null"], "description": "Attributes. {{GrampsWeb.Mcp.Tools.ToolDescriptionFragments.ReplacedListOnUpdate}}" },
+            "linkMode": { "type": "string", "default": "add" }
+          },
+          "required": ["identifier"]
+        }
+        """).RootElement;
+
     [Theory]
-    [InlineData("update_event", """{"handle":"E0001","extended":false}""")]
-    [InlineData("update_event", """{"handle":"E0001","objectType":""}""")]
-    [InlineData("get_object", """{"identifier":"E0001"}""")]
+    [InlineData("""{"identifier":"I0001","noteHandles":[]}""", "an empty noteHandles changes nothing in linkMode add")]
+    [InlineData("""{"identifier":"I0001","noteHandles":[],"tagHandles":[],"linkMode":"remove"}""",
+        "an empty noteHandles or tagHandles changes nothing in linkMode remove")]
+    public void CheckSomethingToUpdate_Refuses_Only_Empty_Link_Lists_Outside_Replace(string arguments, string expected)
+    {
+        Assert.Equal(
+            $"Nothing to update: {expected}. To remove every link of that kind, pass [] with linkMode replace; " +
+            "to remove some links, pass their handles with linkMode remove.",
+            ToolArgumentValidator.CheckSomethingToUpdate("update_person", UpdateSchema, Args(arguments)));
+    }
+
+    [Theory]
+    [InlineData("""{"identifier":"I0001","noteHandles":[],"linkMode":"replace"}""")]
+    [InlineData("""{"identifier":"I0001","attributes":[]}""")]
+    [InlineData("""{"identifier":"I0001","noteHandles":[],"tagHandles":["t1"]}""")]
+    public void CheckSomethingToUpdate_Accepts_A_List_That_Changes_Something(string arguments)
+    {
+        Assert.Null(ToolArgumentValidator.CheckSomethingToUpdate("update_person", UpdateSchema, Args(arguments)));
+    }
+
+    [Theory]
+    [InlineData("update_event", """{"identifier":"E0001","extended":false}""")]
+    [InlineData("update_event", """{"identifier":"E0001","objectType":""}""")]
+    [InlineData("get_records", """{"identifiers":["E0001"]}""")]
     public void CheckSomethingToUpdate_Accepts_A_Field_Or_Another_Tool(string tool, string arguments)
     {
         Assert.Null(ToolArgumentValidator.CheckSomethingToUpdate(tool, Schema, Args(arguments)));

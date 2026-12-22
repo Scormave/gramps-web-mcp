@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
 using GrampsWeb.Mcp.Serialization;
@@ -101,5 +102,18 @@ public class FlexibleRepositoryRefListTests
         Assert.NotNull(v);
         var json = JsonSerializer.Serialize(v!.Items[0], GrampsJson.Options);
         Assert.Contains("\"call_number\":\"C1\"", json);
+    }
+
+    [Theory]
+    [InlineData("""[{"ref":"r1","callnr":"F.1"}]""", "Unknown field \"callnr\" in repository link 1. Accepted fields:")]
+    [InlineData("""[{"call_number":"F.1"}]""", "Repository link 1 has no \"ref\".")]
+    [InlineData("""["r1", true]""", "Repository link 2 must be a string or an object, not a boolean.")]
+    [InlineData("""[{"ref":"r1","media_type":{"string":"Book"}}]""", "Field \"media_type\" in repository link 1 must be a string, not an object.")]
+    public void A_Link_It_Would_Read_Only_In_Part_Is_Refused(string json, string message)
+    {
+        var ex = Assert.Throws<JsonInputException>(() => Deserialize(json));
+        Assert.StartsWith(message, ex.Message);
+        ex = Assert.Throws<JsonInputException>(() => Deserialize(JsonSerializer.Serialize(json)));
+        Assert.StartsWith(message, ex.Message);
     }
 }

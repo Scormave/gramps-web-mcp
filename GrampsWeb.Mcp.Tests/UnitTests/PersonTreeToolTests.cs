@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -17,7 +18,7 @@ public class PersonTreeToolTests
     {
         var handler = new TreeHandler(new Dictionary<string, string>
         {
-            ["/api/people/me-handle-000001?profile=self"] = """
+            [$"/api/people/me-handle-000001?profile=self&{GrampsNameFormat.Query}"] = """
                 { "handle": "me-handle-000001", "gramps_id": "I0001", "parent_family_list": [{ "ref": "fam-p" }],
                   "profile": { "name_display": "Ivanov, Sergei", "birth": { "type": "Birth", "date": "1980" }, "death": {} } }
                 """,
@@ -26,7 +27,7 @@ public class PersonTreeToolTests
                 """,
             // Mom's parent family is missing from her parent_family_list; her backlinks still name it.
             // She has no surname, and Gramps keeps the separator in name_display.
-            ["/api/people/?handles=dad,mom&profile=self&backlinks=true&page=1&pagesize=2"] = """
+            [$"/api/people/?handles=dad,mom&profile=self&{GrampsNameFormat.Query}&backlinks=true&page=1&pagesize=2"] = """
                 [
                   { "handle": "dad", "gramps_id": "I0002", "gender": 1, "parent_family_list": [{ "ref": "fam-gp" }],
                     "backlinks": { "family": ["fam-p"] },
@@ -43,7 +44,7 @@ public class PersonTreeToolTests
                 ]
                 """,
             // The last generation needs no backlinks; mgm no longer exists.
-            ["/api/people/?handles=gf,mgf,mgm&profile=self&page=1&pagesize=3"] = """
+            [$"/api/people/?handles=gf,mgf,mgm&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=3"] = """
                 [
                   { "handle": "gf", "gramps_id": "I0004", "profile": { "name_display": "Ivanov, Ivan", "birth": {}, "death": { "type": "Death", "date": "1990" } } },
                   { "handle": "mgf", "gramps_id": "I0005", "profile": { "name_display": "", "birth": {}, "death": {} } }
@@ -84,7 +85,7 @@ public class PersonTreeToolTests
     {
         var handler = new TreeHandler(new Dictionary<string, string>
         {
-            ["/api/people/me-handle-000001?profile=self"] = """{ "handle": "me-handle-000001", "gramps_id": "I0001" }""",
+            [$"/api/people/me-handle-000001?profile=self&{GrampsNameFormat.Query}"] = """{ "handle": "me-handle-000001", "gramps_id": "I0001" }""",
             ["/api/people/me-handle-000001?backlinks=true"] = """{ "handle": "me-handle-000001", "backlinks": { "family": ["fam-own", "fam-p"] } }""",
             // fam-own lists me as a parent, not as a child, so it is not a parent family.
             ["/api/families/?handles=fam-own,fam-p&page=1&pagesize=2"] = """
@@ -93,7 +94,7 @@ public class PersonTreeToolTests
                   { "handle": "fam-p", "father_handle": "dad", "mother_handle": "", "child_ref_list": [{ "ref": "me-handle-000001" }] }
                 ]
                 """,
-            ["/api/people/dad?profile=self"] = """
+            [$"/api/people/dad?profile=self&{GrampsNameFormat.Query}"] = """
                 { "handle": "dad", "gramps_id": "I0002", "profile": { "name_display": "Ivanov, Pyotr", "birth": {}, "death": {} } }
                 """,
         });
@@ -111,7 +112,7 @@ public class PersonTreeToolTests
     {
         var handler = new TreeHandler(new Dictionary<string, string>
         {
-            ["/api/people/me-handle-000001?profile=self"] = """
+            [$"/api/people/me-handle-000001?profile=self&{GrampsNameFormat.Query}"] = """
                 { "handle": "me-handle-000001", "gramps_id": "I0001", "family_list": ["fam-a", "fam-b"],
                   "profile": { "name_display": "Ivanov, Sergei", "birth": {}, "death": {} } }
                 """,
@@ -121,7 +122,7 @@ public class PersonTreeToolTests
                   { "handle": "fam-b", "child_ref_list": [{ "ref": "kid2" }, { "ref": "kid3" }] }
                 ]
                 """,
-            ["/api/people/?handles=kid1,kid2,kid3&profile=self&page=1&pagesize=3"] = """
+            [$"/api/people/?handles=kid1,kid2,kid3&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=3"] = """
                 [
                   { "handle": "kid3", "gramps_id": "I0004", "gender": 2, "profile": { "name_display": "C", "birth": {}, "death": {} } },
                   { "handle": "kid1", "gramps_id": "I0002", "gender": 1, "family_list": ["fam-k"],
@@ -130,7 +131,7 @@ public class PersonTreeToolTests
                 ]
                 """,
             ["/api/families/fam-k"] = """{ "handle": "fam-k", "child_ref_list": [{ "ref": "gk" }] }""",
-            ["/api/people/gk?profile=self"] = """
+            [$"/api/people/gk?profile=self&{GrampsNameFormat.Query}"] = """
                 { "handle": "gk", "gramps_id": "I0005", "gender": 0, "profile": { "name_display": "D", "birth": {}, "death": {} } }
                 """,
         });

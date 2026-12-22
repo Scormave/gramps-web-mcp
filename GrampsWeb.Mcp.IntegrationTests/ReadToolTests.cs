@@ -2,7 +2,7 @@ using Xunit;
 
 namespace GrampsWeb.Mcp.IntegrationTests;
 
-/// <summary>search, list_objects, get_object, get_recent_changes, get_bookmarks and get_reference.</summary>
+/// <summary>search, list_records, get_records, get_recent_changes, get_bookmarks and get_reference.</summary>
 [Collection(GrampsWebCollection.Name)]
 public sealed class ReadToolTests(GrampsWebFixture gramps)
 {
@@ -12,123 +12,66 @@ public sealed class ReadToolTests(GrampsWebFixture gramps)
     public async Task Search_FindsPersonBySurname()
     {
         var surname = TestNames.Surname();
-        var person = await Session.CreateAsync("create_person", new { primaryName = new { first = "Ivan", surname } });
+        var person = await Session.CreateAsync("people", new { primaryName = new { first = "Ivan", surname } });
 
         var found = await Session.CallAsync("search", new { query = surname });
 
         Assert.Contains("Total: 1", found);
-        Assert.Contains($"Person: {surname}, Ivan — handle: {person.Handle} | gramps_id: {person.GrampsId}", found);
+        Assert.Contains($"Person: Ivan {surname} — handle: {person.Handle} | gramps_id: {person.GrampsId}", found);
     }
 
     [IntegrationFact]
-    public async Task ListObjects_FiltersWithGql()
+    public async Task ListRecords_FindsByGrampsId()
     {
-        if (!gramps.HasGql)
-            return; // API 3.26 removed gql: ListObjects_GqlIsRefusedFromApi326 covers that.
+        var note = await Session.CreateAsync("notes", new { text = TestNames.Unique("note") });
 
-        var first = TestNames.Surname();
-        var match = await Session.CreateAsync("create_person", new { primaryName = new { first, surname = TestNames.Surname() } });
-        await Session.CreateAsync("create_person", new { primaryName = new { first = TestNames.Surname(), surname = TestNames.Surname() } });
-
-        var listed = await Session.CallAsync("list_objects", new { objectType = "people", gql = $"primary_name.first_name = {first}" });
-
-        Assert.Contains("Total: 1", listed);
-        Assert.Contains(match.Handle, listed);
-    }
-
-    [IntegrationFact]
-    public async Task ListObjects_FindsByGrampsId()
-    {
-        var note = await Session.CreateAsync("create_note", new { text = TestNames.Unique("note") });
-
-        var listed = await Session.CallAsync("list_objects", new { objectType = "notes", grampsId = note.GrampsId });
+        var listed = await Session.CallAsync("list_records", new { objectType = "notes", grampsId = note.GrampsId });
 
         Assert.Contains("Total: 1", listed);
         Assert.Contains(note.Handle, listed);
     }
 
-    // The gql description of list_objects promises this syntax; these two tests hold Gramps Web to it.
+    // The query description of list_records promises this GOQL syntax; these tests hold Gramps Web to it.
     [IntegrationFact]
-    public async Task ListObjects_GqlComparesWithOneEqualsSignAndQuotedText()
-    {
-        if (!gramps.HasGql)
-            return; // API 3.26 removed gql: ListObjects_GqlIsRefusedFromApi326 covers that.
-
-        var first = TestNames.Surname();
-        var man = await Session.CreateAsync("create_person", new { primaryName = new { first, surname = TestNames.Surname() }, gender = "male" });
-        await Session.CreateAsync("create_person", new { primaryName = new { first, surname = TestNames.Surname() }, gender = "female" });
-
-        var listed = await Session.CallAsync("list_objects", new { objectType = "people", gql = $"gender = 1 and primary_name.first_name = \"{first}\"" });
-        var error = await Session.CallErrorAsync("list_objects", new { objectType = "people", gql = $"gender == 1 and primary_name.first_name = \"{first}\"" });
-
-        Assert.Contains("Total: 1", listed);
-        Assert.Contains(man.Handle, listed);
-        Assert.Contains("Gramps API error 422", error);
-    }
-
-    [IntegrationFact]
-    public async Task ListObjects_GqlMatchesEventTypesByNumber()
-    {
-        if (!gramps.HasGql)
-            return; // API 3.26 removed gql: ListObjects_GqlIsRefusedFromApi326 covers that.
-
-        var description = TestNames.Unique("birth");
-        var birth = await Session.CreateAsync("create_event", new { eventType = "Birth", date = "1901", description });
-
-        var byNumber = await Session.CallAsync("list_objects", new { objectType = "events", gql = $"type.value = 12 and description = \"{description}\"" });
-        var byName = await Session.CallAsync("list_objects", new { objectType = "events", gql = $"type = \"Birth\" and description = \"{description}\"" });
-
-        Assert.Contains("Total: 1", byNumber);
-        Assert.Contains(birth.Handle, byNumber);
-        Assert.Equal("No events found.", byName);
-    }
-
-    [IntegrationFact]
-    public async Task ListObjects_GqlIsRefusedFromApi326()
-    {
-        if (gramps.HasGql)
-            return;
-
-        var error = await Session.CallErrorAsync("list_objects", new { objectType = "people", gql = "gender = 1" });
-
-        Assert.Contains("no longer has Gramps QL", error);
-        Assert.Contains("MatchesQuery", error);
-    }
-
-    // The rules description of list_objects promises this GOQL syntax; these two tests hold Gramps Web to it.
-    [IntegrationFact]
-    public async Task ListObjects_MatchesQueryComparesWithTwoEqualsSignsQuotedTextAndLen()
+    public async Task ListRecords_QueryComparesWithTwoEqualsSignsQuotedTextAndLen()
     {
         var first = TestNames.Surname();
-        var birth = await Session.CreateAsync("create_event", new { eventType = "Birth", date = "1901" });
-        var born = await Session.CreateAsync("create_person", new
+        var birth = await Session.CreateAsync("events", new { eventType = "Birth", date = "1901" });
+        var born = await Session.CreateAsync("people", new
         {
             primaryName = new { first, surname = TestNames.Surname() },
             eventRefs = new[] { $"{birth.Handle}::Primary" }
         });
-        await Session.CreateAsync("create_person", new { primaryName = new { first, surname = TestNames.Surname() } });
+        await Session.CreateAsync("people", new { primaryName = new { first, surname = TestNames.Surname() } });
 
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
-            rules = new[] { new { name = "MatchesQuery", values = new[] { $"primary_name.first_name == '{first}' and len(event_ref_list) >= 1" } } }
+            query = $"primary_name.first_name == '{first}' and len(event_ref_list) >= 1"
+        });
+        var dated = await Session.CallAsync("list_records", new
+        {
+            objectType = "people",
+            query = $"primary_name.first_name == '{first}' and birth.date.sortval > 0"
         });
 
         Assert.Contains("Total: 1", listed);
         Assert.Contains(born.Handle, listed);
+        Assert.Contains("Total: 1", dated);
+        Assert.Contains(born.Handle, dated);
     }
 
     [IntegrationFact]
-    public async Task ListObjects_MatchesQueryMatchesEventTypesByConstant()
+    public async Task ListRecords_QueryMatchesEventTypesByConstant()
     {
         var description = TestNames.Unique("birth");
-        var birth = await Session.CreateAsync("create_event", new { eventType = "Birth", date = "1901", description });
-        await Session.CreateAsync("create_event", new { eventType = "Residence", date = "1901", description });
+        var birth = await Session.CreateAsync("events", new { eventType = "Birth", date = "1901", description });
+        await Session.CreateAsync("events", new { eventType = "Residence", date = "1901", description });
 
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "events",
-            rules = new[] { new { name = "MatchesQuery", values = new[] { $"type.value == EventType.BIRTH and description == '{description}'" } } }
+            query = $"type.value == EventType.BIRTH and description == '{description}'"
         });
 
         Assert.Contains("Total: 1", listed);
@@ -136,25 +79,84 @@ public sealed class ReadToolTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
-    public async Task ListObjects_InvalidGql_ReportsGrampsWebError()
+    public async Task ListRecords_QueryMatchesListItemsWithAny_AndMustMatchTheRulesToo()
     {
-        var error = await Session.CallErrorAsync("list_objects", new { objectType = "people", gql = "((" });
+        var surname = TestNames.Surname();
+        var woman = await Session.CreateAsync("people", new { primaryName = new { first = "Anna", surname }, gender = "female" });
+        await Session.CreateAsync("people", new { primaryName = new { first = "Ivan", surname }, gender = "male" });
 
-        Assert.NotEmpty(error);
+        var both = await Session.CallAsync("list_records", new
+        {
+            objectType = "people",
+            query = $"any(primary_name.surname_list, surname == '{surname}')"
+        });
+        var women = await Session.CallAsync("list_records", new
+        {
+            objectType = "people",
+            query = $"any(primary_name.surname_list, surname == '{surname}') and gender == Person.FEMALE"
+        });
+        var withRules = await Session.CallAsync("list_records", new
+        {
+            objectType = "people",
+            query = $"any(primary_name.surname_list, surname == '{surname}')",
+            rules = new[] { new { name = "IsFemale" } }
+        });
+
+        Assert.Contains("Total: 2", both);
+        Assert.Contains("Total: 1", women);
+        Assert.Contains(woman.Handle, women);
+        Assert.Contains("Total: 1", withRules);
+        Assert.Contains(woman.Handle, withRules);
     }
 
     [IntegrationFact]
-    public async Task GetObject_UnknownGrampsId_SaysNotFound()
+    public async Task ListRecords_InvalidQuery_GivesGrampsWebsReason()
     {
-        var text = await Session.CallAsync("get_object", new { identifier = "I9999" });
+        var syntax = await Session.CallErrorAsync("list_records", new { objectType = "people", query = "gender = 1" });
+        var field = await Session.CallErrorAsync("list_records", new { objectType = "people", query = "first_name == 'Anna'" });
+
+        Assert.Contains("Gramps Web could not run the GOQL query: invalid syntax", syntax);
+        Assert.Contains("== for equals", syntax);
+        Assert.Contains("Gramps Web could not run the GOQL query: unknown field 'first_name' on Person", field);
+        Assert.Contains("primary_name", field);
+    }
+
+    [IntegrationFact]
+    public async Task ListRecords_TheOldGqlArgument_PointsToQuery()
+    {
+        var error = await Session.CallErrorAsync("list_records", new { objectType = "people", gql = "gender = 1" });
+
+        Assert.Contains("gql (did you mean query?)", error);
+    }
+
+    [IntegrationFact]
+    public async Task GetRecords_UnknownGrampsId_SaysNotFound()
+    {
+        var text = await Session.CallAsync("get_records", new { identifiers = new[] { "I9999" } });
 
         Assert.Contains("Person not found: I9999", text);
     }
 
     [IntegrationFact]
+    public async Task GetRecords_ReadsSeveralRecordsInTheOrderGiven()
+    {
+        var note = await Session.CreateAsync("notes", new { text = TestNames.Unique("note") });
+        var person = await Session.CreateAsync("people", new { primaryName = new { first = "Olga", surname = TestNames.Surname() } });
+
+        var text = await Session.CallAsync("get_records",
+            new { identifiers = new[] { note.GrampsId, person.GrampsId, "I9999" } });
+
+        var records = text.Split("\n\n---\n\n");
+        Assert.Equal(3, records.Length);
+        Assert.Contains(note.Handle, records[0]);
+        Assert.Contains(person.Handle, records[1]);
+        Assert.Contains("Person not found: I9999", records[2]);
+    }
+
+    [IntegrationFact]
     public async Task RecentChanges_ShowTheLatestEdit()
     {
-        var person = await Session.CreateAsync("create_person", new { primaryName = new { first = "Olga", surname = TestNames.Surname() } });
+        var person = await Session.CreateAsync("people", new { primaryName = new { first = "Olga", surname = TestNames.Surname() } });
 
         var changes = await Session.CallAsync("get_recent_changes", new { limit = 1 });
 

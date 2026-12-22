@@ -29,6 +29,7 @@ public class GrampsApiClient
     private readonly GrampsAuthTokenProvider _tokenProvider;
     private readonly MutationGate _mutationGate;
     private readonly GrampsTypeVocabularies _typeVocabularies;
+    private readonly GrampsServerVersion? _serverVersion;
     private readonly GrampsMetadataCache _metadataCache;
     private string? _accessToken;
 
@@ -44,6 +45,7 @@ public class GrampsApiClient
         GrampsAuthTokenProvider tokenProvider,
         MutationGate? mutationGate = null,
         GrampsTypeVocabularies? typeVocabularies = null,
+        GrampsServerVersion? serverVersion = null,
         GrampsMetadataCache? metadataCache = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -52,6 +54,7 @@ public class GrampsApiClient
         _tokenProvider = tokenProvider ?? throw new ArgumentNullException(nameof(tokenProvider));
         _mutationGate = mutationGate ?? MutationGate.Disabled;
         _typeVocabularies = typeVocabularies ?? new GrampsTypeVocabularies();
+        _serverVersion = serverVersion;
         _metadataCache = metadataCache ?? new GrampsMetadataCache();
 
         // Set base address without /api suffix; it's added per endpoint
@@ -177,12 +180,13 @@ public class GrampsApiClient
         {
             string? accessToken = null;
             using var response = await SendAuthorizedAsync(
-                () => new HttpRequestMessage(HttpMethod.Get, "/api/metadata/"),
+                () => new HttpRequestMessage(HttpMethod.Get, GrampsServerVersion.MetadataPath),
                 request =>
                 {
                     accessToken = request.Headers.Authorization?.Parameter;
                     return SendWithLoggingAsync(request);
-                });
+                },
+                checkServerVersion: false);
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
                 throw new GrampsApiException(response.StatusCode, body);
@@ -205,7 +209,7 @@ public class GrampsApiClient
             return original with { ETag = null };
 
         // Before API 3.26, GET hashes the rendered JSON but PUT compares the internal Gramps object.
-        var version = GrampsApiClientExtensions.ParseVersion(await ReadServerVersionAsync());
+        var version = await ReadServerVersionAsync() is { } apiVersion ? GrampsServerVersion.Parse(apiVersion) : null;
         return version is not null && version < new Version(3, 26)
             ? original with { ETag = null }
             : original with { ETag = WithoutContentCoding(tag) };
@@ -390,7 +394,7 @@ public class GrampsApiClient
             return request;
         }
 
-        var conflict = $"Update conflict for {path}. Read the current record with get_object and review the edit before retrying.";
+        var conflict = $"Update conflict for {path}. Read the current record with get_records and review the edit before retrying.";
         try
         {
             using var response = await SendAuthorizedAsync(CreateRequest, request => _mutationGate.RunAsync(async () =>
@@ -402,7 +406,7 @@ public class GrampsApiClient
                     if (snapshot.Body != current && !JsonNode.DeepEquals(JsonNode.Parse(snapshot.Body), JsonNode.Parse(current)))
                         throw new GrampsApiException(HttpStatusCode.Conflict, "", conflict);
                 }
-                return await SendWithLoggingAsync(request);
+                return await SendWriteAsync(() => SendWithLoggingAsync(request));
             }));
             var responseBody = await response.Content.ReadAsStringAsync();
             if (response.StatusCode == HttpStatusCode.PreconditionFailed && original?.ETag is not null)
@@ -546,13 +550,19 @@ public class GrampsApiClient
     /// <summary>
     /// Sends a request built by <paramref name="createRequest"/> with the cached access token. When the
     /// API rejects the token, e.g. after the server's SECRET_KEY changed, replaces it and sends a new
-    /// request once; see <see cref="GrampsAuthTokenProvider.IsRejectedAccessTokenAsync"/>.
+    /// request once; see <see cref="GrampsAuthTokenProvider.IsRejectedAccessTokenAsync"/>. The first
+    /// request of the process first checks the server's version; see <see cref="GrampsServerVersion"/>.
     /// </summary>
     private async Task<HttpResponseMessage> SendAuthorizedAsync(
         Func<HttpRequestMessage> createRequest,
         Func<HttpRequestMessage, Task<HttpResponseMessage>> send,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool checkServerVersion = true)
     {
+        // The version check reads the metadata cached for the access token, which the write tree check shares.
+        if (checkServerVersion && _serverVersion is not null)
+            await _serverVersion.EnsureSupportedAsync(ReadMetadataAsync);
+
         await EnsureAuthenticatedAsync(cancellationToken);
         var token = _accessToken!;
         var response = await send(WithBearer(createRequest(), token));
@@ -600,10 +610,30 @@ public class GrampsApiClient
     }
 
     private Task<HttpResponseMessage> SendMutationAsync(HttpRequestMessage request) =>
-        _mutationGate.RunAsync(() => SendWithLoggingAsync(request));
+        _mutationGate.RunAsync(() => SendWriteAsync(() => SendWithLoggingAsync(request)));
 
     private Task<HttpResponseMessage> SendUploadMutationAsync(HttpRequestMessage request) =>
-        _mutationGate.RunAsync(() => SendUploadWithLoggingAsync(request));
+        _mutationGate.RunAsync(() => SendWriteAsync(() => SendUploadWithLoggingAsync(request)));
+
+    /// <summary>
+    /// Sends a write, reporting a lost answer as a <see cref="GrampsApiException"/> that says whether the change
+    /// may have been saved. Wraps the write alone: an error before it, such as in authentication, saved nothing.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWriteAsync(Func<Task<HttpResponseMessage>> send)
+    {
+        try
+        {
+            return await send();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw GrampsApiException.FromMutationTransportError(ex);
+        }
+        catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+        {
+            throw GrampsApiException.FromMutationTimeout(_httpClient.Timeout);
+        }
+    }
 
     private static void ThrowIfMutationFailed(HttpResponseMessage response, string body)
     {

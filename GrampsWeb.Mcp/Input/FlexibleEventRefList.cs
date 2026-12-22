@@ -8,8 +8,8 @@ namespace GrampsWeb.Mcp.Input;
 public sealed class FlexibleEventRefList
 {
     public const string DescriptionHint =
-        "Event references (handles, not Gramps IDs): JSON array of {ref, role}, strings \"HANDLE::Role\" (default role: Primary on a person, Family on a family), " +
-        "comma/pipe/newline-separated, or a single handle. " +
+        "Event references (handles or Gramps IDs): JSON array of {ref, role}, strings \"HANDLE::Role\" (default role: Primary on a person, Family on a family), " +
+        "comma/pipe/newline-separated, or a single handle or ID. " +
         "A role must be a standard Gramps role or a custom one the tree already uses; anything else is rejected with suggestions. " +
         "An object may carry \"attributes\" of this one participant's part, such as the age a register gives: " +
         "{\"ref\":\"…\",\"role\":\"Primary\",\"attributes\":[\"Age: 65\"]}, in the forms of the attributes argument; " +
@@ -22,8 +22,8 @@ public sealed class FlexibleEventRefList
     public const string UpdateHint =
         "A link given without attributes, citation_list or note_list keeps the stored ones. In replace mode each of them " +
         "a link carries replaces its stored list ([] removes it; an attribute with the same type and value keeps its " +
-        "citations and notes); in add mode an event already linked keeps its link and gains the attributes, citations " +
-        "and notes it lacks.";
+        "citations and notes); in add mode an event already linked takes the role given and gains the attributes, " +
+        "citations and notes it lacks, and a bare handle leaves it as it is.";
 
     public required EventRefRequest[] Items { get; init; }
 

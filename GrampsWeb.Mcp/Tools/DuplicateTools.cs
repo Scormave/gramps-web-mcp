@@ -12,7 +12,7 @@ namespace GrampsWeb.Mcp.Tools;
 /// <summary>
 /// MCP tool that looks for people entered twice in the tree. It reads candidates with their profiles,
 /// pairs the people where the first word of one's given name is a word of the other's, and compares each pair with
-/// the rule of the create tools' duplicate check (<see cref="DuplicatePeople.Compare"/>); spouses and ancestors are
+/// the rule of create_records' duplicate check (<see cref="DuplicatePeople.Compare"/>); spouses and ancestors are
 /// left out.
 /// </summary>
 [McpServerToolType]
@@ -43,12 +43,12 @@ public static class DuplicateTools
         "and reads the requested person separately, even beyond that limit, " +
         "so a tree of a few thousand people takes 10 to 20 seconds. Returns how many people were compared and the " +
         "pairs, possible duplicates first and then by how close the births are, numbered across pages; each person " +
-        "with Gramps ID, handle, birth, death and parents. Nothing changes: compare a pair with get_object, and merge " +
-        "it with merge_objects only after the user confirmed they are one person. create_person and create_records " +
-        "run the same check on the people they create; to find one name, use search.")]
+        "with Gramps ID, handle, birth, death and parents. Nothing changes: compare a pair with get_records, and merge " +
+        "it with merge_records only after the user confirmed they are one person. create_records runs the same " +
+        "check on the people it creates; to find one name, use search.")]
     public static Task<string> FindDuplicates(
         [Description("Only pairs with this person. " + ToolDescriptionFragments.HandleDiscovery)]
-        string? personHandle = null,
+        string? person = null,
         [Description("Only pairs where one of the people has this surname, in any spelling or form: Kowalski also " +
                      "finds Kowalska and Kowalski in Cyrillic letters, and Novák also finds Nováková.")]
         string? surname = null,
@@ -57,7 +57,7 @@ public static class DuplicateTools
         [Description("How many pairs to skip, to show the next ones (default 0).")]
         int offset = 0,
         GrampsApiClient client = null!) =>
-        FindDuplicatesAsync(personHandle, surname, limit, offset, client);
+        FindDuplicatesAsync(person, surname, limit, offset, client);
 
     internal static async Task<string> FindDuplicatesAsync(
         string? personHandle, string? surname, int limit, int offset, GrampsApiClient client)
@@ -76,7 +76,7 @@ public static class DuplicateTools
                 var identifier = personHandle.Trim();
                 handle = await HandleResolver.ResolveToHandleAsync(identifier, client, "people");
                 person = await client.GetOrNullIfNotFoundAsync<GrampsPerson>(
-                    $"/api/people/{Uri.EscapeDataString(handle)}?keys={ScanKeys}&profile=self")
+                    $"/api/people/{Uri.EscapeDataString(handle)}?keys={ScanKeys}&profile=self&{GrampsNameFormat.Query}")
                     ?? throw McpToolErrors.ValidationError(NotFoundHelper.NotFoundMessage("Person", identifier));
             }
 
@@ -102,7 +102,7 @@ public static class DuplicateTools
         for (var page = 1; people.Count < MaxPeople; page++)
         {
             var result = await client.GetPagedListAsync<GrampsPerson>(
-                $"/api/people/?keys={ScanKeys}&profile=self&page={page}&pagesize={PageSize}");
+                $"/api/people/?keys={ScanKeys}&profile=self&{GrampsNameFormat.Query}&page={page}&pagesize={PageSize}");
             var objects = result.Objects ?? [];
             total = Math.Max(total, result.Total);
             // An edit between two pages can shift a person onto the next one.
@@ -297,13 +297,13 @@ public static class DuplicateTools
         var first = shown[0];
         sb.AppendLine();
         sb.AppendLine("Next steps:");
-        sb.AppendLine($"  • Compare a pair: get_object(objectType: \"person\", identifier: \"{Identifier(first.First)}\", " +
-                      $"extended: true), and the same for \"{Identifier(first.Second)}\".");
-        sb.AppendLine("  • One person, once the user confirmed it: merge_objects(objectType: \"person\", " +
-                      "keepHandle: \"<the record to keep>\", duplicateHandle: \"<the other>\").");
+        sb.AppendLine("  • Compare a pair: get_records(objectType: \"person\", " +
+                      $"identifiers: [\"{Identifier(first.First)}\", \"{Identifier(first.Second)}\"], extended: true).");
+        sb.AppendLine("  • One person, once the user confirmed it: merge_records(objectType: \"person\", " +
+                      "keep: \"<the record to keep>\", duplicate: \"<the other>\").");
         if (offset + shown.Count < scan.Pairs.Count)
         {
-            var filters = (person == null ? "" : $"personHandle: \"{Identifier(person)}\", ") +
+            var filters = (person == null ? "" : $"person: \"{Identifier(person)}\", ") +
                           (surname == null ? "" : $"surname: \"{surname}\", ");
             sb.AppendLine($"  • More pairs: find_duplicates({filters}offset: {offset + shown.Count}).");
         }

@@ -357,12 +357,6 @@ internal static class PersonNameMatching
     private static bool EndsWithAny(string text, params string[] endings) =>
         endings.Any(e => text.EndsWith(e, StringComparison.Ordinal));
 
-    /// <summary>Whether a surname's origin is a patronymic or matronymic, by name or Gramps' number.</summary>
-    private static bool IsParentName(string? originType, bool patronymicOnly = false) =>
-        originType?.Trim() is { } origin
-        && (origin.Equals("Patronymic", StringComparison.OrdinalIgnoreCase) || origin == "5"
-            || !patronymicOnly && (origin.Equals("Matronymic", StringComparison.OrdinalIgnoreCase) || origin == "6"));
-
     /// <summary>
     /// The keys of a person's names the duplicate check compares, over all names; <paramref name="FirstGiven"/>
     /// holds the keys of the first word of each given name.
@@ -411,9 +405,9 @@ internal static class PersonNameMatching
             {
                 if (string.IsNullOrWhiteSpace(surname))
                     continue;
-                if (IsParentName(originType, patronymicOnly: true))
+                if (GrampsSurname.IsParentName(originType, patronymicOnly: true))
                     roots.UnionWith(PatronymicRoots(surname));
-                else if (!IsParentName(originType))
+                else if (!GrampsSurname.IsParentName(originType))
                     stems.UnionWith(SurnameStems(surname));
             }
         }

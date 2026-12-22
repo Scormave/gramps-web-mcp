@@ -21,7 +21,7 @@ public static class EventParticipantsFormatter
         GrampsApiClient client, IEnumerable<string?> eventHandles, string? personHandle)
     {
         var events = await client.GetByHandlesAsync<GrampsEvent>(
-            "events", eventHandles, e => e.Handle, query: "profile=participants");
+            "events", eventHandles, e => e.Handle, query: "profile=participants&" + GrampsNameFormat.Query);
         var others = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (handle, evt) in events)
         {

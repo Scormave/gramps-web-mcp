@@ -26,7 +26,7 @@ public sealed class AuthenticationTests(GrampsWebFixture gramps)
         await using var session = await gramps.StartSessionAsync(
             gramps.Config with { Password = "", RefreshToken = gramps.RefreshToken });
 
-        var found = await session.CallAsync("get_object", new { identifier = "I9999" });
+        var found = await session.CallAsync("get_records", new { identifiers = new[] { "I9999" } });
 
         Assert.Contains("Person not found", found);
         Assert.Equal(["/api/token/refresh/"], session.TokenRequests.Paths);
@@ -66,7 +66,7 @@ public sealed class AuthenticationTests(GrampsWebFixture gramps)
     {
         await using var session = await StartWithRejectedTokenAsync(kind);
 
-        var person = await session.CreateAsync("create_person", new { primaryName = new { first = "Ivan", surname = TestNames.Surname() } });
+        var person = await session.CreateAsync("people", new { primaryName = new { first = "Ivan", surname = TestNames.Surname() } });
 
         Assert.Equal("created", person.Action);
         Assert.Equal(["/api/token/", "/api/token/refresh/"], session.TokenRequests.Paths);
@@ -92,7 +92,7 @@ public sealed class AuthenticationTests(GrampsWebFixture gramps)
         var api = gramps.Session.GrampsApi;
         var before = await api.GetAsync<JsonElement[]>("/api/notes/?keys=handle");
         var text = TestNames.Unique("TreeCheck");
-        var rejected = await wrongTree.CallToolAsync("create_note", new { text });
+        var rejected = await wrongTree.CallToolAsync("create_records", new { notes = new[] { new { key = "note", text } } });
         var after = await api.GetAsync<JsonElement[]>("/api/notes/?keys=handle");
         Assert.Equal(before.Length, after.Length);
         Assert.True(rejected.IsError, McpSession.TextOf(rejected));
@@ -101,12 +101,12 @@ public sealed class AuthenticationTests(GrampsWebFixture gramps)
         using var unhealthy = await wrongTree.Http.GetAsync("/health");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unhealthy.StatusCode);
 
-        var note = await gramps.Session.CreateAsync("create_note", new { text });
-        var updateError = await wrongTree.CallErrorAsync("update_note", new { handle = note.Handle, appendText = "Wrong tree edit" });
+        var note = await gramps.Session.CreateAsync("notes", new { text });
+        var updateError = await wrongTree.CallErrorAsync("update_note", new { identifier = note.Handle, appendText = "Wrong tree edit" });
         Assert.Contains(gramps.TreeId, updateError);
         var saved = await api.GetAsync<GrampsNote>($"/api/notes/{note.Handle}");
         Assert.Equal(text, saved.Text);
-        var read = await wrongTree.CallAsync("get_object", new { objectType = "note", identifier = note.Handle });
+        var read = await wrongTree.CallAsync("get_records", new { identifiers = new[] { note.Handle }, objectType = "note" });
         Assert.Contains(text, read);
     }
 
@@ -117,12 +117,13 @@ public sealed class AuthenticationTests(GrampsWebFixture gramps)
 
         var tools = (await session.Client.ListToolsAsync()).Select(tool => tool.Name).ToArray();
 
-        Assert.Contains("get_object", tools);
-        Assert.Contains("read_media", tools);
+        Assert.Contains("get_records", tools);
+        Assert.Contains("get_media_image", tools);
         Assert.DoesNotContain(tools, name => name.StartsWith("create_", StringComparison.Ordinal)
                                              || name.StartsWith("update_", StringComparison.Ordinal)
+                                             || name.StartsWith("upload_", StringComparison.Ordinal)
                                              || name.StartsWith("delete_", StringComparison.Ordinal));
-        Assert.Contains("Person not found", await session.CallAsync("get_object", new { identifier = "I9999" }));
+        Assert.Contains("Person not found", await session.CallAsync("get_records", new { identifiers = new[] { "I9999" } }));
     }
 
     private Task<McpSession> StartWithRejectedTokenAsync(string kind)

@@ -37,9 +37,9 @@ gramps-web-mcp.sln
 │   ├── Input/              — Flexible* types (agent-friendly deserialization)
 │   ├── Logging/            — GRAMPS_LOG_LEVEL parsing, one-line console formatter
 │   ├── Models/             — Gramps entity DTOs
-│   ├── Requests/           — create/update request DTOs
+│   ├── Requests/           — request DTOs of new records
 │   ├── Prompts/            — MCP workflow prompts (add-person, research-person, …)
-│   ├── Resources/          — MCP resources (gramps://* reference data, media previews)
+│   ├── Resources/          — MCP resources (gramps://* reference data, media previews, change card HTML)
 │   ├── Serialization/      — JSON converters, wire-format adapters
 │   ├── Tools/              — MCP tool implementations (one file per domain)
 │   │   └── Parsing/        — small parsers (gender, confidence, note format)
@@ -122,11 +122,15 @@ it). Read-only mode is set only through `GRAMPS_READ_ONLY`.
   coordinate with external clients. Writes run in parallel only when this is
   `false` and `GRAMPS_MUTATION_MIN_INTERVAL_MS` is `0`; a minimum interval
   keeps the single-flight lock.
-- `GRAMPS_CONFIRMATION`: whether `delete_object`, `merge_objects` and
-  `undo_change` ask the user through MCP elicitation before they change the
-  tree. `when-supported` asks clients that advertise form elicitation and runs
-  as before elsewhere; `required` refuses the change (`action: not_confirmed`)
-  when the client cannot ask; `off` never asks. `UserConfirmation.For` reads it
+- `GRAMPS_CONFIRMATION`: how the user confirms a change. With any value but
+  `off`, a client that shows MCP Apps cards gets a
+  [change card](#change-cards) from `create_records`, `delete_records`,
+  `merge_records` and `undo_change`. Otherwise `delete_records`,
+  `merge_records` and `undo_change` ask the user through MCP elicitation before
+  they change the tree. `when-supported` asks clients that advertise form
+  elicitation and runs as before elsewhere; `required` refuses the change
+  (`action: not_confirmed`) when the client cannot ask; `off` never asks and
+  shows no card. `UserConfirmation.For` reads it
   per call from the request-scoped `McpServer`, and logs once per client whether
   it asks. A decline without content that comes back within
   `UserConfirmation.NotShownWithin` (250 ms) is `ConfirmationAnswer.NotShown`,
@@ -141,13 +145,15 @@ it). Read-only mode is set only through `GRAMPS_READ_ONLY`.
   published with the `anthropic/requiresUserInteraction` tool metadata, which
   an attribute on each tool sets. With `false`, `WithGrampsToolProfile`
   removes it from the registered tools once, when the server options are
-  built, so no `tools/list` reply carries it.
+  built, so no `tools/list` reply carries it. With `true`, the tools listed to
+  a client that shows change cards still lose it (`McpApps.WithCard`), since
+  the user confirms in the card.
 
 ### Media
 
 When media access (`GRAMPS_MEDIA_RESOURCES_ENABLED`) is disabled, `tools/list`
-omits `read_media` and `create_media`; media metadata remains available through
-`get_object`. `GRAMPS_MEDIA_ALLOWED_MIME_TYPES` is no longer read; `GrampsConfig`
+omits `get_media_image` and `upload_media`; media metadata remains available through
+`get_records`. `GRAMPS_MEDIA_ALLOWED_MIME_TYPES` is no longer read; `GrampsConfig`
 lists it as retired, and startup logs a warning when it is still set.
 
 Uploading needs media access and a source: `GRAMPS_MEDIA_UPLOAD_DIRS` for
@@ -155,7 +161,7 @@ Uploading needs media access and a source: `GRAMPS_MEDIA_UPLOAD_DIRS` for
 `GrampsConfig.MediaUploadFromFoldersEnabled` and `MediaUploadFromLinksEnabled`
 say which sources are on, `MediaUploadEnabled` whether either is, and startup
 logs why uploading is off when either setting is set without media access.
-Until then `tools/list` omits `create_media`, and `update_media` rejects
+Until then `tools/list` omits `upload_media`, and `update_media` rejects
 `filePath` and `file`.
 `GrampsConfig` expands a leading `~` or `${HOME}` in the folders, because Claude
 Desktop passes the MCPB default `${HOME}/Downloads` unexpanded until the user
@@ -163,7 +169,7 @@ saves the setting. `MediaUploadFile` resolves symbolic links before checking
 that a file lies inside a folder, then reads the resolved path, and judges the
 type from the file's first bytes (JPEG, PNG, GIF, WebP, TIFF, BMP, PDF). Gramps
 Web's `POST /api/media/` creates a record without checking for duplicates, so
-`create_media` first looks for a record with the file's MD5 checksum and reuses
+`upload_media` first looks for a record with the file's MD5 checksum and reuses
 it.
 
 `file` is `Input/FileReference`, the shape ChatGPT passes for an attached file
@@ -193,18 +199,87 @@ only at `Debug` or `Trace`, after redacting credential-like fields.
 Each file exposes a set of `[McpServerTool]` static methods grouped by Gramps
 entity type (Person, Family, Event, Place, Source, Citation, Note, Media, Tag,
 Repository) plus cross-cutting tools (Search, System, Reference, Object, Timeline,
-Record batch, Undo). Each write tool changes one record, except two that work on
-one Gramps transaction: `create_records` sends many new records to
-`POST /api/objects/` and `undo_change` reverts one transaction of the edit
-history, both applied by Gramps Web all or nothing. Multi-step workflows live
+Record batch, Undo, Change card). Most write tools change one record.
+`create_records` sends many new records to `POST /api/objects/` in one Gramps
+transaction, `delete_records` deletes up to 50 records in one transaction per
+record type, and `undo_change` reverts one transaction of the edit history;
+Gramps Web applies each transaction all or nothing. Multi-step workflows live
 in the MCP prompts and next-step hints.
 
-`RecordBatchTools.cs` builds each record with the checks of its create tool:
+`RecordBatchTools.cs` builds each record with the checks of its update tool:
 the `Build*RequestAsync` methods of `PersonTools`, `EventTools`, … turn the
-arguments into the request body that both the single create tool and
-`create_records` send. `create_records` then gives every record a new handle,
+record's fields into its request body. `create_records` then gives every
+record a new handle,
 replaces each `"#key"` with the handle of the record it names, and posts the
 whole array.
+
+#### Change cards
+
+`create_records`, `delete_records`, `merge_records` and `undo_change`
+(`McpApps.CardTools`) show their change in an MCP Apps card when
+`McpApps.ShowsCards` says so: the client declares the `io.modelcontextprotocol/ui`
+extension with the `text/html;profile=mcp-app` MIME type, and
+`GRAMPS_CONFIRMATION` is not `off`. `McpApps.CapabilitiesOf` reads the
+capabilities from the request's `_meta` under protocol 2026-07-28, which is
+all stateless HTTP has, and otherwise from `initialize`. Each tool then checks
+its arguments and prepares the change as usual, but sends nothing to Gramps
+Web (`undo_change` with `dryRun` replies as before).
+`ChangeCardTools.PendingResult` stores the `PendingChange` in `PendingChanges`
+and replies with `action: pending` in the text, structured content for the
+card, and the change's token in the result's `_meta`, which the card reads and
+the model does not see. `RecordCard` describes the records the card shows, and
+`RecordChoices` what the user may untick and correct in the card of
+`create_records`.
+
+`PendingChanges` keeps up to 50 changes in memory for 30 minutes, under
+128-bit random tokens that work once and are not tied to an MCP session, since
+some clients open one per call. `confirm_change` (`ChangeCardTools.cs`) takes
+the token, with `skip` and `edits` (`Input/CardEdit.cs`) for `create_records`,
+and makes the change: `create_records` applies the choices, checks them and
+the new people's duplicates again and saves; the others read the records
+again and refuse when they changed while the card was open. Its structured
+content carries the card's `status` and the reply text as `message`.
+
+`PendingChanges` also remembers the replies to used tokens (`UsedToken`), the
+last 50 for 24 hours, in that process alone. A second call with the token gets
+the first reply again with `repeated: true` and the user's `skip` and `edits`.
+The card keeps its outcome in `localStorage`, which some hosts block, as Open
+WebUI does with its opaque-origin frame: there a page reload brings the card
+back with its buttons, and the repeated reply restores the choices and the
+outcome. The card posts no second chat message for it, unless its own first
+call got no answer. An `Apply` that threw is not remembered, since the change
+may or may not have been made.
+
+`PendingChanges` is a singleton service. Over stdio, a client may start
+several copies of the server for one configured entry: Claude Desktop runs one
+for the chat and another for the cards it shows, so the card's
+`confirm_change` reaches a process whose memory lacks the token. There,
+`AddPendingChangeShare` registers `PendingChangeShare`, and each change with a
+`PendingChange.Fingerprint` also goes to a file in the user's cache directory
+(`0700`, files `0600`), named by the SHA-256 of the token and holding the
+tool, the arguments of its call, the SHA-256 of the fingerprint and the
+expiry, scoped to the Gramps Web URL, tree and user. A `PendingChange` holds
+closures and cannot be written down, so the copy that gets an unknown token
+reads the file and calls the tool again through the server's tool collection,
+inside `CardPreparation`: `McpApps.ShowsCards` answers yes whatever the client,
+and `PendingResult` hands the change over instead of keeping it. The change is
+kept and made only when its fingerprint matches, the text each tool builds
+from what it read: the records to save with their random handles replaced by
+their places, the records to delete with their change times and backlinks,
+both records to merge with their change times and the merge request, or the
+transaction to undo with its conflicts. Taking a change in any copy renames
+its file first, so at most one copy makes it; a copy whose file is gone
+forgets the change. Over HTTP one process serves every session and nothing is
+written. The card, when its own call answers `gone`, falls back to the chat
+message, which reaches the model's copy.
+
+The card is `Resources/ChangeCard.html`, embedded in the assembly and served
+as the resource `ui://gramps/change-card/<hash>`, where the hash is the first
+12 hex digits of the HTML's SHA-256, so a changed card gets a new URI that
+hosts have not cached. It holds no data of its own: it renders the structured
+content of the tool result and talks to the host over the MCP Apps
+`postMessage` protocol, calling `confirm_change` where the host lets cards
+call tools and otherwise posting a chat message with the token.
 
 Tools are the **public API surface** of the MCP server.  They:
 - validate input parameters (with server-side type validation via `TypeCache`)
@@ -225,20 +300,23 @@ adds the call-tool filters for argument checks and read scopes, and a
 `tools/list` filter that publishes only tools enabled by the current
 configuration:
 read-only mode removes write tools, disabled media access removes
-`read_media` and `create_media`, and no upload folder or upload host
-removes `create_media`. The filter also lists only the upload sources the
-configuration allows on `create_media` and `update_media`: without upload hosts
+`get_media_image` and `upload_media`, and no upload folder or upload host
+removes `upload_media`. The filter also lists only the upload sources the
+configuration allows on `upload_media` and `update_media`: without upload hosts
 it drops `file` and `openai/fileParams`, and without upload folders it drops
-`filePath` and makes `file` required on `create_media`. Hidden tools and
+`filePath` and makes `file` required on `upload_media`. It publishes
+`confirm_change` only to clients that show change cards, and to those
+`McpApps.WithCard` adds the card's URI to the `_meta` of the four card tools,
+as `ui.resourceUri` and the flat `ui/resourceUri` older hosts read. Hidden tools and
 arguments remain registered so direct calls still receive the normal read-only
 or configuration error.
 
 `Program.cs` sets `McpServerOptions.ServerInstructions` from
 `Hosting/GrampsServerInstructions.cs` in both transports. The instructions
 tell the client how the tools fit together and follow the same profile: no
-write guidance in read-only mode, no `read_media` while media access is
-disabled, and no `create_media` without both media access and an upload
-folder or upload host; the `create_media` line names only the sources allowed.
+write guidance in read-only mode, no `get_media_image` while media access is
+disabled, and no `upload_media` without both media access and an upload
+folder or upload host; the `upload_media` line names only the sources allowed.
 
 ### 1b. Resources (`Resources/`)
 
@@ -247,8 +325,13 @@ folder or upload host; the `create_media` line names only the sources allowed.
 `gramps://name-settings`, `gramps://filter-rules` and
 `gramps://filter-rules/{objectType}`. The filter rules come from Gramps Web's
 `/api/filters/` and are formatted by `FilterRulesFormatter`; `Tools/FilterRules.cs`
-checks the `rules` argument of `list_objects` before the request and explains
+checks the `rules` argument of `list_records` before the request and explains
 the server's refusals.
+
+`WithGrampsToolProfile` also registers the change card (`change_card`, see
+[Change cards](#change-cards)) and leaves `ui://` resources out of
+`resources/list`, which is for the assistant; MCP Apps hosts read the card by
+the URI the tools name.
 
 It also exposes opt-in binary media resources:
 `gramps://media/{handle}/thumbnail/{size}` and
@@ -279,7 +362,7 @@ display those four as image content.
 
 For clients that cannot call MCP `resources/read`, the same payloads are also
 available through the `GetReference` compatibility tool in `ReferenceTools.cs`.
-Media bytes are mirrored through `read_media` for clients that consume MCP
+Media bytes are mirrored through `get_media_image` for clients that consume MCP
 tool content directly. It always returns `CallToolResult`: mode `thumbnail`
 (default) contains image content, while mode `file` contains image, audio, or
 embedded blob resource content depending on MIME type. Thumbnail size defaults
@@ -308,6 +391,14 @@ The MCP SDK discovers prompts at startup via `WithPrompts<GrampsPrompts>()`.
   replaces it through `GrampsAuthTokenProvider` and sends the request once
   more. Gramps Web checks the token before the endpoint runs, so writes are
   retried too; Gramps Web's own HTTP 422 validation errors are not
+- a minimum server version: before its first request in the process the
+  client reads `/api/metadata/` through the singleton `GrampsServerVersion`
+  and refuses a server older than Gramps Web API 3.23 with
+  `UnsupportedGrampsServerException`, which the call-tool filter returns as
+  the tool's error. A supported version, or a server that reports none, is
+  kept. A failed read lets the request through, so the request reports the
+  server's error itself; it and an older version are read again on the next
+  request, so updating Gramps Web needs no restart
 - typed GET plus mutation POST/PUT/DELETE with `System.Text.Json`
 - mutation response parsing in `PostMutationAsync`, which reads the new
   handle and Gramps ID from Gramps' change-array response through
@@ -321,6 +412,10 @@ The MCP SDK discovers prompts at startup via `WithPrompts<GrampsPrompts>()`.
   or MCP replicas.
 - retryable mapping of SQLite `database is locked` (HTTP 500/503) and upstream
   429 onto clear mutation error messages
+- `GrampsApiException.OutcomeUnknown` on a mutation answered with another 5xx,
+  or sent without an answer (a lost connection, the 30-second timeout): the
+  change may be saved all the same. It is not set when connecting failed, or
+  for an error before the write, such as in authentication
 - request/response logging with sensitive field redaction
 - paged list support (`GetPagedListAsync<T>`)
 - binary GET support for media tools and resources, with payload-free logging,
@@ -398,7 +493,7 @@ line is built from the hit alone when its handle matches and it contains the
 fields that entity needs. Missing, partial, or incompatible objects are read
 again in one `GetByHandlesAsync` batch per type with the same profile; a hit
 the batch does not return is shown with "(error loading details)".
-`list_objects` requests the same profile for people, families, events, and
+`list_records` requests the same profile for people, families, events, and
 citations and formats rows with the same code. Result order follows the hits.
 
 ### 3. Models (`Models/`)
@@ -428,7 +523,7 @@ writes empty collections, so `PutMutationAsync` can clear a list.
 
 `Flexible*` wrapper types let agents pass arguments in multiple formats:
 - `FlexibleHandleList`: JSON array, single string, comma-separated, `{ref}` objects
-- `FlexibleMediaLinkList`: the same, plus `{ref, region}` objects for part of an image
+- `FlexibleMediaLinkList`: the same, plus `{ref, region, attributes, citation_list, note_list}` objects for part of an image and the link's own attributes, citations and notes
 - `FlexibleGrampsName`: full JSON or shorthand string notation
 - `FlexibleAttributeList`: objects or `"Type: Value"` strings
 - etc.
@@ -438,9 +533,9 @@ model type and an `implicit operator` cast.
 
 ### 6. Requests (`Requests/`)
 
-DTOs for POST/PUT operations.  Mirror the Gramps Web JSON schema with
-`_class`, optional `handle`/`gramps_id`/`change`, and snake_case naming.
-`GrampsRequestMapping` maps tool input to create request DTOs. Update tools
+DTOs for the new records `create_records` posts.  Mirror the Gramps Web JSON
+schema with `_class`, optional `handle`/`gramps_id`/`change`, and snake_case
+naming. `GrampsRequestMapping` maps tool input to these DTOs. Update tools
 do not use them for the whole body: `GrampsObjectPatch` (in `Tools/`) GETs
 the stored JSON, changes only the supplied fields and PUTs it back, because
 Gramps Web replaces the whole object on `PUT`.
@@ -455,7 +550,7 @@ Convert models into human-readable text for MCP tool responses.  Strategy:
 - indented JSON fallback for dynamic payloads (`JsonResponseFormatter`)
 - `ResponseEnvelope` adds machine-readable YAML-like headers with type,
   handle, gramps_id, and action metadata to tool responses, plus suggested
-  next-step hints for create operations; place tools add the stored type,
+  next-step hints after an upload; `update_place` adds the stored type,
   coordinates and enclosing places, so an argument the client dropped shows
   as a value that was not set
 
@@ -482,6 +577,8 @@ GrampsApiException          →  McpToolErrors.ToMcpException()  →  McpExcepti
 (HTTP errors from API)         (catch in each tool method)        (isError=true in MCP)
 SQLite lock / HTTP 429         rewritten retryable message         same isError path
 on mutations
+Write without a clear          OutcomeUnknown: the hint to check  same isError path
+answer (5xx, timeout)          get_recent_changes is added
 
 Validation errors           →  McpToolErrors.ValidationError() →  McpException
 (bad input from agent)
@@ -503,7 +600,8 @@ missing required argument, or a value of the wrong type returns the tool's param
 The same filter turns a JSON number sent for a string parameter into its text before binding,
 so a year-only date such as `1877` works without quotes. An `update_*` call with no field to
 change besides `handle` and `linkMode` is refused, since clients drop unknown arguments before
-the server sees them and the update would otherwise save the record unchanged.
+the server sees them and the update would otherwise save the record unchanged. Empty link lists
+count as no field unless `linkMode` is `replace`, the only mode in which `[]` clears a list.
 An argument converter that knows what is wrong with a value, such as an unknown field in a name
 object, throws `JsonInputException`; the filter returns its message and where the value is
 (`At attributes.`, `At people[0].primaryName.` in `create_records`). The SDK binds each argument

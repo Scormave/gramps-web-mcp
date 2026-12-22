@@ -12,15 +12,15 @@ public sealed class ConcurrentUpdateTests(GrampsWebFixture gramps)
     public async Task UpdateNote_RejectsAStaleAppendFromAnotherServer()
     {
         var other = gramps.Session;
-        var note = await other.CreateAsync("create_note", new { text = "Initial finding" });
+        var note = await other.CreateAsync("notes", new { text = "Initial finding" });
         var pause = new PauseAfterRead($"/api/notes/{note.Handle}");
         await using var first = await McpSession.StartAsync(gramps.Config, apiHandler: () => pause);
 
-        var pending = first.CallToolAsync("update_note", new { handle = note.Handle, appendText = "First edit" });
+        var pending = first.CallToolAsync("update_note", new { identifier = note.Handle, appendText = "First edit" });
         try
         {
             await pause.Read.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            await other.CallAsync("update_note", new { handle = note.Handle, appendText = "Second edit" });
+            await other.CallAsync("update_note", new { identifier = note.Handle, appendText = "Second edit" });
         }
         finally
         {
@@ -28,11 +28,11 @@ public sealed class ConcurrentUpdateTests(GrampsWebFixture gramps)
         }
 
         var reply = await pending;
-        var stored = await other.CallAsync("get_object", new { objectType = "note", identifier = note.Handle });
+        var stored = await other.CallAsync("get_records", new { identifiers = new[] { note.Handle }, objectType = "note" });
         Assert.Contains("Second edit", stored);
         Assert.DoesNotContain("First edit", stored);
         Assert.True(reply.IsError, McpSession.TextOf(reply));
-        Assert.Contains("get_object", McpSession.TextOf(reply));
+        Assert.Contains("get_records", McpSession.TextOf(reply));
         if (gramps.ApiVersion >= new Version(3, 26))
         {
             Assert.Equal(1, pause.PutCount);
@@ -44,8 +44,8 @@ public sealed class ConcurrentUpdateTests(GrampsWebFixture gramps)
             Assert.Equal(0, pause.PutCount);
 
         // An explicit retry reads the new version and appends to the second client's edit.
-        await first.CallAsync("update_note", new { handle = note.Handle, appendText = "First edit" });
-        var retried = await other.CallAsync("get_object", new { objectType = "note", identifier = note.Handle });
+        await first.CallAsync("update_note", new { identifier = note.Handle, appendText = "First edit" });
+        var retried = await other.CallAsync("get_records", new { identifiers = new[] { note.Handle }, objectType = "note" });
         Assert.Contains("Initial finding\nSecond edit\nFirst edit", retried.ReplaceLineEndings("\n"));
     }
 
@@ -54,21 +54,21 @@ public sealed class ConcurrentUpdateTests(GrampsWebFixture gramps)
     {
         var other = gramps.Session;
         var surname = TestNames.Surname();
-        var father = await other.CreateAsync("create_person", new { primaryName = new { first = "Ivan", surname }, gender = "male" });
+        var father = await other.CreateAsync("people", new { primaryName = new { first = "Ivan", surname }, gender = "male" });
         // Gramps Web compresses a response from 500 bytes; a family with only a father is shorter.
-        var family = await other.CreateAsync("create_family", new
+        var family = await other.CreateAsync("families", new
         {
             fatherHandle = father.Handle,
-            attributes = new[] { new { type = "Description", value = new string('x', 500) } }
+            attributes = new[] { "Description: " + new string('x', 500) }
         });
         var proxy = new CompressingProxy();
         await using var session = await McpSession.StartAsync(gramps.Config, apiHandler: () => proxy);
 
-        await session.CallAsync("update_person", new { handle = father.Handle, gender = "unknown" });
-        await session.CallAsync("update_family", new { handle = family.Handle, relationshipType = "Married" });
+        await session.CallAsync("update_person", new { identifier = father.Handle, gender = "unknown" });
+        await session.CallAsync("update_family", new { identifier = family.Handle, relationshipType = "Married" });
 
-        Assert.Contains("Gender:    Unknown", await other.CallAsync("get_object", new { identifier = father.GrampsId }));
-        Assert.Contains("Married", await other.CallAsync("get_object", new { identifier = family.GrampsId }));
+        Assert.Contains("Gender:    Unknown", await other.CallAsync("get_records", new { identifiers = new[] { father.GrampsId } }));
+        Assert.Contains("Married", await other.CallAsync("get_records", new { identifiers = new[] { family.GrampsId } }));
         if (gramps.ApiVersion >= new Version(3, 26))
         {
             // The reads were compressed, so their tags carried the coding; the saves sent the bare hash.

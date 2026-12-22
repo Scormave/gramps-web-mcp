@@ -19,6 +19,8 @@ public static class SourceFormatter
                 ("repositories", source.RepositoryRefList?.Select(r => r.Ref ?? "")),
                 ("notes", source.NoteList),
                 ("media", GrampsMediaRef.ToHandleStrings(source.MediaList)),
+                ("citations", GrampsMediaRef.CitationHandles(source.MediaList)),
+                ("notes", GrampsMediaRef.NoteHandles(source.MediaList)),
                 ("tags", source.TagList),
             ],
             backlinks);

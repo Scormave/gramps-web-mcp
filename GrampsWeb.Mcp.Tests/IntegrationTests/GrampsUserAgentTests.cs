@@ -52,9 +52,10 @@ public class GrampsUserAgentTests
         {
             ("POST", "/api/token/"),
             ("POST", "/api/token/refresh/"),
-            ("GET", "/api/people/"),
-            // The tree check reads metadata once per access token.
+            // The first request reads metadata once: the version check and the
+            // tree check before writes share it for this access token.
             ("GET", "/api/metadata/"),
+            ("GET", "/api/people/"),
             ("POST", "/api/people/"),
             ("PUT", "/api/people/handle"),
             ("DELETE", "/api/people/handle"),

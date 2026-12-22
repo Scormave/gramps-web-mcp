@@ -24,11 +24,8 @@ public partial class ToolSurfaceDocumentationTests
         "README.md", "GrampsWeb.Mcp/docs/README.md", CatalogPath, "mcpb/manifest.template.json", "site/index.html"
     ];
 
-    /// <summary>
-    /// Names in the catalog that are not tools: the media tools 2.0 replaced, named in the migration note, and
-    /// the reply header field of undo_change.
-    /// </summary>
-    private static readonly string[] CatalogNonTools = ["get_media_file", "get_media_thumbnail", "undo_transaction"];
+    /// <summary>Names in the catalog that are not tools: the reply header field of undo_change.</summary>
+    private static readonly string[] CatalogNonTools = ["undo_transaction"];
 
     private static readonly Dictionary<string, int> NumberWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -47,7 +44,7 @@ public partial class ToolSurfaceDocumentationTests
 
     /// <summary>
     /// Every registered tool has a catalog heading under its method name, every heading is a registered tool, and
-    /// the heading's letter matches the annotations: R read-only, C create (not destructive), D delete_object,
+    /// the heading's letter matches the annotations: R read-only, C create (not destructive), D delete_records,
     /// U every other destructive tool.
     /// </summary>
     [Fact]
@@ -114,7 +111,7 @@ public partial class ToolSurfaceDocumentationTests
 
     /// <summary>
     /// The tool count summary has one row per tool class with its R, C, U and D counts, and its total row adds them
-    /// up to the full catalog published with media access and upload enabled.
+    /// up to the full catalog published with media access and upload enabled to a client that shows MCP Apps cards.
     /// </summary>
     [Fact]
     public void Catalog_Summary_Table_Matches_Annotations()
@@ -135,7 +132,8 @@ public partial class ToolSurfaceDocumentationTests
         var expectedTotal = Counts(Tools);
         Assert.True(expectedTotal.SequenceEqual(Enumerable.Range(1, 5).Select(group => int.Parse(total.Groups[group].Value))),
             $"The summary total row in {CatalogPath} should read " + string.Join(" | ", expectedTotal));
-        Assert.Equal(Available(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: true)), expectedTotal[4]);
+        Assert.Equal(Available(Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: true), cards: true),
+            expectedTotal[4]);
     }
 
     /// <summary>
@@ -221,8 +219,8 @@ public partial class ToolSurfaceDocumentationTests
     }
 
     /// <summary>
-    /// The documentation names only registered tools. The changelog and the 2.0 migration guide keep old names on
-    /// purpose and are not checked.
+    /// The documentation names only registered tools. The changelog and the migration guides keep old names on purpose
+    /// and are not checked.
     /// </summary>
     [Fact]
     public void Documentation_Names_Only_Registered_Tools()
@@ -234,7 +232,7 @@ public partial class ToolSurfaceDocumentationTests
             }
             .Concat(Directory.GetFiles(Path.Combine(Root, "GrampsWeb.Mcp", "docs"), "*.md")
                 .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
-                .Where(path => path != "GrampsWeb.Mcp/docs/MIGRATING_TO_2.md"));
+                .Where(path => path is not ("GrampsWeb.Mcp/docs/MIGRATING_TO_2.md" or "GrampsWeb.Mcp/docs/MIGRATING_TO_3.md")));
 
         var stale = files
             .SelectMany(file => UnknownToolNames(ReadText(file), file == CatalogPath ? CatalogNonTools : [])
@@ -307,10 +305,11 @@ public partial class ToolSurfaceDocumentationTests
         return [.. new[] { "R", "C", "U", "D" }.Select(letter => letters.Count(l => l == letter)), letters.Count];
     }
 
-    private static int Available(GrampsConfig config) => AvailableNames(config).Count;
+    private static int Available(GrampsConfig config, bool cards = false) => AvailableNames(config, cards).Count;
 
-    private static HashSet<string> AvailableNames(GrampsConfig config) =>
-        McpToolProfileExtensions.KeepAvailableTools(new ListToolsResult { Tools = Tools.Select(tool => tool.Tool).ToList() }, config)
+    private static HashSet<string> AvailableNames(GrampsConfig config, bool cards = false) =>
+        McpToolProfileExtensions.KeepAvailableTools(
+                new ListToolsResult { Tools = Tools.Select(tool => tool.Tool).ToList() }, config, cards)
             .Tools.Select(tool => tool.Name)
             .ToHashSet();
 
@@ -404,6 +403,6 @@ public partial class ToolSurfaceDocumentationTests
     [GeneratedRegex(@"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:guided |MCP )*prompts\b", RegexOptions.IgnoreCase)]
     private static partial Regex PromptCount();
 
-    [GeneratedRegex(@"\b(?:get|list|read|create|update|delete|undo)_[a-z]+(?:_[a-z]+)*\b")]
+    [GeneratedRegex(@"\b(?:get|list|read|create|update|delete|undo|confirm)_[a-z]+(?:_[a-z]+)*\b")]
     private static partial Regex ToolName();
 }

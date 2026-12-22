@@ -120,7 +120,7 @@ internal static class McpEndpointExtensions
     }
 
     /// <summary>
-    /// Says that the operator took the client's prompt off delete_object, merge_objects and undo_change.
+    /// Says that the operator took the client's prompt off delete_records, merge_records and undo_change.
     /// </summary>
     public static void LogUserInteractionNotRequired(this IHost host, GrampsConfig config)
     {
@@ -131,6 +131,6 @@ internal static class McpEndpointExtensions
             .GetRequiredService<ILoggerFactory>()
             .CreateLogger("GrampsWeb.Mcp.Config")
             .LogInformation(
-                "GRAMPS_REQUIRE_USER_INTERACTION=false: delete_object, merge_objects and undo_change are published without the anthropic/requiresUserInteraction metadata; the client's own permission settings decide whether to ask.");
+                "GRAMPS_REQUIRE_USER_INTERACTION=false: delete_records, merge_records and undo_change are published without the anthropic/requiresUserInteraction metadata; the client's own permission settings decide whether to ask.");
     }
 }

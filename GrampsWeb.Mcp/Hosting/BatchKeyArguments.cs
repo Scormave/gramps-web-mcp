@@ -29,7 +29,7 @@ internal static class BatchKeyArguments
 
     private static Type? ReferenceArgumentType(string toolName, string name) => name switch
     {
-        "handle" or "handle1" or "handle2" or "identifier" or "person" => typeof(string),
+        "identifier" or "person" or "person1" or "person2" or "keep" or "duplicate" => typeof(string),
         _ when name.EndsWith("Handle", StringComparison.Ordinal) => typeof(string),
         "eventRefs" => typeof(FlexibleEventRefList),
         "childRefs" => typeof(FlexibleChildRefList),
@@ -42,7 +42,7 @@ internal static class BatchKeyArguments
         "attributes" => typeof(FlexibleAttributeList),
         "addresses" => typeof(FlexibleAddressList),
         "primaryName" => typeof(FlexibleGrampsName),
-        "alternateNames" when toolName is "create_person" or "update_person" => typeof(FlexibleAlternateNameList),
+        "alternateNames" when toolName == "update_person" => typeof(FlexibleAlternateNameList),
         _ => null
     };
 

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -59,8 +60,8 @@ public class UndoToolsTests
         Assert.Contains("action: checked", result);
         Assert.Contains("conflicts: 0", result);
         Assert.Contains("Nothing was changed. Undoing transaction 5 (", result);
-        Assert.Contains("   Delete Note: [General] A new note [handle: n1]", result);
-        Assert.Contains("   Restore the earlier version of Person [handle: p1]", result);
+        Assert.Contains("   Delete Note N0001: [General] A new note [handle: n1]", result);
+        Assert.Contains("   Restore the earlier version of Person I0001 [handle: p1]", result);
         Assert.Contains("No conflicts", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("GET /api/transactions/history/?", StringComparison.Ordinal));
@@ -82,19 +83,6 @@ public class UndoToolsTests
         Assert.Equal($"POST {CheckPath}?message=Undo transaction 5: Add Note", post);
         Assert.Contains("Undid transaction 5 (2025-09-30 14:22:05 UTC — Add Note — by Jane Doe):", result);
         Assert.Contains("undo_transaction: 6", result);
-    }
-
-    [Fact]
-    public async Task DryRun_ReadsTheDescriptionFromTheNewestPage_BeforeGrampsWeb321()
-    {
-        using var handler = AddNoteEditPersonServer(withDescription: false);
-        handler.Get(HistoryRowPath, HttpStatusCode.UnprocessableEntity,
-            """{"error": {"code": 422, "message": "query: after_id: Unknown field."}}""");
-        handler.Get(NewestPagePath, """[{"id": 6, "description": "Edit Event"}, {"id": 5, "description": "Add Note"}]""");
-
-        var result = await Undo(handler, dryRun: true);
-
-        Assert.Contains("Undoing transaction 5 (2025-09-30 14:22:05 UTC — Add Note — by Jane Doe) would:", result);
     }
 
     [Fact]
@@ -128,8 +116,8 @@ public class UndoToolsTests
         Assert.Equal($"POST {CheckPath}?message=Undo transaction 5: Add Note", post);
         Assert.Contains("action: undone", result);
         Assert.Contains("undo_transaction: 6", result);
-        Assert.Contains("   Deleted Note: [General] A new note [handle: n1]", result);
-        Assert.Contains("   Restored the earlier version of Person [handle: p1]", result);
+        Assert.Contains("   Deleted Note N0001: [General] A new note [handle: n1]", result);
+        Assert.Contains("   Restored the earlier version of Person I0001 [handle: p1]", result);
         Assert.Contains("undo_change(transactionId: 6) reverts it", result);
     }
 
@@ -168,7 +156,7 @@ public class UndoToolsTests
 
         Assert.Contains("action: refused", result);
         Assert.Contains("conflicts: 1", result);
-        Assert.Contains("Note: [General] A new note [handle: n1] was changed or deleted after this transaction added it.", result);
+        Assert.Contains("Note N0001: [General] A new note [handle: n1] was changed or deleted after this transaction added it.", result);
         Assert.Contains("newest first", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
     }
@@ -211,13 +199,13 @@ public class UndoToolsTests
     public async Task Undo_RefusesToDeleteARecordOthersNowLink()
     {
         using var handler = AddNoteEditPersonServer(noteBacklinks: """{"person": ["p1", "p9"]}""");
-        handler.Get("/api/people/?handles=p1,p9&profile=self&page=1&pagesize=2",
+        handler.Get($"/api/people/?handles=p1,p9&profile=self&{GrampsNameFormat.Query}&page=1&pagesize=2",
             """[{"handle": "p9", "gramps_id": "I0009", "profile": {"handle": "p9", "name_display": "Smith, Anna"}}]""");
 
         var result = await Undo(handler);
 
         Assert.Contains("action: refused", result);
-        Assert.Contains("Note: [General] A new note [handle: n1] is now linked from Person: Smith, Anna [handle: p9], " +
+        Assert.Contains("Note N0001: [General] A new note [handle: n1] is now linked from Person I0009: Smith, Anna [handle: p9], " +
                         "which this transaction did not change", result);
         Assert.DoesNotContain("[handle: p1], which", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
@@ -231,7 +219,7 @@ public class UndoToolsTests
         var result = await Undo(handler);
 
         Assert.Contains("action: refused", result);
-        Assert.Contains("The version of Person [handle: p1] to restore links Event [handle: e1], which no longer exist", result);
+        Assert.Contains("The version of Person I0001 [handle: p1] to restore links Event [handle: e1], which no longer exist", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
     }
 
@@ -261,7 +249,7 @@ public class UndoToolsTests
 
         Assert.Contains("action: refused", result);
         Assert.Contains("Gramps Web refused to undo transaction 5", result);
-        Assert.DoesNotContain("before 3.23", result);
+        Assert.Contains("A record changed after the check: run undo_change with dryRun to see the conflicts.", result);
     }
 
     [Fact]
@@ -321,24 +309,9 @@ public class UndoToolsTests
     }
 
     [Fact]
-    public async Task Undo_OfADeletion_NeedsForceBeforeGrampsWeb323()
+    public async Task Undo_OfADeletion_RestoresTheRecord()
     {
-        using var handler = DeleteNoteServer("3.22.1");
-
-        var result = await Undo(handler);
-
-        Assert.Contains("action: refused", result);
-        Assert.Contains("conflicts: 0", result);
-        Assert.Contains("   Restore the deleted Note N0001: [", result);
-        Assert.Contains("] Born in Tver [handle: n1]", result);
-        Assert.Contains("Gramps Web 3.22.1 restores deleted records only with force=true", result);
-        Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task Undo_OfADeletion_RestoresTheRecordOnGrampsWeb323()
-    {
-        using var handler = DeleteNoteServer("3.23.0");
+        using var handler = DeleteNoteServer();
         handler.Post(CheckPath, HttpStatusCode.OK, "[]");
         handler.Get("/api/transactions/history/?page=1&pagesize=10&sort=-id",
             """[{"id": 6, "description": "Undo transaction 5: Delete Note"}]""");
@@ -348,6 +321,7 @@ public class UndoToolsTests
         Assert.Contains("action: undone", result);
         Assert.Contains("   Restored the deleted Note N0001: [", result);
         Assert.Contains("] Born in Tver [handle: n1]", result);
+        Assert.DoesNotContain(handler.Requests, r => r.StartsWith("GET /api/metadata/", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -374,7 +348,6 @@ public class UndoToolsTests
             }
             """);
         handler.Get(CheckPath, NoConflicts);
-        handler.Get("/api/metadata/", """{"gramps_webapi": {"version": "3.23.0"}}""");
 
         var result = await Undo(handler, dryRun: true);
 
@@ -382,15 +355,83 @@ public class UndoToolsTests
     }
 
     [Fact]
-    public async Task Undo_OfADeletion_ExplainsAnOldServerRefusal()
+    public async Task DryRun_OfADeletion_NamesADeletedFamilyByItsPartners()
     {
-        using var handler = DeleteNoteServer(version: null);
-        handler.Post(CheckPath, HttpStatusCode.InternalServerError, """{"error": {"code": 500, "message": "Object has changed"}}""");
+        // The father is restored with the family, so only his stored data names him; the mother is in the tree.
+        var handler = new UndoServer();
+        handler.Get($"{HistoryPath}?old=true",
+            """
+            {
+              "id": 5, "description": "Delete Family", "undo": false, "timestamp": 1759242125.5,
+              "changes": [
+                {"id": 1, "obj_class": "Family", "trans_type": 2, "obj_handle": "f1", "ref_handle": null,
+                 "old_data": {"_class": "Family", "handle": "f1", "gramps_id": "F0001",
+                              "father_handle": "p1", "mother_handle": "p2",
+                              "type": {"_class": "FamilyRelType", "value": 0, "string": ""},
+                              "child_ref_list": [], "event_ref_list": [], "tag_list": []}},
+                {"id": 2, "obj_class": "Person", "trans_type": 2, "obj_handle": "p1", "ref_handle": null,
+                 "old_data": {"_class": "Person", "handle": "p1", "gramps_id": "I0001", "gender": 1,
+                              "primary_name": {"_class": "Name", "first_name": "Ivan",
+                                               "type": {"_class": "NameType", "value": 2, "string": ""},
+                                               "surname_list": [{"_class": "Surname", "surname": "Petrov",
+                                                                 "origintype": {"_class": "NameOriginType", "value": 1, "string": ""}}]},
+                              "event_ref_list": [], "family_list": ["f1"], "parent_family_list": [], "tag_list": []}}
+              ]
+            }
+            """);
+        handler.Get(CheckPath, NoConflicts);
+        handler.Get("/api/types/default/family_relation_types/map",
+            """{"-1": "Unknown", "0": "Married", "1": "Unmarried", "2": "Civil Union", "3": "Unknown", "4": "Custom"}""");
+        handler.Get("/api/people/p2?keys=handle", """{"handle": "p2"}""");
+        handler.Get($"/api/people/p2?profile=self&{GrampsNameFormat.Query}",
+            """{"handle": "p2", "gramps_id": "I0002", "profile": {"handle": "p2", "name_display": "Maria Petrova"}}""");
 
-        var result = await Undo(handler);
+        var result = await Undo(handler, dryRun: true);
 
-        Assert.Contains("action: refused", result);
-        Assert.Contains("Gramps Web before 3.23 refuses this", result);
+        Assert.Contains("   Restore the deleted Family F0001: Ivan Petrov and Maria Petrova (Married) [handle: f1]", result);
+        Assert.Contains("   Restore the deleted Person I0001: Ivan Petrov [handle: p1]", result);
+    }
+
+    [Theory]
+    [InlineData("\"p1\"", "Ivan Petrov")]
+    [InlineData("null", "Pyotr Petrov")]
+    public async Task DryRun_NamesAnEditedFamilyByThePartnersTheUndoGivesBack(string fatherBefore, string expected)
+    {
+        // The transaction deleted the father, which took him out of the family. A family that had no partners
+        // before keeps the name it has in the tree now.
+        var handler = new UndoServer();
+        handler.Get($"{HistoryPath}?old=true",
+            $$$"""
+            {
+              "id": 5, "description": "Delete people", "undo": false, "timestamp": 1759242125.5,
+              "changes": [
+                {"id": 1, "obj_class": "Family", "trans_type": 1, "obj_handle": "f1", "ref_handle": null,
+                 "old_data": {"_class": "Family", "handle": "f1", "gramps_id": "F0001",
+                              "father_handle": {{{fatherBefore}}}, "mother_handle": null,
+                              "type": {"_class": "FamilyRelType", "value": 3, "string": ""},
+                              "child_ref_list": [], "event_ref_list": [], "tag_list": []}},
+                {"id": 2, "obj_class": "Person", "trans_type": 2, "obj_handle": "p1", "ref_handle": null,
+                 "old_data": {"_class": "Person", "handle": "p1", "gramps_id": "I0001", "gender": 1,
+                              "primary_name": {"_class": "Name", "first_name": "Ivan",
+                                               "type": {"_class": "NameType", "value": 2, "string": ""},
+                                               "surname_list": [{"_class": "Surname", "surname": "Petrov",
+                                                                 "origintype": {"_class": "NameOriginType", "value": 1, "string": ""}}]},
+                              "event_ref_list": [], "family_list": ["f1"], "parent_family_list": [], "tag_list": []}}
+              ]
+            }
+            """);
+        handler.Get(CheckPath, NoConflicts);
+        handler.Get("/api/types/default/family_relation_types/map",
+            """{"-1": "Unknown", "0": "Married", "1": "Unmarried", "2": "Civil Union", "3": "Unknown", "4": "Custom"}""");
+        handler.Get($"/api/families/f1?profile=self&{GrampsNameFormat.Query}",
+            """
+            {"handle": "f1", "gramps_id": "F0001", "type": "Unknown",
+             "profile": {"handle": "f1", "father": {"handle": "p3", "name_display": "Pyotr Petrov"}}}
+            """);
+
+        var result = await Undo(handler, dryRun: true);
+
+        Assert.Contains($"   Restore the earlier version of Family F0001: {expected} [handle: f1]", result);
     }
 
     [Fact]
@@ -452,8 +493,8 @@ public class UndoToolsTests
 
         var question = Assert.Single(user.Questions).ReplaceLineEndings("\n");
         Assert.StartsWith("Undo transaction 5 (", question);
-        Assert.Contains("?\n\nIt will:\n  • Delete Note: [General] A new note\n", question);
-        Assert.Contains("  • Restore the earlier version of Person [handle: p1]\n", question);
+        Assert.Contains(")?\n  • Delete Note N0001: [General] A new note\n", question);
+        Assert.Contains("  • Restore the earlier version of Person I0001\n", question);
         Assert.EndsWith("\n\nThe undo is a new transaction, which undo_change can revert in turn.", question);
         Assert.Single(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
         Assert.Contains("action: undone", result);
@@ -461,6 +502,7 @@ public class UndoToolsTests
 
     [Theory]
     [InlineData("Declined", "declined")]
+    [InlineData("NotTicked", "not_confirmed")]
     [InlineData("Cancelled", "cancelled")]
     [InlineData("Unavailable", "not_confirmed")]
     [InlineData("Failed", "not_confirmed")]
@@ -498,8 +540,9 @@ public class UndoToolsTests
         await Undo(handler, force: true, user: user);
 
         var question = Assert.Single(user.Questions);
+        Assert.Contains(") and override 1 conflict?", question.ReplaceLineEndings("\n").Split('\n')[0]);
         Assert.Contains("Conflicts it will override (1):", question);
-        Assert.Contains("  • The version of Person to restore links Event, which no longer exist", question);
+        Assert.Contains("  • The version of Person I0001 to restore links Event, which no longer exist", question);
         Assert.Contains("Overriding overwrites later changes", question);
     }
 
@@ -520,17 +563,6 @@ public class UndoToolsTests
         Assert.Contains("action: refused", result);
         Assert.Contains("changed while the user was deciding", result);
         Assert.DoesNotContain(handler.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("3.22.1", "3.22")]
-    [InlineData("3.23.0rc1", "3.23")]
-    [InlineData("v4.0", "4.0")]
-    [InlineData("3", null)]
-    [InlineData("dev", null)]
-    public void ParseVersion_ReadsMajorAndMinor(string version, string? expected)
-    {
-        Assert.Equal(expected is null ? null : Version.Parse(expected), GrampsApiClientExtensions.ParseVersion(version));
     }
 
     [Fact]
@@ -583,13 +615,11 @@ public class UndoToolsTests
         return handler;
     }
 
-    private static UndoServer DeleteNoteServer(string? version)
+    private static UndoServer DeleteNoteServer()
     {
         var handler = new UndoServer();
         handler.Get($"{HistoryPath}?old=true", DeleteNote);
         handler.Get(CheckPath, NoConflicts);
-        if (version is not null)
-            handler.Get("/api/metadata/", $$$"""{"gramps_webapi": {"version": "{{{version}}}"}}""");
         return handler;
     }
 

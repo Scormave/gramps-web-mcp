@@ -110,9 +110,11 @@ Keep in mind:
   a project's repository.
 - Every client works as the Gramps Web account the server is configured with,
   and Gramps Web records all their edits under that account.
-- Over stateless HTTP, the default, `delete_object`, `merge_objects` and
-  `undo_change` cannot show their confirmation dialog; see
-  [Confirming deletes, merges and undos](CONFIGURATION.md#confirming-deletes-merges-and-undos).
+- Over stateless HTTP, the default, `delete_records`, `merge_records` and
+  `undo_change` cannot show their confirmation dialog, and only clients that
+  declare their capabilities with every request (MCP protocol 2026-07-28) get
+  [change cards](TOOL_CATALOG.md#change-cards); see
+  [Confirming changes](CONFIGURATION.md#confirming-changes).
 
 To check the address and the key from a terminal, send an `initialize` request.
 The key also works as `X-Api-Key: <key>`:
@@ -274,10 +276,10 @@ the developer guide.
 ## Images for vision-capable agents
 
 Vision-capable agents can read opt-in media
-([media file access](CONFIGURATION.md#media-file-access)) through `read_media`
+([media file access](CONFIGURATION.md#media-file-access)) through `get_media_image`
 or through binary MCP resources such as
 `gramps://media/{handle}/thumbnail/{size}` and `gramps://media/{handle}/file`.
-`read_media` defaults to a thumbnail: a JPEG preview (PNG when the image has
+`get_media_image` defaults to a thumbnail: a JPEG preview (PNG when the image has
 transparency) rendered by the server from the original, 1568 pixels on the long
 edge so handwriting and small print in document scans stay legible. Pass `size`
 (1–4096) for a smaller or larger preview; images are never upscaled. Previews are

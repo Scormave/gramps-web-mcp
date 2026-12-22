@@ -5,6 +5,7 @@ using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
+using GrampsWeb.Mcp.Requests;
 using GrampsWeb.Mcp.Serialization;
 
 namespace GrampsWeb.Mcp.Tools;
@@ -19,9 +20,6 @@ internal sealed class GrampsObjectPatch
 {
     /// <summary>Keys GET adds only when asked for them; they are not part of the stored object.</summary>
     private static readonly string[] ResponseOnlyKeys = ["extended", "profile", "backlinks", "formatted"];
-
-    /// <summary>The handle lists of a link that add mode adds to a link already stored.</summary>
-    private static readonly string[] LinkHandleLists = ["citation_list", "note_list"];
 
     private readonly string _path;
     private readonly GrampsJsonResponse _original;
@@ -82,67 +80,140 @@ internal sealed class GrampsObjectPatch
     }
 
     /// <summary>
-    /// Applies a supplied link list to the stored one (see <see cref="LinkUpdates"/>). Stored entries are kept
-    /// as they are. In replace mode a supplied object whose ref matches a stored entry is laid over that entry,
-    /// so metadata the caller did not send (privacy, citations, notes, crop rectangle, …) stays;
-    /// several references to the same handle are matched in order. Link attributes are matched by type and value
-    /// (see <see cref="ReplaceAttributes"/>); in add mode the attributes, citations and notes of a link already
-    /// stored are added to it.
+    /// Applies a supplied link list to the stored one (see <see cref="LinkUpdates"/>). replace sets the list in the
+    /// order given, laying each supplied link over the stored link to the same handle (see <see cref="Overlay"/>);
+    /// add updates or appends links (see <see cref="Add"/>); remove drops every stored link to a supplied handle.
+    /// A link marked in <paramref name="bare"/> was given as a handle alone, so it takes defaults only as a new link
+    /// and leaves a stored one as it is.
     /// </summary>
-    public void ApplyLinks(string key, IEnumerable<JsonNode?>? supplied, string mode)
+    public void ApplyLinks(string key, IEnumerable<JsonNode?>? supplied, string mode, IReadOnlyList<bool>? bare = null)
     {
         if (supplied is null)
             return;
-        var stored = (Root[key] as JsonArray)?.ToArray();
-        var suppliedArray = supplied.ToArray();
-        if (mode == "add" && stored is not null)
-            AddToStoredLinks(stored, suppliedArray);
-        var result = LinkUpdates.Apply(stored, suppliedArray, mode, LinkKey);
-        if (result is null || ReferenceEquals(result, stored))
-            return;
-        if (mode == "replace")
-            result = Overlay(stored ?? [], result, LinkKey);
+        LinkUpdates.Validate(mode);
+        var stored = (Root[key] as JsonArray)?.ToArray() ?? [];
+        var links = supplied.ToArray();
+        if (mode != "replace")
+        {
+            if (links.Any(link => LinkKey(link) is not { Length: > 0 }))
+                throw McpToolErrors.ValidationError("Each link must have a non-empty handle/ref.");
+            if (links.Length == 0)
+                return;
+        }
+
+        var result = mode switch
+        {
+            "replace" => Overlay(stored, links, bare),
+            "remove" => Remove(stored, links),
+            _ => Add(stored, links, bare)
+        };
         Root[key] = new JsonArray(result.Select(node => node?.DeepClone()).ToArray());
     }
 
-    /// <summary>
-    /// Adds the attributes, citations and notes of each supplied link whose handle is stored to that stored link: the
-    /// one with the same role when there is one, otherwise the first. <see cref="LinkUpdates"/> leaves links already
-    /// stored as they are.
-    /// </summary>
-    private static void AddToStoredLinks(JsonNode?[] stored, JsonNode?[] supplied)
+    /// <summary>The stored links whose handle no supplied link names.</summary>
+    private static JsonNode?[] Remove(JsonNode?[] stored, JsonNode?[] supplied)
     {
-        foreach (var link in supplied.OfType<JsonObject>())
+        var handles = supplied.Select(LinkKey).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        return stored.Where(node => LinkKey(node) is not { } handle || !handles.Contains(handle)).ToArray();
+    }
+
+    /// <summary>
+    /// linkMode add. A supplied link to a handle that is not stored is appended, once. A supplied link to a stored
+    /// handle updates that stored link with the fields it sends (see <see cref="UpdateLink"/>) and leaves the rest,
+    /// so a bare handle changes nothing. A link with a role goes to the stored link with the same role first, so
+    /// repeating a call changes nothing, and otherwise to the first stored link to the handle that the call has not
+    /// updated yet; a repeated link with no such stored link left is ignored.
+    /// </summary>
+    private static JsonNode?[] Add(JsonNode?[] stored, JsonNode?[] supplied, IReadOnlyList<bool>? bare)
+    {
+        var used = new bool[stored.Length];
+        var targets = new int[supplied.Length];
+        Array.Fill(targets, -1);
+        for (var i = 0; i < supplied.Length; i++)
         {
-            var attributes = link["attribute_list"] as JsonArray;
-            var lists = LinkHandleLists.Where(name => link[name] is JsonArray { Count: > 0 }).ToArray();
-            if ((attributes is not { Count: > 0 } && lists.Length == 0) || LinkKey(link) is not { Length: > 0 } handle)
+            if (supplied[i] is not JsonObject link || TypeString(link["role"]) is not { Length: > 0 } role)
                 continue;
-            var matches = stored.OfType<JsonObject>().Where(o => LinkKey(o) == handle).ToArray();
-            var role = TypeString(link["role"]);
-            var target = matches.FirstOrDefault(o => role is not null && TypeString(o["role"]) == role) ?? matches.FirstOrDefault();
-            if (target is null)
+            var handle = LinkKey(link);
+            for (var j = 0; j < stored.Length && targets[i] < 0; j++)
+            {
+                if (!used[j] && LinkKey(stored[j]) == handle && stored[j] is JsonObject o && TypeString(o["role"]) == role)
+                {
+                    used[j] = true;
+                    targets[i] = j;
+                }
+            }
+        }
+
+        for (var i = 0; i < supplied.Length; i++)
+        {
+            if (targets[i] >= 0)
                 continue;
-            AddAttributes(target, attributes);
-            foreach (var name in lists)
-                AddMissing(target, name, (JsonArray)link[name]!);
+            targets[i] = FindUnused(stored, used, LinkKey(supplied[i])!, LinkKey);
+            if (targets[i] >= 0)
+                used[targets[i]] = true;
+        }
+
+        var result = stored.Select(node => node?.DeepClone()).ToList();
+        var linked = stored.Select(LinkKey).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < supplied.Length; i++)
+        {
+            if (targets[i] < 0)
+            {
+                if (linked.Add(LinkKey(supplied[i])!))
+                    result.Add(supplied[i]);
+            }
+            else if (bare?[i] != true && supplied[i] is JsonObject patch && result[targets[i]] is JsonObject link)
+                UpdateLink(link, patch);
+        }
+
+        return result.ToArray();
+    }
+
+    /// <summary>
+    /// Lays the fields a supplied link sends over a stored link: a single value, such as a role, a child's relation,
+    /// a call number or a date, replaces the stored one, and a list, such as attributes, citations or notes, gains
+    /// the entries the stored link lacks (attributes by type and value).
+    /// </summary>
+    private static void UpdateLink(JsonObject link, JsonObject patch)
+    {
+        foreach (var (name, value) in patch)
+        {
+            if (name is "ref" or "_class")
+                continue;
+            if (name == "attribute_list")
+                AddAttributes(link, value as JsonArray);
+            else if (value is JsonArray items)
+                AddMissing(link, name, items);
+            else
+                link[name] = value?.DeepClone();
         }
     }
 
-    /// <summary>Appends to the list <paramref name="name"/> of <paramref name="link"/> the items it does not have yet.</summary>
-    private static void AddMissing(JsonObject link, string name, JsonArray items)
+    /// <summary>
+    /// Appends to the list <paramref name="name"/> of <paramref name="link"/> the items it does not have yet; true
+    /// when it appended any.
+    /// </summary>
+    private static bool AddMissing(JsonObject link, string name, JsonArray items)
     {
+        if (items.Count == 0)
+            return false;
         if (link[name] is not JsonArray existing)
         {
             existing = new JsonArray();
             link[name] = existing;
         }
 
+        var changed = false;
         foreach (var item in items)
         {
             if (!existing.Any(stored => JsonNode.DeepEquals(stored, item)))
+            {
                 existing.Add(item?.DeepClone());
+                changed = true;
+            }
         }
+
+        return changed;
     }
 
     /// <summary>Appends to <paramref name="link"/> the attributes whose type and value it does not have yet.</summary>
@@ -177,8 +248,9 @@ internal sealed class GrampsObjectPatch
     /// <summary>
     /// Applies media links to <c>media_list</c>, whose entries are <c>MediaRef</c> objects. A link with a region
     /// sets the stored <c>rect</c> (the whole image clears it); a link without one keeps the stored region.
-    /// In add mode a media already shown keeps its link and takes the region and the missing attributes given;
-    /// a region for a media whose links all took one already adds another link, so one image can show several regions.
+    /// In add mode a media already shown keeps its link and takes the region and the missing attributes, citations and
+    /// notes given; a region for a media whose links all took one already adds another link, so one image can show
+    /// several regions.
     /// </summary>
     public void ApplyMediaLinks(MediaLink[]? links, string mode, string argument = "mediaHandles")
     {
@@ -217,7 +289,6 @@ internal sealed class GrampsObjectPatch
         foreach (var link in links)
         {
             var handle = link.Ref.Trim();
-            var attributes = AttributesNode(link);
             if (link.Region is null)
             {
                 if (shown.Add(handle))
@@ -226,14 +297,14 @@ internal sealed class GrampsObjectPatch
                     changed = true;
                 }
                 else if (list.OfType<JsonObject>().FirstOrDefault(o => LinkKey(o) == handle) is { } existing)
-                    changed |= AddAttributes(existing, attributes);
+                    changed |= AddDetails(existing, link);
                 continue;
             }
 
             if (showing.TryGetValue(link, out var shownAt))
             {
                 if (stored[shownAt] is JsonObject same)
-                    changed |= AddAttributes(same, attributes);
+                    changed |= AddDetails(same, link);
                 continue;
             }
 
@@ -242,7 +313,7 @@ internal sealed class GrampsObjectPatch
             {
                 used[index] = true;
                 match["rect"] = RectNode(link.Region);
-                AddAttributes(match, attributes);
+                AddDetails(match, link);
                 changed = true;
                 continue;
             }
@@ -256,6 +327,10 @@ internal sealed class GrampsObjectPatch
             Root["media_list"] = list;
     }
 
+    /// <summary>
+    /// A new <c>MediaRef</c>, or the fields a replace lays over a stored one: each list given, an empty one included,
+    /// replaces the stored list, and a list left out keeps it.
+    /// </summary>
     private static JsonObject MediaRefNode(MediaLink link)
     {
         var node = new JsonObject { ["_class"] = "MediaRef", ["ref"] = link.Ref.Trim() };
@@ -263,11 +338,29 @@ internal sealed class GrampsObjectPatch
             node["rect"] = RectNode(link.Region);
         if (AttributesNode(link) is { } attributes)
             node["attribute_list"] = attributes;
+        if (HandlesNode(link.Citations) is { } citations)
+            node["citation_list"] = citations;
+        if (HandlesNode(link.Notes) is { } notes)
+            node["note_list"] = notes;
         return node;
+    }
+
+    /// <summary>Adds to a stored media link the attributes, citations and notes of <paramref name="link"/> it lacks.</summary>
+    private static bool AddDetails(JsonObject stored, MediaLink link)
+    {
+        var changed = AddAttributes(stored, AttributesNode(link));
+        if (HandlesNode(link.Citations) is { } citations)
+            changed |= AddMissing(stored, "citation_list", citations);
+        if (HandlesNode(link.Notes) is { } notes)
+            changed |= AddMissing(stored, "note_list", notes);
+        return changed;
     }
 
     private static JsonArray? AttributesNode(MediaLink link) =>
         link.Attributes is null ? null : GrampsAttributeJson.ToNode(link.Attributes);
+
+    private static JsonArray? HandlesNode(string[]? handles) =>
+        handles is null ? null : new JsonArray(handles.Select(handle => (JsonNode?)handle).ToArray());
 
     /// <summary>The stored <c>rect</c>: the region's edges, or null for the whole image, as Gramps stores a link without one.</summary>
     private static JsonNode? RectNode(MediaRegion region) =>
@@ -278,9 +371,12 @@ internal sealed class GrampsObjectPatch
             ? array.Select(item => item!.GetValue<int>()).ToArray()
             : null;
 
-    /// <summary>Applies typed references, written by their converters (which leave out empty fields).</summary>
-    public void ApplyRefs<T>(string key, T[]? refs, string mode) =>
-        ApplyLinks(key, refs?.Select(r => ToNode(r)), mode);
+    /// <summary>
+    /// Applies typed references, written by their converters (which leave out empty fields). <paramref name="isBare"/>
+    /// tells the references given as a handle alone, whose defaults (a role, a child's relation) apply only to a new link.
+    /// </summary>
+    public void ApplyRefs<T>(string key, T[]? refs, string mode, Func<T, bool>? isBare = null) =>
+        ApplyLinks(key, refs?.Select(r => ToNode(r)), mode, isBare is null ? null : refs?.Select(isBare).ToArray());
 
     /// <summary>
     /// Replaces <c>attribute_list</c> with the supplied attributes. An attribute whose type and value match a
@@ -328,6 +424,74 @@ internal sealed class GrampsObjectPatch
         return result;
     }
 
+    /// <summary>
+    /// Sets <c>primary_name</c> to the supplied name. The stored name keeps its citations and notes unless the
+    /// supplied one sends its own; an empty list removes them.
+    /// </summary>
+    public void SetPrimaryName(GrampsNameRequest? supplied)
+    {
+        if (supplied is null)
+            return;
+        var name = (JsonObject)ToNode(supplied)!;
+        Root["primary_name"] = Root["primary_name"] is JsonObject stored ? KeepCitationsAndNotes(stored, name) : name;
+    }
+
+    /// <summary>
+    /// Replaces <c>alternate_names</c> with the supplied names. A name with the type, given name and surnames of a
+    /// stored one keeps that one's citations and notes unless it sends its own; an empty list removes them. Several
+    /// stored names alike are matched in order.
+    /// </summary>
+    public void ReplaceAlternateNames(GrampsNameRequest[]? supplied)
+    {
+        if (supplied is null)
+            return;
+        var stored = (Root["alternate_names"] as JsonArray)?.ToArray() ?? [];
+        var used = new bool[stored.Length];
+        var result = new JsonArray();
+        foreach (var name in supplied.Select(n => (JsonObject)ToNode(n)!))
+        {
+            var index = FindUnused(stored, used, NameKey(name)!, NameKey);
+            if (index >= 0 && stored[index] is JsonObject match)
+            {
+                used[index] = true;
+                result.Add(KeepCitationsAndNotes(match, name));
+            }
+            else
+            {
+                result.Add(name);
+            }
+        }
+
+        Root["alternate_names"] = result;
+    }
+
+    private static JsonObject KeepCitationsAndNotes(JsonObject stored, JsonObject supplied)
+    {
+        foreach (var list in (string[])["citation_list", "note_list"])
+        {
+            if (!supplied.ContainsKey(list) && stored[list] is JsonArray kept)
+                supplied[list] = kept.DeepClone();
+        }
+
+        return supplied;
+    }
+
+    /// <summary>
+    /// A name's type (Birth Name when unset, as Gramps stores it), given name and surnames with their prefixes and
+    /// connectors; title, call name, nicknames, suffix and date may change without breaking the match.
+    /// </summary>
+    private static string? NameKey(JsonNode? node)
+    {
+        if (node is not JsonObject name)
+            return null;
+        var type = TypeString(name["type"])?.Trim() is { Length: > 0 } t ? t : "Birth Name";
+        var surnames = (name["surname_list"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(s => $"{Text(s["prefix"])}\u0001{Text(s["surname"])}\u0001{Text(s["connector"])}");
+        return string.Join('\0', [type, Text(name["first_name"]), .. surnames]);
+
+        static string Text(JsonNode? value) => StringValue(value)?.Trim() ?? "";
+    }
+
     /// <summary>The nested object at <paramref name="key"/>, created when missing or not an object.</summary>
     public JsonObject Object(string key)
     {
@@ -362,29 +526,36 @@ internal sealed class GrampsObjectPatch
     private static string? StoredAttributeKey(JsonNode? node) =>
         node is JsonObject o ? AttributeKey(TypeString(o["type"]), StringValue(o["value"])) : null;
 
-    private static JsonNode?[] Overlay(JsonNode?[] stored, JsonNode?[] supplied, Func<JsonNode?, string?> key)
+    /// <summary>
+    /// linkMode replace: the supplied links in their order, each laid over the stored link to the same handle, so
+    /// metadata the caller did not send (privacy, citations, notes, crop rectangle, …) stays; several references to
+    /// the same handle are matched in order, link attributes by type and value (see <see cref="ReplaceAttributes"/>),
+    /// and a bare link keeps the stored one as it is.
+    /// </summary>
+    private static JsonNode?[] Overlay(JsonNode?[] stored, JsonNode?[] supplied, IReadOnlyList<bool>? bare)
     {
         var used = new bool[stored.Length];
         var result = new JsonNode?[supplied.Length];
         for (var i = 0; i < supplied.Length; i++)
         {
             result[i] = supplied[i];
-            if (supplied[i] is not JsonObject patch || key(patch) is not { Length: > 0 } handle)
+            if (supplied[i] is not JsonObject patch || LinkKey(patch) is not { Length: > 0 } handle)
                 continue;
-            var index = FindUnused(stored, used, handle, key);
+            var index = FindUnused(stored, used, handle, LinkKey);
             if (index < 0 || stored[index] is not JsonObject match)
                 continue;
 
             used[index] = true;
             var merged = (JsonObject)match.DeepClone();
+            result[i] = merged;
+            if (bare?[i] == true)
+                continue;
             foreach (var (name, value) in patch)
             {
                 merged[name] = name == "attribute_list" && value is JsonArray attributes && match[name] is JsonArray storedAttributes
                     ? MergeAttributes(storedAttributes.ToArray(), attributes)
                     : value?.DeepClone();
             }
-
-            result[i] = merged;
         }
 
         return result;

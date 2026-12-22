@@ -7,7 +7,7 @@ using GrampsWeb.Mcp.Serialization;
 namespace GrampsWeb.Mcp.Formatters;
 
 /// <summary>
-/// Formats search hits and generic object list results. Per-item lines are shared so <c>search</c> and <c>list_objects</c> match.
+/// Formats search hits and generic object list results. Per-item lines are shared so <c>search</c> and <c>list_records</c> match.
 /// </summary>
 public static class SearchFormatter
 {
@@ -18,6 +18,12 @@ public static class SearchFormatter
     /// Added to search and list reads of people, families, events and citations.
     /// </summary>
     public const string ProfileQuery = "profile=self";
+
+    /// <summary>
+    /// <see cref="ProfileQuery"/> with the names in <see cref="GrampsNameFormat"/> order, for reads of people and
+    /// families, whose summaries show names.
+    /// </summary>
+    public const string NamedProfileQuery = ProfileQuery + "&" + GrampsNameFormat.Query;
 
     /// <summary>Formats one page of search hits; the header shows the page count when <paramref name="totalCount"/> is known.</summary>
     public static async Task<string> FormatSearchResults(
@@ -67,7 +73,8 @@ public static class SearchFormatter
 
     /// <summary>
     /// Fetches a paged list and formats each row the same way as <see cref="FormatSearchResults"/>.
-    /// Lists of people, families, events and citations need <see cref="ProfileQuery"/> in <paramref name="queryString"/>.
+    /// Lists of events and citations need <see cref="ProfileQuery"/> in <paramref name="queryString"/>, lists of people
+    /// and families <see cref="NamedProfileQuery"/>.
     /// <paramref name="emptyNote"/> follows "No … found." when nothing is returned, unless <paramref name="whenEmpty"/>
     /// gives a reply to return instead.
     /// </summary>
@@ -166,7 +173,7 @@ public static class SearchFormatter
         };
     }
 
-    private static string? GetGrampsId(object item)
+    internal static string? GetGrampsId(object item)
     {
         return item switch
         {
@@ -250,8 +257,8 @@ public static class SearchFormatter
     {
         return collection switch
         {
-            "people" => FetchAsync<GrampsPerson>(ProfileQuery),
-            "families" => FetchAsync<GrampsFamily>(ProfileQuery),
+            "people" => FetchAsync<GrampsPerson>(NamedProfileQuery),
+            "families" => FetchAsync<GrampsFamily>(NamedProfileQuery),
             "events" => FetchAsync<GrampsEvent>(ProfileQuery),
             "citations" => FetchAsync<GrampsCitation>(ProfileQuery),
             "places" => FetchAsync<GrampsPlace>(),
@@ -279,13 +286,16 @@ public static class SearchFormatter
             || handle.GetString() != hit.Handle)
             return null;
 
+        // /api/search/ does not take name_format, so the names in its profiles follow the tree's format:
+        // people and families are read again with NamedProfileQuery.
+        if (collection is "people" or "families")
+            return null;
+
         // A deserializable partial object is not necessarily enough for the summary.
         // Require all fields used by that summary, even when their values are null/empty;
         // the profile is there only when the server applied ProfileQuery.
         (Type Model, string[] Fields) schema = collection switch
         {
-            "people" => (typeof(GrampsPerson), ["profile"]),
-            "families" => (typeof(GrampsFamily), ["profile", "type"]),
             "events" => (typeof(GrampsEvent), ["profile", "type", "date"]),
             "places" => (typeof(GrampsPlace), ["name", "place_type"]),
             "sources" => (typeof(GrampsSource), ["title"]),
@@ -357,7 +367,7 @@ public static class SearchFormatter
         };
     }
 
-    /// <summary>"Ivanov, Pyotr, b. 1880 in Tver, d. 1950", the name in the tree's display format.</summary>
+    /// <summary>"Pyotr Ivanov, b. 1880 in Tver, d. 1950", the name as the profile read with <see cref="NamedProfileQuery"/> gives it.</summary>
     private static string BuildPersonSummary(GrampsPerson person)
     {
         return person.Profile is { } profile
@@ -365,7 +375,10 @@ public static class SearchFormatter
             : GrampsValueFormatter.FormatName(person.PrimaryName);
     }
 
-    /// <summary>"Petrov, Ivan and Petrova, Maria (Married)"; a partner with an empty name is shown by Gramps ID.</summary>
+    /// <summary>
+    /// "Ivan Petrov and Maria Petrova (Married)"; a partner with an empty name is shown by Gramps ID. The
+    /// relationship type Unknown is left out: next to a single partner it reads as the other one's name.
+    /// </summary>
     private static string BuildFamilySummary(GrampsFamily family, IReadOnlyList<string>? familyRelationTypes)
     {
         var names = new[] { family.Profile?.Father, family.Profile?.Mother }
@@ -375,16 +388,12 @@ public static class SearchFormatter
         var partners = names.Length == 0 ? "Unknown partners" : string.Join(" and ", names);
 
         var rel = family.Relationship?.Trim();
-        string relPart;
         if (string.IsNullOrEmpty(rel))
-            relPart = "";
-        else
-        {
-            var relLabel = GrampsDefaultTypeLabels.ResolveStored(rel, familyRelationTypes);
-            relPart = $" ({relLabel})";
-        }
-
-        return $"{partners}{relPart}";
+            return partners;
+        var relLabel = GrampsDefaultTypeLabels.ResolveStored(rel, familyRelationTypes);
+        return string.Equals(relLabel, "Unknown", StringComparison.OrdinalIgnoreCase)
+            ? partners
+            : $"{partners} ({relLabel})";
     }
 
     private static string? BuildEventSummary(GrampsEvent evt, IReadOnlyList<string>? eventTypes)

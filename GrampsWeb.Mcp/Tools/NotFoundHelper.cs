@@ -21,8 +21,7 @@ internal static class NotFoundHelper
             ["Citation"] = new("citation", "citations", 'C'),
             ["Repository"] = new("repository", "repositories", 'R'),
             ["Note"] = new("note", "notes", 'N'),
-            ["Media"] = new("media object", "media", 'O'),
-            ["Tag"] = new("tag", "tags", 'T')
+            ["Media"] = new("media object", "media", 'O')
         };
 
     /// <summary>
@@ -38,7 +37,7 @@ internal static class NotFoundHelper
         if (string.Equals(objectType, "Tag", StringComparison.OrdinalIgnoreCase))
         {
             if (!HandleResolver.LooksLikeHandle(identifier))
-                msg += "\n\nHint: Tags have no Gramps ID; find the tag's handle with list_objects(objectType: \"tags\").";
+                msg += "\n\nHint: Tags have no Gramps ID; find the tag's handle with list_records(objectType: \"tags\").";
         }
         else if (HandleResolver.LooksLikeGrampsId(identifier))
         {
@@ -60,7 +59,7 @@ internal static class NotFoundHelper
             hint += " Gramps IDs in the default format start with the type letter, such as I0001.";
         return kind is null
             ? hint
-            : $"{hint} Find the {noun} with search, or browse list_objects(objectType: \"{kind.Collection}\").";
+            : $"{hint} Find the {noun} with search, or browse list_records(objectType: \"{kind.Collection}\").";
     }
 
     private static string GrampsIdHint(string objectType, string id)
@@ -74,10 +73,10 @@ internal static class NotFoundHelper
         if (idKind != wanted)
         {
             return $"{id} has the {idKind.Noun} prefix {idKind.Prefix}; {wanted.Noun} IDs start with {wanted.Prefix}. " +
-                   $"To read the {idKind.Noun} with this ID, call get_object(identifier: \"{id}\").";
+                   $"To read the {idKind.Noun} with this ID, call get_records(identifiers: [\"{id}\"]).";
         }
 
         return $"No {wanted.Noun} has Gramps ID {id}. " +
-               $"Find the {wanted.Noun} with search, or browse list_objects(objectType: \"{wanted.Collection}\").";
+               $"Find the {wanted.Noun} with search, or browse list_records(objectType: \"{wanted.Collection}\").";
     }
 }

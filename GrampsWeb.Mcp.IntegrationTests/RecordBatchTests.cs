@@ -14,7 +14,7 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
     {
         var surname = TestNames.Surname();
         var title = TestNames.Surname() + " metric book";
-        var mother = await Session.CreateAsync("create_person", new
+        var mother = await Session.CreateAsync("people", new
         {
             primaryName = new { first = "Maria", surname = TestNames.Surname() },
             gender = "female"
@@ -58,19 +58,19 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
         var father = Record(result, "ivan");
         var son = Record(result, "petr");
         var family = Record(result, "family");
-        var storedFamily = await Session.CallAsync("get_object", new { identifier = family.GrampsId });
-        Assert.Contains($"Father: {surname}, Ivan ({father.GrampsId})", storedFamily);
+        var storedFamily = await Session.CallAsync("get_records", new { identifiers = new[] { family.GrampsId } });
+        Assert.Contains($"Father: Ivan {surname} ({father.GrampsId})", storedFamily);
         Assert.Contains($"({mother.GrampsId})", storedFamily);
         Assert.Contains("Marriage: about 1884", storedFamily);
         Assert.Contains("Children (1):", storedFamily);
         Assert.Contains($"({son.GrampsId}) [handle: {son.Handle}], b. 1890-05-03", storedFamily);
 
-        Assert.Contains($"[handle: {family.Handle}]", await Session.CallAsync("get_object", new { identifier = son.GrampsId }));
-        Assert.Contains($"[handle: {family.Handle}]", await Session.CallAsync("get_object", new { identifier = mother.GrampsId }));
+        Assert.Contains($"[handle: {family.Handle}]", await Session.CallAsync("get_records", new { identifiers = new[] { son.GrampsId } }));
+        Assert.Contains($"[handle: {family.Handle}]", await Session.CallAsync("get_records", new { identifiers = new[] { mother.GrampsId } }));
 
-        var storedBirth = await Session.CallAsync("get_object", new { identifier = Record(result, "birth").GrampsId });
+        var storedBirth = await Session.CallAsync("get_records", new { identifiers = new[] { Record(result, "birth").GrampsId } });
         Assert.Contains(Record(result, "entry").Handle, storedBirth);
-        var storedCitation = await Session.CallAsync("get_object", new { identifier = Record(result, "entry").GrampsId });
+        var storedCitation = await Session.CallAsync("get_records", new { identifiers = new[] { Record(result, "entry").GrampsId } });
         Assert.Contains($"Source: {title} [handle: {Record(result, "book").Handle}]", storedCitation);
     }
 
@@ -91,7 +91,7 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
 
         var result = await Session.CallToolAsync("update_source", new
         {
-            handle = source.Handle, title = "Changed register", noteHandles = new[] { key }
+            identifier = source.Handle, title = "Changed register", noteHandles = new[] { key }
         });
         var after = await Session.GrampsApi.GetAsync<JsonElement>(path);
         Assert.True(JsonElement.DeepEquals(before, after), $"Stored source after update_source: {after}");
@@ -101,7 +101,7 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
         Assert.Contains(key, error);
         Assert.Contains("create_records", error);
 
-        await Session.CallAsync("update_source", new { handle = source.Handle, title = key, noteHandles = new[] { note.Handle } });
+        await Session.CallAsync("update_source", new { identifier = source.Handle, title = key, noteHandles = new[] { note.Handle } });
         var saved = await Session.GrampsApi.GetAsync<JsonElement>(path);
         Assert.Equal(key, saved.GetProperty("title").GetString());
         Assert.Equal(note.Handle, Assert.Single(saved.GetProperty("note_list").EnumerateArray()).GetString());
@@ -133,7 +133,7 @@ public sealed class RecordBatchTests(GrampsWebFixture gramps)
         foreach (var key in new[] { "birth", "ivan", "anna", "family" })
         {
             var record = Record(result, key);
-            Assert.Contains($"not found: {record.GrampsId}", await Session.CallAsync("get_object", new { identifier = record.GrampsId }));
+            Assert.Contains($"not found: {record.GrampsId}", await Session.CallAsync("get_records", new { identifiers = new[] { record.GrampsId } }));
         }
     }
 

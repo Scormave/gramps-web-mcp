@@ -50,8 +50,10 @@ static async Task RunStdioAsync(GrampsConfig config, McpAuthConfig auth)
 
     ConfigureLogging(builder.Logging);
 
+    // A client may start several copies of a stdio server, as Claude Desktop does for the chat and for the cards.
     builder.Services
-        .AddGrampsMcpCore(config);
+        .AddGrampsMcpCore(config)
+        .AddPendingChangeShare(config);
 
     builder.Services
         .AddMcpServer(options => options.ServerInstructions = GrampsServerInstructions.For(config))

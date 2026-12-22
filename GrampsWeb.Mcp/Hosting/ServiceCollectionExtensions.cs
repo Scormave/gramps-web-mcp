@@ -14,6 +14,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton(config);
         services.AddSingleton(new MutationGate(config));
         services.AddSingleton(new GrampsTypeVocabularies());
+        services.AddSingleton(new GrampsServerVersion());
         var metadataCache = new GrampsMetadataCache();
         services.AddSingleton(metadataCache);
         services.AddHttpClient(nameof(GrampsAuthTokenProvider), GrampsUserAgent.Configure);
@@ -26,6 +27,24 @@ internal static class ServiceCollectionExtensions
             .AddHttpMessageHandler(() => new GrampsTreeWriteHandler(config, metadataCache));
         services.AddHttpClient<GrampsHealthService>(GrampsUserAgent.Configure);
         services.AddSingleton<MediaDownloader>();
+        services.AddSingleton(sp => new PendingChanges(TimeProvider.System, sp.GetService<PendingChangeShare>()));
+        return services;
+    }
+
+    /// <summary>
+    /// Shares the changes waiting in cards with the other copies of this server that the same client starts
+    /// (<see cref="PendingChangeShare"/>), through files in <paramref name="directory"/>, by default the user's
+    /// cache directory. Without a home directory the changes wait in each copy alone.
+    /// </summary>
+    public static IServiceCollection AddPendingChangeShare(this IServiceCollection services, GrampsConfig config,
+        string? directory = null)
+    {
+        if ((directory ?? PendingChangeShare.DefaultDirectory()) is { } path)
+        {
+            services.AddSingleton(sp => new PendingChangeShare(path, config,
+                sp.GetRequiredService<ILogger<PendingChangeShare>>()));
+        }
+
         return services;
     }
 

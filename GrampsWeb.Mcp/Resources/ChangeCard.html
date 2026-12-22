@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gramps change</title>
+<!--
+  The change card (MCP Apps, io.modelcontextprotocol/ui). It shows the change a tool prepared: the records
+  create_records would save or delete_records would delete, the two records merge_records would merge, or
+  what undo_change would undo. It makes or drops the change through confirm_change with the token from the
+  result's _meta: directly where the host lets the card call tools, otherwise through a chat message the
+  assistant answers with confirm_change. In the card of create_records the user may untick records (those
+  that need them, or are there only for them, follow) and correct names and texts; confirm_change gets them
+  as skip and edits. Self-contained: the host's default CSP allows inline script and style and no network.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --c-bg: var(--color-background-primary, transparent);
+    --c-solid: var(--color-background-primary, Canvas);
+    --c-panel: var(--color-background-secondary, light-dark(#f5f4ef, #262624));
+    --c-text: var(--color-text-primary, CanvasText);
+    --c-muted: var(--color-text-secondary, light-dark(#6b6a66, #a3a29d));
+    --c-border: var(--color-border-primary, light-dark(rgba(31, 30, 29, .15), rgba(236, 235, 231, .15)));
+    --c-new-bg: var(--color-background-info, light-dark(#e6f0fb, #1d3349));
+    --c-new-text: var(--color-text-info, light-dark(#1d5fa8, #8cbcf0));
+    --c-ok: var(--color-text-success, light-dark(#2f7a3b, #7fcf8b));
+    --c-danger: var(--color-text-danger, light-dark(#b3261e, #f2a29c));
+    --c-button: var(--color-background-inverse, CanvasText);
+    --c-on-button: var(--color-text-inverse, Canvas);
+    --c-ring: var(--color-ring-primary, light-dark(#1d5fa8, #8cbcf0));
+    --radius: var(--border-radius-md, 8px);
+    --radius-sm: var(--border-radius-sm, 6px);
+    --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    --size: var(--font-text-sm-size, 14px);
+    --line: var(--font-text-sm-line-height, 1.45);
+    --size-xs: var(--font-text-xs-size, 12px);
+    --semibold: var(--font-weight-semibold, 600);
+  }
+  html, body { margin: 0; padding: 0; background: var(--c-bg); }
+  body { color: var(--c-text); font: var(--size)/var(--line) var(--font); }
+  #app { box-sizing: border-box; padding: 12px 16px 0; }
+  header h2 { margin: 0; font-size: 1em; font-weight: var(--semibold); }
+  header p { margin: 4px 0 0; color: var(--c-muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--c-muted); font-size: var(--size-xs); }
+  .legend .chip { margin: 0; }
+  section { margin-top: 14px; }
+  section h3 { margin: 0 0 6px; font-size: var(--size-xs); font-weight: var(--semibold); color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; }
+  article { background: var(--c-panel); border: 1px solid var(--c-border); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 6px; }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .name { font-weight: var(--semibold); overflow-wrap: anywhere; }
+  .gid { font-family: var(--mono); font-size: var(--size-xs); color: var(--c-ok); }
+  .gid.old, .cls { color: var(--c-muted); }
+  .cls { font-size: var(--size-xs); }
+  article.duplicate { border-style: dashed; }
+  .note { margin: 6px 0 0; color: var(--c-muted); }
+  ul.plain { margin: 0; padding-left: 18px; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0 0; }
+  .row { display: contents; }
+  dt { color: var(--c-muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .chip { display: inline-block; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+  .chip.new { background: var(--c-new-bg); color: var(--c-new-text); border-color: transparent; }
+  .chip .role { color: var(--c-muted); }
+  .chip.new .role { color: inherit; opacity: .8; }
+  footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 8px; padding: 10px 0 12px; background: var(--c-solid); border-top: 1px solid var(--c-border); }
+  #status { flex: 1 1 220px; min-width: 0; color: var(--c-muted); }
+  #status.ok { color: var(--c-ok); }
+  #status.error { color: var(--c-danger); }
+  .buttons { display: flex; gap: 8px; margin-left: auto; }
+  button { font: inherit; padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--c-border); background: transparent; color: var(--c-text); cursor: pointer; }
+  button.primary { background: var(--c-button); color: var(--c-on-button); border-color: transparent; }
+  button.primary.danger { background: var(--c-danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--c-muted); }
+  pre { margin: 6px 0 0; padding: 8px; max-height: 240px; overflow: auto; background: var(--c-panel); border-radius: var(--radius-sm); font: var(--size-xs)/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pick { align-self: center; width: 16px; height: 16px; margin: 0 2px 0 0; accent-color: var(--c-ring); cursor: pointer; }
+  .pick:disabled { cursor: default; }
+  .badge { font-size: var(--size-xs); color: var(--c-new-text); }
+  button.link { margin-left: auto; padding: 0 4px; border: none; background: none; color: var(--c-muted); font-size: var(--size-xs); }
+  button.link:hover:not(:disabled) { color: var(--c-text); text-decoration: underline; }
+  article.skipped > :not(.head):not(.along) { opacity: .55; }
+  article.skipped .head > :not(.pick) { opacity: .55; }
+  article.skipped .name { text-decoration: line-through; }
+  .chip.left { text-decoration: line-through; opacity: .6; }
+  .along { margin: 4px 0 0; color: var(--c-muted); font-size: var(--size-xs); }
+  .edit { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 6px 12px; margin: 8px 0 2px; }
+  .edit label { color: var(--c-muted); }
+  .edit input, .edit textarea { box-sizing: border-box; width: 100%; margin: 0; padding: 4px 8px; font: inherit; color: var(--c-text); background: var(--c-solid); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+  .edit textarea { resize: vertical; min-height: 4.5em; }
+  .edit [aria-invalid="true"] { border-color: var(--c-danger); }
+  .edit .problem { grid-column: 2; margin: -4px 0 0; color: var(--c-danger); font-size: var(--size-xs); }
+  .pick:focus-visible, .edit input:focus-visible, .edit textarea:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 360px) {
+    dl, .edit { grid-template-columns: minmax(0, 1fr); }
+    dt { margin-top: 4px; }
+    .edit .problem { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h2 id="heading"></h2>
+    <p id="intro" hidden></p>
+    <div id="legend" class="legend" hidden></div>
+  </header>
+  <div id="records"></div>
+  <footer>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div class="buttons" id="buttons" hidden>
+      <button type="button" id="cancel"></button>
+      <button type="button" id="save" class="primary"></button>
+    </div>
+  </footer>
+</main>
+<script>
+(() => {
+  "use strict";
+
+  const RECORD = {
+    en: { one: "record", other: "records" },
+    ru: { one: "запись", few: "записи", many: "записей", other: "записи" }
+  };
+  // "3 of 5 records": the form after "of", the genitive in Russian.
+  const RECORD_OF = {
+    en: { one: "record", other: "records" },
+    ru: { one: "записи", few: "записей", many: "записей", other: "записи" }
+  };
+  const CITATION = {
+    en: { one: "citation", other: "citations" },
+    ru: { one: "цитата", few: "цитаты", many: "цитат", other: "цитаты" }
+  };
+
+  const STRINGS = {
+    en: {
+      heading: "Change to the tree",
+      preparing: "Preparing the change…",
+      cancel: "Cancel", cancelling: "Cancelling…",
+      legendNew: "new, saved together", legendOld: "already in the tree",
+      toolCancelled: "The call was cancelled: the tree was not changed.",
+      noChange: "Nothing to confirm: the server replied without a change waiting here. The assistant has its reply.",
+      noToken: "The server sent no token with this change, so the card cannot confirm it. The tree was not " +
+        "changed. Ask the assistant to try again.",
+      noTools: "This app lets the card neither make the change nor send a message to the chat. Ask the " +
+        "assistant: the server administrator can set GRAMPS_CONFIRMATION=off to work without a card.",
+      refused: "The server did not make the change; its reply says why.",
+      partially_deleted: "Only some of the records were deleted; the server reply says which.",
+      failed: "Failed: ", reply: "Server reply",
+      repeated: " This was done earlier, and nothing was changed now.",
+      more: n => `… and ${n} more`,
+      kinds: {
+        create: {
+          heading: "New records for the tree",
+          intro: "Nothing is in the tree yet. Check the records and press Save, or Cancel if something is wrong.",
+          primary: "Save", busy: "Saving…",
+          done: n => `Saved ${n} ${plural("en", n, RECORD.en)}.`,
+          cancelled: "Cancelled: nothing was written to the tree.",
+          gone: "These records are no longer waiting: they were already saved or cancelled, more than 30 " +
+            "minutes have passed, or the server restarted. Nothing was written to the tree now.",
+          sent: "Sent to the chat: the assistant saves the records with confirm_change.",
+          chatDone: n => `Saved ${n} ${plural("en", n, RECORD.en)} from the card.`,
+          chatIds: (ids, more) => ` Gramps IDs: ${ids.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`,
+          chatAsk: (n, token, choices) =>
+            `Save the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token}${choices || ""})`,
+          hintPick: "Untick a record to leave it out.",
+          hintEdit: "Correct fixes a name or a text."
+        },
+        delete: {
+          heading: "Delete from the tree",
+          intro: "Nothing is deleted yet. Check the records and press Delete, or Cancel to keep them.",
+          primary: "Delete", busy: "Deleting…",
+          done: n => `Deleted ${n} ${plural("en", n, RECORD.en)}.`,
+          cancelled: "Cancelled: nothing was deleted.",
+          gone: "This deletion is no longer waiting: it was already made or cancelled, more than 30 minutes " +
+            "have passed, or the server restarted. Nothing was deleted now.",
+          sent: "Sent to the chat: the assistant deletes the records with confirm_change.",
+          chatDone: n => `Deleted ${n} ${plural("en", n, RECORD.en)} from the card.`,
+          chatAsk: (n, token) =>
+            `Delete the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token})`
+        },
+        merge: {
+          heading: "Merge two records",
+          intro: "Nothing is merged yet. The duplicate joins the record kept: its links move there and it is " +
+            "deleted. Press Merge, or Cancel.",
+          primary: "Merge", busy: "Merging…",
+          done: () => "The two records were merged.",
+          cancelled: "Cancelled: nothing was merged.",
+          gone: "This merge is no longer waiting: it was already made or cancelled, more than 30 minutes have " +
+            "passed, or the server restarted. Nothing was merged now.",
+          sent: "Sent to the chat: the assistant merges the records with confirm_change.",
+          chatDone: () => "Merged the two records from the card.",
+          chatAsk: (n, token) => `Merge the two records from the card (confirm_change, token: ${token})`
+        },
+        undo: {
+          heading: "Undo a change",
+          intro: "Nothing is undone yet. Check what the undo does and press Undo, or Cancel.",
+          primary: "Undo", busy: "Undoing…",
+          done: () => "The change was undone.",
+          running: "Gramps Web is still undoing the change in the background; the assistant can check the " +
+            "recent changes.",
+          cancelled: "Cancelled: nothing was undone.",
+          gone: "This undo is no longer waiting: it was already made or cancelled, more than 30 minutes have " +
+            "passed, or the server restarted. Nothing was undone now.",
+          sent: "Sent to the chat: the assistant undoes the change with confirm_change.",
+          chatDone: () => "Undid the change from the card.",
+          chatAsk: (n, token) => `Undo the change from the card (confirm_change, token: ${token})`
+        }
+      },
+      sections: {
+        keep: "Kept", duplicate: "Merged into it and deleted",
+        undoAdded: "Will be deleted", undoUpdated: "Will get their earlier version back",
+        undoDeleted: "Will be restored"
+      },
+      transaction: "Change to undo",
+      moreRecords: n => `… and ${n} more ${plural("en", n, RECORD.en)}`,
+      conflicts: "Conflicts the undo overrides",
+      conflictsNote: "Overriding overwrites later changes to these records and may leave links to missing records.",
+      undoHistory: "The undo is a change of its own, which can be undone in turn.",
+      unlinked: "Links removed from other records",
+      alsoCitations: n => `Gramps Web also deletes ${n} ${plural("en", n, CITATION.en)} of the deleted sources.`,
+      alsoFamilies: "Gramps Web also deletes a family left without father, mother and children.",
+      deleteHistory: "The change history keeps the deleted records: an undo can bring them back.",
+      mergeKeeps: {
+        person: "The kept person keeps their name, gender, birth and death; the duplicate's name becomes an " +
+          "alternate name, and its events, parents, families, notes, citations and media move to the kept person.",
+        family: "The kept family keeps its relationship type unless it is Unknown; the duplicate's children, " +
+          "events, notes, citations and media move to it.",
+        event: "The kept event keeps its type, date, place and description; the duplicate's notes, citations, " +
+          "media and participants move to it.",
+        place: "The kept place keeps its name, type, coordinates and code; the duplicate's names become " +
+          "alternate names, and its enclosing places, notes, citations, media and events move to it.",
+        source: "The kept source keeps its title, author and publication info; the duplicate's notes, media and " +
+          "repositories move to it, and its citations now cite the kept source.",
+        citation: "The kept citation keeps its page, date and source; the duplicate's notes and media, and the " +
+          "records that cited it, move to it.",
+        note: "The kept note keeps its text and type; the duplicate's text is dropped, and the records that " +
+          "showed it now show the kept note.",
+        media: "The kept media object keeps its file, date and description; the duplicate's file is no longer " +
+          "used, and its notes, citations and the records that showed it move to the kept one.",
+        repository: "The kept repository keeps its name and type; the duplicate's addresses, URLs and notes " +
+          "move to it, and its sources now name the kept repository."
+      },
+      mergeFamiliesOn: "A family the duplicate had with the same partner is merged too.",
+      mergeFamiliesOff: "Families with the same partner stay separate.",
+      mergeParent: (role, kept, merged) =>
+        `The two ${role === "mother" ? "mothers" : "fathers"} become one person: ${kept} stays, and ${merged} ` +
+        "is merged into that person and deleted.",
+      mergeHistory: "The change history keeps the duplicate: an undo can reverse the merge.",
+      include: title => `Save “${title}”`,
+      along: title => `Left out together with “${title}”.`,
+      leftOutLink: "Left out: this link is not saved.",
+      keptOf: (n, total) =>
+        `${n} of ${total} ${plural("en", total, RECORD_OF.en)} will be saved; links to the others are left out.`,
+      noneKept: "Every record is left out: tick at least one, or press Cancel.",
+      fixFields: "A corrected field is not valid: fix it before saving.",
+      edit: {
+        open: "Correct", close: "Done", edited: "corrected",
+        empty: "Give a value, or put back the old one.",
+        tooLong: n => `Up to ${n} characters.`,
+        oneLine: "One line, without control characters.",
+        control: "Of the control characters, only line breaks and tabs are allowed."
+      },
+      editFields: { firstName: "Given name", patronymic: "Patronymic", matronymic: "Matronymic", surname: "Surname",
+        name: "Name", title: "Title", page: "Volume/page", description: "Description", text: "Text" },
+      groups: { Person: "People", Family: "Families", Event: "Events", Citation: "Citations", Source: "Sources",
+        Repository: "Repositories", Place: "Places", Media: "Media", Note: "Notes", Tag: "Tags" },
+      single: { Person: "Person", Family: "Family", Event: "Event", Citation: "Citation", Source: "Source",
+        Repository: "Repository", Place: "Place", Media: "Media", Note: "Note", Tag: "Tag" },
+      fields: { gender: "Gender", parents: "Parents", families: "Families", events: "Events",
+        associations: "Associations", attributes: "Attributes",
+        citations: "Citations", notes: "Notes", media: "Media", relationship: "Relationship", father: "Father",
+        mother: "Mother", children: "Children", date: "Date", place: "Place", description: "Description",
+        source: "Source", page: "Volume/page", confidence: "Confidence", author: "Author", pubinfo: "Publication",
+        abbrev: "Abbreviation", repositories: "Repositories", type: "Type", enclosedBy: "Enclosed by",
+        code: "Code", coordinates: "Coordinates", text: "Text", tags: "Tags", color: "Color",
+        priority: "Priority", file: "File" },
+      values: {}
+    },
+    ru: {
+      heading: "Изменение дерева",
+      preparing: "Готовлю изменение…",
+      cancel: "Отмена", cancelling: "Отменяю…",
+      legendNew: "новая, сохранится вместе", legendOld: "уже есть в дереве",
+      toolCancelled: "Вызов отменён: дерево не изменилось.",
+      noChange: "Подтверждать нечего: сервер ответил без изменения, которое ждёт здесь. Его ответ у ассистента.",
+      noToken: "Сервер не прислал токен для этого изменения, и карточка не может его подтвердить. Дерево не " +
+        "изменилось. Попросите ассистента повторить.",
+      noTools: "Это приложение не даёт карточке ни внести изменение, ни написать в чат. Скажите ассистенту: " +
+        "администратор сервера может поставить GRAMPS_CONFIRMATION=off, тогда карточка не нужна.",
+      refused: "Сервер не внёс изменение; почему — в его ответе.",
+      partially_deleted: "Удалена только часть записей; какие — в ответе сервера.",
+      failed: "Не получилось: ", reply: "Ответ сервера",
+      repeated: " Это сделано раньше, сейчас ничего не изменилось.",
+      more: n => `… и ещё ${n}`,
+      kinds: {
+        create: {
+          heading: "Новые записи для дерева",
+          intro: "В дереве их ещё нет. Проверьте записи и нажмите «Сохранить» или «Отмена», если что-то не так.",
+          primary: "Сохранить", busy: "Сохраняю…",
+          done: n => `Сохранено: ${n} ${plural("ru", n, RECORD.ru)}.`,
+          cancelled: "Отменено: в дерево ничего не записано.",
+          gone: "Эти записи больше не ждут сохранения: их уже сохранили или отменили, прошло больше 30 минут " +
+            "или сервер перезапускался. Сейчас в дерево ничего не записано.",
+          sent: "Отправлено в чат: ассистент сохранит записи через confirm_change.",
+          chatDone: n => `Записи из карточки сохранены: ${n}.`,
+          chatIds: (ids, more) => ` Gramps ID: ${ids.join(", ")}${more > 0 ? ` и ещё ${more}` : ""}.`,
+          chatAsk: (n, token, choices) =>
+            `Сохрани ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token}${choices || ""})`,
+          hintPick: "Снимите галочку, чтобы не сохранять запись.",
+          hintEdit: "«Исправить» правит имя или текст."
+        },
+        delete: {
+          heading: "Удаление из дерева",
+          intro: "Пока ничего не удалено. Проверьте записи и нажмите «Удалить» или «Отмена», чтобы их оставить.",
+          primary: "Удалить", busy: "Удаляю…",
+          done: n => `Удалено: ${n} ${plural("ru", n, RECORD.ru)}.`,
+          cancelled: "Отменено: ничего не удалено.",
+          gone: "Это удаление больше не ждёт: его уже сделали или отменили, прошло больше 30 минут или сервер " +
+            "перезапускался. Сейчас ничего не удалено.",
+          sent: "Отправлено в чат: ассистент удалит записи через confirm_change.",
+          chatDone: n => `Записи из карточки удалены: ${n}.`,
+          chatAsk: (n, token) =>
+            `Удали ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token})`
+        },
+        merge: {
+          heading: "Объединение записей",
+          intro: "Пока ничего не объединено. Дубликат войдёт в остающуюся запись: его связи перейдут к ней, а сам " +
+            "он будет удалён. Нажмите «Объединить» или «Отмена».",
+          primary: "Объединить", busy: "Объединяю…",
+          done: () => "Записи объединены.",
+          cancelled: "Отменено: ничего не объединено.",
+          gone: "Это объединение больше не ждёт: его уже сделали или отменили, прошло больше 30 минут или " +
+            "сервер перезапускался. Сейчас ничего не объединено.",
+          sent: "Отправлено в чат: ассистент объединит записи через confirm_change.",
+          chatDone: () => "Записи из карточки объединены.",
+          chatAsk: (n, token) => `Объедини записи из карточки (confirm_change, token: ${token})`
+        },
+        undo: {
+          heading: "Откат изменения",
+          intro: "Пока ничего не откачено. Проверьте, что сделает откат, и нажмите «Откатить» или «Отмена».",
+          primary: "Откатить", busy: "Откатываю…",
+          done: () => "Изменение откачено.",
+          running: "Gramps Web ещё откатывает изменение в фоне; ассистент может проверить последние изменения.",
+          cancelled: "Отменено: ничего не откачено.",
+          gone: "Этот откат больше не ждёт: его уже сделали или отменили, прошло больше 30 минут или сервер " +
+            "перезапускался. Сейчас ничего не откачено.",
+          sent: "Отправлено в чат: ассистент откатит изменение через confirm_change.",
+          chatDone: () => "Изменение из карточки откачено.",
+          chatAsk: (n, token) => `Откати изменение из карточки (confirm_change, token: ${token})`
+        }
+      },
+      sections: {
+        keep: "Остаётся", duplicate: "Войдёт в неё и будет удалена",
+        undoAdded: "Будут удалены", undoUpdated: "Вернутся к прежней версии", undoDeleted: "Будут восстановлены"
+      },
+      transaction: "Откатываемое изменение",
+      moreRecords: n => `… и ещё ${n} ${plural("ru", n, RECORD.ru)}`,
+      conflicts: "Конфликты, которые откат перезапишет",
+      conflictsNote: "Откат перезапишет более поздние изменения этих записей и может оставить ссылки на " +
+        "отсутствующие записи.",
+      undoHistory: "Откат — тоже изменение, и его можно откатить в свою очередь.",
+      unlinked: "Связи уберутся из других записей",
+      alsoCitations: n => `Gramps Web удалит и цитаты удаляемых источников: ${n}.`,
+      alsoFamilies: "Gramps Web удалит и семью, где не останется ни отца, ни матери, ни детей.",
+      deleteHistory: "Удалённые записи останутся в истории изменений: откат вернёт их.",
+      mergeKeeps: {
+        person: "Остающийся человек сохранит своё имя, пол, рождение и смерть; имя дубликата станет " +
+          "альтернативным, а его события, родители, семьи, заметки, цитаты и медиа перейдут к остающемуся.",
+        family: "Остающаяся семья сохранит тип отношений, если он не «неизвестно»; дети, события, заметки, " +
+          "цитаты и медиа дубликата перейдут к ней.",
+        event: "Остающееся событие сохранит тип, дату, место и описание; заметки, цитаты, медиа и участники " +
+          "дубликата перейдут к нему.",
+        place: "Остающееся место сохранит название, тип, координаты и код; названия дубликата станут " +
+          "альтернативными, а его вышестоящие места, заметки, цитаты, медиа и события перейдут к нему.",
+        source: "Остающийся источник сохранит название, автора и выходные данные; заметки, медиа и хранилища " +
+          "дубликата перейдут к нему, а цитаты дубликата будут ссылаться на остающийся источник.",
+        citation: "Остающаяся цитата сохранит страницу, дату и источник; заметки и медиа дубликата, а также " +
+          "записи, которые на него ссылались, перейдут к ней.",
+        note: "Остающаяся заметка сохранит свой текст и тип; текст дубликата пропадёт, а записи, где он был, " +
+          "покажут остающуюся заметку.",
+        media: "Остающийся медиаобъект сохранит файл, дату и описание; файл дубликата дерево больше не " +
+          "использует, а его заметки, цитаты и записи, где он был, перейдут к остающемуся.",
+        repository: "Остающееся хранилище сохранит название и тип; адреса, ссылки и заметки дубликата перейдут " +
+          "к нему, а его источники будут ссылаться на остающееся хранилище."
+      },
+      mergeFamiliesOn: "Семья дубликата с тем же партнёром тоже объединится.",
+      mergeFamiliesOff: "Семьи с тем же партнёром останутся отдельными.",
+      mergeParent: (role, kept, merged) => role === "mother"
+        ? `Две матери станут одним человеком: остаётся ${kept}, а ${merged} войдёт в неё и будет удалена.`
+        : `Два отца станут одним человеком: остаётся ${kept}, а ${merged} войдёт в него и будет удалён.`,
+      mergeHistory: "Дубликат останется в истории изменений: откат отменит объединение.",
+      include: title => `Сохранить «${title}»`,
+      along: title => `Не сохранится вместе с «${title}».`,
+      leftOutLink: "Не сохранится: эта связь уберётся.",
+      keptOf: (n, total) => `${plural("ru", n, { one: "Сохранится", other: "Сохранятся" })} ${n} из ${total} ` +
+        `${plural("ru", total, RECORD_OF.ru)}; связи с остальными уберутся.`,
+      noneKept: "Все записи сняты: отметьте хотя бы одну или нажмите «Отмена».",
+      fixFields: "Исправленное поле заполнено неверно: поправьте его перед сохранением.",
+      edit: {
+        open: "Исправить", close: "Готово", edited: "исправлено",
+        empty: "Введите значение или верните прежнее.",
+        tooLong: n => `Не больше ${n} символов.`,
+        oneLine: "Одна строка, без управляющих символов.",
+        control: "Из управляющих символов можно только переносы строк и табуляцию."
+      },
+      editFields: { firstName: "Имя", patronymic: "Отчество", matronymic: "Матчество", surname: "Фамилия",
+        name: "Название", title: "Название", page: "Том/страница", description: "Описание", text: "Текст" },
+      groups: { Person: "Люди", Family: "Семьи", Event: "События", Citation: "Цитаты", Source: "Источники",
+        Repository: "Хранилища", Place: "Места", Media: "Медиа", Note: "Заметки", Tag: "Метки" },
+      single: { Person: "Человек", Family: "Семья", Event: "Событие", Citation: "Цитата", Source: "Источник",
+        Repository: "Хранилище", Place: "Место", Media: "Медиа", Note: "Заметка", Tag: "Метка" },
+      fields: { gender: "Пол", parents: "Родители", families: "Семьи", events: "События",
+        associations: "Связи", attributes: "Атрибуты",
+        citations: "Цитаты", notes: "Заметки", media: "Медиа", relationship: "Отношения", father: "Отец",
+        mother: "Мать", children: "Дети", date: "Дата", place: "Место", description: "Описание",
+        source: "Источник", page: "Том/страница", confidence: "Достоверность", author: "Автор",
+        pubinfo: "Публикация", abbrev: "Сокращение", repositories: "Хранилища", type: "Тип",
+        enclosedBy: "Входит в", code: "Код", coordinates: "Координаты", text: "Текст", tags: "Метки",
+        color: "Цвет", priority: "Приоритет", file: "Файл" },
+      values: {
+        gender: { Female: "женский", Male: "мужской", Unknown: "неизвестен" },
+        confidence: { "Very Low": "очень низкая", Low: "низкая", Normal: "обычная", High: "высокая",
+          "Very High": "очень высокая" },
+        relationship: { Married: "в браке", Unmarried: "не в браке", "Civil Union": "гражданский союз",
+          Unknown: "неизвестно" }
+      }
+    }
+  };
+
+  function plural(lang, n, forms) {
+    try {
+      return forms[new Intl.PluralRules(lang).select(n)] || forms.other;
+    } catch {
+      return forms.other;
+    }
+  }
+
+  const $ = id => document.getElementById(id);
+  const app = $("app"), recordsBox = $("records"), statusBox = $("status"), buttons = $("buttons");
+  const saveButton = $("save"), cancelButton = $("cancel");
+
+  let lang = pickLanguage(navigator.language);
+  let t = STRINGS[lang];
+  let hostContext = {};
+  let hostCapabilities = null;
+  const TOKEN_META = "gramps-web-mcp/token";
+  let card = null;          // structuredContent of a pending change: {status, tool, kind, count, records, …}
+  let token = null;         // the change's token from the result's _meta, for confirm_change
+  let outcome = null;       // {status, ids, count} once made, refused, cancelled, gone or sent to the chat
+  let busy = false;
+  let unanswered = false;   // whether a call of this card got no answer, so the change may have been made
+  let status = { key: "preparing", kind: "", extra: "" };
+  let contextSeen = false;  // whether the host context arrived, which renders the card once
+  const shown = new Map();  // record index -> its .head element
+
+  // The user's choices in the card of create_records, by record index.
+  let byIndex = new Map();  // index -> record
+  const skipped = new Set(); // records left out, by the user or along with one
+  const cause = new Map();   // index -> the record whose leaving out took it along
+  const edits = new Map();   // "index:field" -> the text in the field's input, once the user typed there
+  const editing = new Set(); // records whose fields are open
+  const views = new Map();   // index -> {article, pick, name, badge, editButton, along, panel, inputs, texts}
+  const chips = [];          // links to new records: {node, index, label}
+
+  // The statuses of confirm_change that end a change; "error" is not kept, since the call may not have arrived.
+  const DONE = ["saved", "deleted", "merged", "undone"];
+  const FINAL = DONE.concat(["sent", "cancelled", "gone", "refused", "partially_deleted", "running"]);
+  const CHAT_IDS = 50;      // how many Gramps IDs a chat message lists
+  const TOOL_KINDS = { create_records: "create", delete_records: "delete", merge_records: "merge",
+    undo_change: "undo" };
+
+  // The kind of change the card shows: from the result, or before it arrives from the tool the host names.
+  function changeKind() {
+    if (card && typeof card.kind === "string" && STRINGS.en.kinds[card.kind]) return card.kind;
+    const info = hostContext.toolInfo;
+    const name = info && info.tool && info.tool.name;
+    return TOOL_KINDS[name] || null;
+  }
+
+  function kindStrings() {
+    const kind = changeKind();
+    return kind ? t.kinds[kind] : Object.assign({}, t.kinds.create, { heading: t.heading });
+  }
+
+  function pickLanguage(locale) {
+    return typeof locale === "string" && locale.toLowerCase().startsWith("ru") ? "ru" : "en";
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  // --- JSON-RPC over postMessage --------------------------------------------------------------
+
+  let nextId = 1;
+  const waiting = new Map();
+
+  function post(message) {
+    window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+  }
+
+  function request(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      waiting.set(id, { resolve, reject });
+      post({ id, method, params });
+    });
+  }
+
+  function notify(method, params) {
+    post({ method, params });
+  }
+
+  function log(level, data) {
+    if (hostCapabilities && hostCapabilities.logging)
+      notify("notifications/message", { level, logger: "gramps-change-card", data });
+  }
+
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent) return;
+    const message = event.data;
+    if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+
+    if (message.method === undefined) {
+      const pending = waiting.get(message.id);
+      if (!pending) return;
+      waiting.delete(message.id);
+      if (message.error) {
+        const error = new Error(message.error.message || "Error");
+        error.code = message.error.code;
+        pending.reject(error);
+      } else {
+        pending.resolve(message.result);
+      }
+      return;
+    }
+
+    if (message.id !== undefined) {
+      if (message.method === "ui/resource-teardown" || message.method === "ping")
+        post({ id: message.id, result: {} });
+      else
+        post({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
+      return;
+    }
+
+    const params = message.params || {};
+    switch (message.method) {
+      case "ui/notifications/tool-result": onToolResult(params); break;
+      case "ui/notifications/tool-cancelled": onToolCancelled(); break;
+      case "ui/notifications/host-context-changed": applyHostContext(params); break;
+    }
+  });
+
+  // --- Host context -------------------------------------------------------------------------
+
+  function applyHostContext(changes) {
+    hostContext = Object.assign({}, hostContext, changes);
+    const root = document.documentElement;
+
+    if (hostContext.theme === "light" || hostContext.theme === "dark") {
+      root.style.colorScheme = hostContext.theme;
+      root.dataset.theme = hostContext.theme;
+    }
+
+    const styles = hostContext.styles || {};
+    if (styles.variables && typeof styles.variables === "object") {
+      for (const [name, value] of Object.entries(styles.variables)) {
+        if (name.startsWith("--") && typeof value === "string")
+          root.style.setProperty(name, value);
+      }
+    }
+    if (styles.css && typeof styles.css.fonts === "string") {
+      let fonts = $("host-fonts");
+      if (!fonts) {
+        fonts = el("style");
+        fonts.id = "host-fonts";
+        document.head.append(fonts);
+      }
+      fonts.textContent = styles.css.fonts;
+    }
+
+    const size = hostContext.containerDimensions || {};
+    const limit = typeof size.height === "number" ? size.height : size.maxHeight;
+    app.style.maxHeight = typeof limit === "number" ? limit + "px" : "";
+    app.style.overflowY = typeof limit === "number" ? "auto" : "";
+
+    // A full render only when the text changes: it would drop what the user is typing in a field.
+    let rebuild = !contextSeen || Object.prototype.hasOwnProperty.call(changes || {}, "toolInfo");
+    contextSeen = true;
+    const next = pickLanguage(hostContext.locale || navigator.language);
+    if (next !== lang) {
+      lang = next;
+      t = STRINGS[lang];
+      rebuild = true;
+    }
+    if (rebuild) render();
+    else refresh();
+  }
+
+  // --- Size ---------------------------------------------------------------------------------
+
+  // Sent after each render and from ResizeObserver (text wrapping when the host resizes the card):
+  // neither waits for an animation frame, which may never run while the host keeps the card hidden.
+  let reported = { width: 0, height: 0 };
+
+  function reportSize() {
+    const box = app.getBoundingClientRect();
+    const width = Math.ceil(box.width), height = Math.ceil(box.height);
+    if (width === reported.width && height === reported.height) return;
+    reported = { width, height };
+    notify("ui/notifications/size-changed", { width, height });
+  }
+
+  new ResizeObserver(reportSize).observe(app);
+
+  // --- Tool results -------------------------------------------------------------------------
+
+  function textOf(result) {
+    return ((result && result.content) || [])
+      .filter(block => block && block.type === "text" && typeof block.text === "string")
+      .map(block => block.text)
+      .join("\n");
+  }
+
+  function onToolResult(result) {
+    const content = result.structuredContent;
+    if (result.isError) {
+      setStatus("", "error", textOf(result));
+      return;
+    }
+    if (!content || content.status !== "pending" || !Array.isArray(content.records)) {
+      setStatus("noChange", "", "", textOf(result));
+      return;
+    }
+    card = content;
+    byIndex = new Map(card.records.filter(r => r && Number.isInteger(r.index)).map(r => [r.index, r]));
+    restoreChoices(null);
+    const meta = result._meta || {};
+    token = typeof meta[TOKEN_META] === "string" ? meta[TOKEN_META] : null;
+    if (!token) {
+      setStatus("noToken", "error");
+      return;
+    }
+    outcome = remembered(token);
+    if (outcome) {
+      restoreChoices(outcome);
+      showOutcome(outcome, "");
+    } else {
+      setStatus("", "");
+    }
+  }
+
+  // Shows how a change ended, with the server's reply where it explains a change not made in full.
+  function showOutcome(value, reply) {
+    const done = value.status;
+    if (DONE.includes(done)) setStatus("done", "ok", value.count || card.count);
+    else if (done === "sent") setStatus("sent", "ok");
+    else if (done === "cancelled" || done === "running") setStatus(done, "", "", reply);
+    else if (done === "gone" || done === "refused" || done === "partially_deleted") setStatus(done, "error", "", reply);
+    else setStatus("", "error", t.failed + (reply || done));
+  }
+
+  function onToolCancelled() {
+    if (!card) setStatus("toolCancelled", "");
+  }
+
+  // Remembers the outcome of a change, so a card shown again (a reloaded chat) does not offer Save twice.
+  function storageKey(value) {
+    return "gramps-change:" + value;
+  }
+
+  function remembered(value) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey(value)) || "null");
+      return saved && FINAL.includes(saved.status) ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function remember(value, result) {
+    try {
+      localStorage.setItem(storageKey(value), JSON.stringify(result));
+    } catch {
+      // Storage may be blocked in the sandbox: the card offers the change again, and the server answers a used
+      // token with its first reply.
+    }
+  }
+
+  // --- Confirm and cancel -------------------------------------------------------------------
+
+  function canCallTools() {
+    return !!(hostCapabilities && hostCapabilities.serverTools);
+  }
+
+  async function finish(cancel) {
+    if (!card || !token || busy || outcome) return;
+    if (!cancel && !choicesFit()) return;
+    if (canCallTools()) await finishDirectly(cancel);
+    else await finishThroughChat(cancel);
+  }
+
+  // The host lets the card call tools: confirm_change makes or drops the change, and the assistant hears
+  // the outcome.
+  async function finishDirectly(cancel) {
+    const strings = kindStrings();
+    const choices = cancel ? { skip: [], edits: [] } : chosen();
+    const args = { token, cancel };
+    if (choices.skip.length > 0) args.skip = choices.skip;
+    if (choices.edits.length > 0) args.edits = choices.edits;
+    busy = true;
+    setStatus(cancel ? "cancelling" : "busy", "");
+
+    let result;
+    try {
+      result = await request("tools/call", { name: "confirm_change", arguments: args });
+    } catch (error) {
+      busy = false;
+      unanswered = true;
+      log("error", "confirm_change failed: " + error.message);
+      setStatus("", "error", t.failed + error.message);
+      return;
+    }
+    busy = false;
+
+    const text = textOf(result);
+    const value = (result && result.structuredContent) || {};
+    const done = result && result.isError ? "error" : typeof value.status === "string" ? value.status : "error";
+    if (done === "gone") {
+      // The card's calls may reach another copy of the server than the assistant's, one that does not know the
+      // token; the assistant's copy may still have the change, so ask the assistant as where cards call no tools.
+      log("info", "confirm_change answered gone; asking the assistant in the chat instead");
+      await finishThroughChat(cancel);
+      return;
+    }
+    if (done === "error") {
+      // The card stays open: choices that do not fit leave the token working, and a token used up answers
+      // a second press with gone.
+      setStatus("", "error", t.failed + (text || done));
+    } else {
+      // A repeated answer is to the call that used the token, so it brings the choices made then.
+      outcome = {
+        status: done,
+        ids: Array.isArray(value.grampsIds) ? value.grampsIds : [],
+        count: typeof value.count === "number" ? value.count : card.count,
+        skip: value.repeated ? indexes(value.skip) : choices.skip,
+        edits: value.repeated ? value.edits || [] : choices.edits,
+        repeated: value.repeated === true
+      };
+      if (value.repeated) restoreChoices(outcome);
+      if (FINAL.includes(done))
+        remember(token, outcome);
+      showOutcome(outcome, text);
+    }
+
+    const kind = changeKind();
+    const pressed = cancel ? "Cancel" : (kind ? STRINGS.en.kinds[kind].primary : "the button");
+    const told = await updateModelContext(
+      `The user pressed ${pressed} in the card of ${card.tool || "the tool"}; confirm_change replied:\n\n${text}`);
+    // The chat already heard of a change made before, unless this card never got the answer to it.
+    if (DONE.includes(done) && (!value.repeated || unanswered))
+      await sendMessage(strings.chatDone(outcome.count) + (told ? "" : idsText(strings, outcome.ids)));
+  }
+
+  // The Gramps IDs of the saved records for the chat message, where the assistant did not get the reply itself.
+  function idsText(strings, ids) {
+    const saved = ids.filter(id => typeof id === "string" && id);
+    if (!strings.chatIds || saved.length === 0) return "";
+    return strings.chatIds(saved.slice(0, CHAT_IDS), saved.length - CHAT_IDS);
+  }
+
+  // The host does not let the card call tools, or the card's call found no change waiting. The primary button
+  // asks the assistant in the chat to call confirm_change with the token; Cancel only tells the assistant, and the
+  // token expires unused.
+  async function finishThroughChat(cancel) {
+    if (cancel) {
+      outcome = { status: "cancelled", ids: [], count: card.count };
+      remember(token, outcome);
+      setStatus("cancelled", "");
+      await updateModelContext(
+        `The user pressed Cancel in the card of ${card.tool || "the tool"}, so the tree was not changed. ` +
+        "Do not make this change again unless the user asks.");
+      return;
+    }
+
+    const choices = chosen();
+    const count = keptCount();
+    busy = true;
+    setStatus("busy", "");
+    const sent = await sendMessage(kindStrings().chatAsk(count, token, choicesText(choices)));
+    busy = false;
+    if (!sent) {
+      setStatus("noTools", "error");
+      return;
+    }
+    outcome = { status: "sent", ids: [], count, skip: choices.skip, edits: choices.edits };
+    remember(token, outcome);
+    setStatus("sent", "ok");
+  }
+
+  // True when the host took the text; some hosts have no such request.
+  async function updateModelContext(text) {
+    try {
+      const result = await request("ui/update-model-context", { content: [{ type: "text", text }] });
+      return !(result && result.isError);
+    } catch (error) {
+      log("warning", "ui/update-model-context failed: " + error.message);
+      return false;
+    }
+  }
+
+  // True when the host took the message. Hosts built on the MCP Apps SDK take a list of content blocks;
+  // the specification shows one block.
+  async function sendMessage(text) {
+    try {
+      const result = await request("ui/message", { role: "user", content: [{ type: "text", text }] });
+      return !(result && result.isError);
+    } catch {
+      try {
+        const result = await request("ui/message", { role: "user", content: { type: "text", text } });
+        return !(result && result.isError);
+      } catch (error) {
+        log("warning", "ui/message failed: " + error.message);
+        return false;
+      }
+    }
+  }
+
+  saveButton.addEventListener("click", () => finish(false));
+  cancelButton.addEventListener("click", () => finish(true));
+
+  // --- Choices (create_records) -------------------------------------------------------------
+
+  function indexes(value) {
+    return Array.isArray(value) ? value.filter(Number.isInteger) : [];
+  }
+
+  // Whether the card still takes choices: the records of create_records, not yet saved or cancelled.
+  function choosing() {
+    return isOpen() && changeKind() === "create";
+  }
+
+  // Whether the records get a tick box: a single record is left out with Cancel.
+  function tickable() {
+    return changeKind() === "create" && !!card && !!token && byIndex.size > 1;
+  }
+
+  // Leaves out a record and, in turn, the records that cannot stay without it: those that need it, and those
+  // there only for records all left out (an event of a person, a citation of the records citing it).
+  function leaveOut(index) {
+    skipped.add(index);
+    cause.delete(index);
+    const queue = [index];
+    while (queue.length > 0) {
+      const gone = queue.shift();
+      for (const [other, record] of byIndex) {
+        if (skipped.has(other)) continue;
+        const from = indexes(record.from);
+        if (indexes(record.needs).includes(gone) || (from.includes(gone) && from.every(i => skipped.has(i)))) {
+          skipped.add(other);
+          cause.set(other, gone);
+          queue.push(other);
+        }
+      }
+    }
+  }
+
+  // Takes a record back, with the records left out along with it and the records it needs.
+  function takeBack(index) {
+    if (!skipped.has(index)) return;
+    skipped.delete(index);
+    cause.delete(index);
+    for (const [other, by] of [...cause]) {
+      if (by === index) takeBack(other);
+    }
+    for (const need of indexes(byIndex.get(index) && byIndex.get(index).needs)) takeBack(need);
+  }
+
+  function fieldsOf(record) {
+    return record && Array.isArray(record.fields)
+      ? record.fields.filter(f => f && typeof f.id === "string" && typeof f.value === "string")
+      : [];
+  }
+
+  function editKey(index, id) {
+    return index + ":" + id;
+  }
+
+  function typed(index, field) {
+    const key = editKey(index, field.id);
+    return edits.has(key) ? edits.get(key) : field.value;
+  }
+
+  // The value saved: trimmed, except a note's text, which keeps its spacing.
+  function cleaned(field, value) {
+    return field.multiline ? value : value.trim();
+  }
+
+  function isChanged(index, field) {
+    return edits.has(editKey(index, field.id)) && cleaned(field, typed(index, field)) !== field.value;
+  }
+
+  // What is wrong with a typed value, as confirm_change would refuse it; null when it fits.
+  function problem(field, value) {
+    const text = cleaned(field, value);
+    if (!/\S/.test(text)) return t.edit.empty;
+    if (typeof field.max === "number" && text.length > field.max) return t.edit.tooLong(field.max);
+    const control = /[\u0000-\u001f\u007f-\u009f]/;
+    if (field.multiline ? control.test(text.replace(/[\n\r\t]/g, "")) : control.test(text))
+      return field.multiline ? t.edit.control : t.edit.oneLine;
+    return null;
+  }
+
+  function keptCount() {
+    return changeKind() === "create" && card ? Math.max(0, card.count - skipped.size) : card ? card.count : 0;
+  }
+
+  // The fields of records kept that confirm_change would refuse.
+  function invalidCount() {
+    let count = 0;
+    for (const [index, record] of byIndex) {
+      if (skipped.has(index)) continue;
+      for (const field of fieldsOf(record)) {
+        if (edits.has(editKey(index, field.id)) && problem(field, typed(index, field))) count++;
+      }
+    }
+    return count;
+  }
+
+  function choicesFit() {
+    return changeKind() !== "create" || (keptCount() > 0 && invalidCount() === 0);
+  }
+
+  // skip and edits for confirm_change: the corrections of records kept, those that change something.
+  function chosen() {
+    if (changeKind() !== "create") return { skip: [], edits: [] };
+    const changes = [];
+    for (const [index, record] of byIndex) {
+      if (skipped.has(index)) continue;
+      for (const field of fieldsOf(record)) {
+        if (isChanged(index, field))
+          changes.push({ record: index, field: field.id, value: cleaned(field, typed(index, field)) });
+      }
+    }
+    return { skip: [...skipped].sort((a, b) => a - b), edits: changes };
+  }
+
+  // The choices as the chat message gives them to the assistant.
+  function choicesText(choices) {
+    return (choices.skip.length > 0 ? `, skip: ${JSON.stringify(choices.skip)}` : "") +
+      (choices.edits.length > 0 ? `, edits: ${JSON.stringify(choices.edits)}` : "");
+  }
+
+  // Empties the choices, or brings back those a remembered outcome kept.
+  function restoreChoices(saved) {
+    skipped.clear();
+    cause.clear();
+    edits.clear();
+    editing.clear();
+    if (!saved) return;
+    for (const index of indexes(saved.skip)) skipped.add(index);
+    for (const edit of Array.isArray(saved.edits) ? saved.edits : []) {
+      if (edit && Number.isInteger(edit.record) && typeof edit.field === "string" && typeof edit.value === "string")
+        edits.set(editKey(edit.record, edit.field), edit.value);
+    }
+  }
+
+  // Applies a choice the user made; a choice made after an error clears it.
+  function choose(change) {
+    if (choosing() && !busy) {
+      change();
+      if (status.kind === "error") status = { key: "", kind: "", extra: "", reply: "" };
+    }
+    refresh();
+  }
+
+  function toggleEditing(index) {
+    const view = views.get(index), record = byIndex.get(index);
+    if (!view || !record || !choosing() || busy) return;
+    if (editing.has(index)) {
+      // A field that does not fit stays open, so the user sees why Save waits.
+      const wrong = [...view.inputs.values()].find(i => edits.has(editKey(index, i.field.id))
+        && problem(i.field, typed(index, i.field)));
+      if (wrong) {
+        wrong.input.focus();
+        return;
+      }
+      editing.delete(index);
+      if (view.panel) view.panel.remove();
+      view.panel = null;
+      view.inputs.clear();
+      view.editButton.focus();
+    } else {
+      editing.add(index);
+      view.along.after(buildPanel(record, view));
+      const first = view.panel.querySelector("input, textarea");
+      if (first) first.focus();
+    }
+    refresh();
+  }
+
+  // A text flattened and cut as the server previews it: a note's text in the card, or in a link to the note.
+  function preview(text, length) {
+    const flat = text.split(/\s+/).filter(Boolean).join(" ");
+    return flat.length <= length ? flat : flat.slice(0, length - 1).trimEnd() + "…";
+  }
+
+  function isWordChar(ch) {
+    return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+  }
+
+  // A record's name or a link to it with the user's corrections: each corrected value replaces the old one
+  // where it stands as a whole word, and a note's preview the old preview.
+  function relabel(text, index) {
+    const record = byIndex.get(index);
+    if (!record || typeof text !== "string") return text;
+    const claims = [];
+    for (const field of fieldsOf(record)) {
+      if (!isChanged(index, field)) continue;
+      const value = cleaned(field, typed(index, field));
+      const [old, now] = field.multiline
+        ? [preview(field.value, 40), preview(value, 40)]
+        : [field.value.trim(), value];
+      if (!old) continue;
+      for (let from = 0, at; (at = text.indexOf(old, from)) >= 0; from = at + 1) {
+        const end = at + old.length;
+        const free = !claims.some(c => at < c.end && end > c.at);
+        if (free && (field.multiline || (!isWordChar(text[at - 1]) && !isWordChar(text[end])))) {
+          claims.push({ at, end, now });
+          break;
+        }
+      }
+    }
+    claims.sort((a, b) => b.at - a.at);
+    let result = text;
+    for (const claim of claims) result = result.slice(0, claim.at) + claim.now + result.slice(claim.end);
+    return result;
+  }
+
+  function detailLinks(record, field) {
+    const detail = (Array.isArray(record.details) ? record.details : []).find(d => d && d.field === field);
+    return detail && Array.isArray(detail.links) ? detail.links : [];
+  }
+
+  // A record's name with the user's corrections; a family is named by its partners, as the server does.
+  function titleOf(record) {
+    const title = record.title || t.single[record.class] || record.class;
+    if (record.class === "Family") {
+      const partners = detailLinks(record, "father").concat(detailLinks(record, "mother"));
+      if (partners.length > 0 && partners.map(link => link.label).join(" & ") === record.title)
+        return partners.map(link => Number.isInteger(link.index) ? relabel(link.label, link.index) : link.label)
+          .join(" & ");
+      return title;
+    }
+    return relabel(title, record.index);
+  }
+
+  // --- Rendering ----------------------------------------------------------------------------
+
+  function setStatus(key, kind, extra, reply) {
+    status = { key, kind, extra: extra === undefined ? "" : extra, reply: reply || "" };
+    render();
+  }
+
+  function isOpen() {
+    return !!card && !!token && !outcome && status.key !== "noTools";
+  }
+
+  function statusText() {
+    const strings = kindStrings();
+    const value = Object.prototype.hasOwnProperty.call(strings, status.key) ? strings[status.key] : t[status.key];
+    if (typeof value === "function")
+      return value(status.extra) + (outcome && outcome.repeated ? t.repeated : "");
+    if (typeof value === "string") return value;
+    return String(status.extra || "");
+  }
+
+  function fieldLabel(field) {
+    return t.fields[field] || field;
+  }
+
+  function valueLabel(field, text) {
+    const values = t.values[field];
+    return values && Object.prototype.hasOwnProperty.call(values, text) ? values[text] : text;
+  }
+
+  // index: the card index of a new record linked, whose leaving out and corrections the chip follows.
+  function chip(label, isNew, role, index) {
+    const node = el("span", isNew ? "chip new" : "chip", label || "—");
+    if (changeKind() === "create") node.title = isNew ? t.legendNew : t.legendOld;
+    if (role) node.append(el("span", "role", " · " + role));
+    if (isNew && Number.isInteger(index) && byIndex.has(index)) chips.push({ node, index, label: label || "—" });
+    return node;
+  }
+
+  function section(heading) {
+    const node = el("section");
+    node.append(el("h3", null, heading));
+    recordsBox.append(node);
+    return node;
+  }
+
+  function notes(lines) {
+    for (const line of lines.filter(Boolean)) recordsBox.append(el("p", "note", line));
+  }
+
+  // group: the record's place in a merge or an undo (keep, duplicate, undoAdded…), or null.
+  function renderRecord(record, group) {
+    const article = el("article", group === "duplicate" ? "duplicate" : null);
+    const head = el("div", "head");
+    const index = record.index;
+    // The records of create_records take the user's choices; the view keeps what refresh() updates.
+    const view = changeKind() === "create" && byIndex.get(index) === record
+      ? { article, inputs: new Map(), texts: new Map(), panel: null }
+      : null;
+    if (view && tickable()) {
+      view.pick = el("input", "pick");
+      view.pick.type = "checkbox";
+      view.pick.dataset.focus = "pick:" + index;
+      view.pick.addEventListener("change", () =>
+        choose(() => (view.pick.checked ? takeBack(index) : leaveOut(index))));
+      head.append(view.pick);
+    }
+    const name = el("span", "name", record.title || t.single[record.class] || record.class);
+    head.append(name);
+    if (typeof record.grampsId === "string" && record.grampsId)
+      head.append(el("span", "gid old", record.grampsId));
+    if (group && group.startsWith("undo") && record.title && t.single[record.class])
+      head.append(el("span", "cls", t.single[record.class]));
+    if (view) {
+      view.name = name;
+      view.badge = el("span", "badge", t.edit.edited);
+      head.append(view.badge);
+      if (fieldsOf(record).length > 0) {
+        view.editButton = el("button", "link");
+        view.editButton.type = "button";
+        view.editButton.dataset.focus = "edit:" + index;
+        view.editButton.addEventListener("click", () => toggleEditing(index));
+        head.append(view.editButton);
+      }
+    }
+    article.append(head);
+    shown.set(index, head);
+    if (view) {
+      view.along = el("p", "along");
+      article.append(view.along);
+      if (editing.has(index) && choosing()) article.append(buildPanel(record, view));
+    }
+
+    const details = Array.isArray(record.details) ? record.details : [];
+    if (details.length > 0) {
+      const list = el("dl");
+      for (const detail of details) {
+        const row = el("div", "row");
+        row.append(el("dt", null, fieldLabel(detail.field)));
+        const value = el("dd");
+        if (Array.isArray(detail.links)) {
+          for (const link of detail.links) value.append(chip(link.label, link.new === true, link.role, link.index));
+        } else {
+          value.textContent = valueLabel(detail.field, detail.text);
+          // A field the user may correct shows the corrected value.
+          const field = view && fieldsOf(record).find(f => f.id === detail.field);
+          if (field) view.texts.set(field.id, { node: value, field, text: value.textContent });
+        }
+        row.append(value);
+        list.append(row);
+      }
+      article.append(list);
+    }
+    if (view) views.set(index, view);
+    return article;
+  }
+
+  // The inputs of a record's fields; each keeps its text in edits as the user types.
+  function buildPanel(record, view) {
+    const index = record.index;
+    const panel = el("div", "edit");
+    view.inputs.clear();
+    for (const field of fieldsOf(record)) {
+      const id = `field-${index}-${field.id.replace(/[^A-Za-z0-9]/g, "-")}`;
+      const label = el("label", null, t.editFields[field.label] || field.label);
+      label.htmlFor = id;
+      const value = typed(index, field);
+      const input = el(field.multiline ? "textarea" : "input");
+      if (field.multiline) input.rows = Math.min(10, Math.max(3, value.split("\n").length + 1));
+      else input.type = "text";
+      input.id = id;
+      input.value = value;
+      input.autocomplete = "off";
+      if (typeof field.max === "number" && field.max > 0) input.maxLength = field.max;
+      input.dataset.focus = "field:" + editKey(index, field.id);
+      const note = el("p", "problem");
+      note.id = id + "-problem";
+      note.hidden = true;
+      input.setAttribute("aria-describedby", note.id);
+      input.addEventListener("input", () => choose(() => edits.set(editKey(index, field.id), input.value)));
+      panel.append(label, input, note);
+      view.inputs.set(field.id, { input, note, field });
+    }
+    view.panel = panel;
+    return panel;
+  }
+
+  // Updates what the choices change, without rebuilding the records: the user may be typing in a field.
+  function refresh() {
+    const open = choosing();
+    for (const [index, view] of views) {
+      const record = byIndex.get(index);
+      const left = skipped.has(index);
+      const title = titleOf(record);
+      view.article.classList.toggle("skipped", left);
+      view.name.textContent = title;
+      if (view.pick) {
+        view.pick.checked = !left;
+        view.pick.disabled = busy || !open;
+        view.pick.setAttribute("aria-label", t.include(title));
+        view.pick.title = t.include(title);
+      }
+      const by = cause.get(index);
+      view.along.hidden = !left || !byIndex.has(by);
+      view.along.textContent = view.along.hidden ? "" : t.along(titleOf(byIndex.get(by)));
+      view.badge.hidden = !fieldsOf(record).some(f => isChanged(index, f));
+      if (view.editButton) {
+        view.editButton.hidden = !open;
+        view.editButton.disabled = busy;
+        view.editButton.textContent = editing.has(index) ? t.edit.close : t.edit.open;
+        view.editButton.setAttribute("aria-expanded", String(editing.has(index)));
+      }
+      for (const { input, note, field } of view.inputs.values()) {
+        const wrong = edits.has(editKey(index, field.id)) ? problem(field, typed(index, field)) : null;
+        input.setAttribute("aria-invalid", wrong ? "true" : "false");
+        input.readOnly = busy;
+        note.hidden = !wrong;
+        note.textContent = wrong || "";
+      }
+      for (const { node, field, text } of view.texts.values()) {
+        const value = cleaned(field, typed(index, field));
+        node.textContent = !isChanged(index, field) ? text : field.multiline ? preview(value, 300) : value;
+      }
+    }
+    for (const { node, index, label } of chips) {
+      const left = skipped.has(index);
+      node.classList.toggle("left", left);
+      node.firstChild.nodeValue = relabel(label, index);
+      node.title = left ? t.leftOutLink : t.legendNew;
+    }
+
+    const choicesWait = open && !choicesFit();
+    saveButton.disabled = busy || choicesWait;
+    cancelButton.disabled = busy;
+
+    // Without a status of its own, the footer says what the choices come to.
+    let text = statusText(), kind = status.kind;
+    if (open && !busy && status.key === "" && !status.extra) {
+      if (invalidCount() > 0) [text, kind] = [t.fixFields, "error"];
+      else if (keptCount() === 0) [text, kind] = [t.noneKept, "error"];
+      else if (skipped.size > 0) [text, kind] = [t.keptOf(keptCount(), card.count), ""];
+    }
+    statusBox.className = kind;
+    statusBox.replaceChildren(text);
+    if (status.reply) {
+      const more = el("details");
+      more.append(el("summary", null, t.reply), el("pre", null, status.reply));
+      statusBox.append(more);
+    }
+    reportSize();
+  }
+
+  function introText() {
+    const strings = kindStrings();
+    const hints = [];
+    if (changeKind() === "create") {
+      if (tickable()) hints.push(strings.hintPick);
+      if ([...byIndex.values()].some(r => fieldsOf(r).length > 0)) hints.push(strings.hintEdit);
+    }
+    return [strings.intro || ""].concat(hints).join(" ").trim();
+  }
+
+  // What has the focus in the records, to give it back after a full render.
+  function focusedField() {
+    const active = document.activeElement;
+    if (!active || !recordsBox.contains(active) || !active.dataset || !active.dataset.focus) return null;
+    const range = typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+    return { key: active.dataset.focus, range };
+  }
+
+  function refocus(saved) {
+    if (!saved) return;
+    const again = [...recordsBox.querySelectorAll("[data-focus]")].find(n => n.dataset.focus === saved.key);
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    if (saved.range) {
+      try {
+        again.setSelectionRange(saved.range[0], saved.range[1]);
+      } catch {
+        // Not a text field.
+      }
+    }
+  }
+
+  // Records go in sections by their group where they have one (a merge, an undo), otherwise by type.
+  function renderRecords(records) {
+    const groups = new Map();
+    for (const record of records) {
+      const key = typeof record.group === "string" && record.group ? record.group : record.class;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(record);
+    }
+    for (const [key, members] of groups) {
+      const named = Object.prototype.hasOwnProperty.call(t.sections, key);
+      const label = named ? t.sections[key] : t.groups[key] || key;
+      const box = section(key === "keep" || key === "duplicate" ? label : `${label} · ${members.length}`);
+      for (const record of members) box.append(renderRecord(record, named ? key : null));
+    }
+  }
+
+  function renderTransaction() {
+    const change = card.transaction;
+    if (!change || typeof change !== "object") return;
+    const head = el("div", "head");
+    head.append(el("span", "name", change.description || t.kinds.undo.heading));
+    if (change.id !== undefined && change.id !== null) head.append(el("span", "gid old", "#" + change.id));
+    if (typeof change.timestamp === "number") {
+      const when = new Date(change.timestamp * 1000);
+      if (!Number.isNaN(when.getTime())) head.append(el("span", "cls", when.toLocaleString(lang)));
+    }
+    const article = el("article");
+    article.append(head);
+    section(t.transaction).append(article);
+  }
+
+  function renderDeleteEffects() {
+    const unlinked = Array.isArray(card.unlinked) ? card.unlinked : [];
+    const total = Math.max(typeof card.unlinkedCount === "number" ? card.unlinkedCount : 0, unlinked.length);
+    if (total > 0) {
+      const list = el("div");
+      for (const link of unlinked)
+        list.append(chip(`${t.single[link.class] || link.class}: ${link.title || "—"}`, false));
+      const article = el("article");
+      article.append(list);
+      if (total > unlinked.length) article.append(el("p", "note", t.more(total - unlinked.length)));
+      section(`${t.unlinked} · ${total}`).append(article);
+    }
+    notes([
+      card.citations > 0 ? t.alsoCitations(card.citations) : null,
+      card.emptyFamilies === true ? t.alsoFamilies : null,
+      t.deleteHistory
+    ]);
+  }
+
+  function renderMergeNotes() {
+    const parents = Array.isArray(card.parents) ? card.parents : [];
+    notes([
+      t.mergeKeeps[card.objectType],
+      typeof card.mergeFamilies === "boolean" ? (card.mergeFamilies ? t.mergeFamiliesOn : t.mergeFamiliesOff) : null,
+      ...parents.map(parent => t.mergeParent(parent.role, parent.kept || "—", parent.merged || "—")),
+      t.mergeHistory
+    ]);
+  }
+
+  function renderUndoNotes() {
+    if (card.more > 0) notes([t.moreRecords(card.more)]);
+    const conflicts = Array.isArray(card.conflicts) ? card.conflicts.filter(c => typeof c === "string") : [];
+    if (conflicts.length > 0) {
+      const list = el("ul", "plain");
+      for (const conflict of conflicts) list.append(el("li", null, conflict));
+      const article = el("article");
+      article.append(list, el("p", "note", t.conflictsNote));
+      section(`${t.conflicts} · ${conflicts.length}`).append(article);
+    }
+    notes([t.undoHistory]);
+  }
+
+  function render() {
+    const kind = changeKind();
+    const strings = kindStrings();
+    document.documentElement.lang = lang;
+    $("heading").textContent = strings.heading;
+    saveButton.textContent = strings.primary;
+    saveButton.classList.toggle("danger", kind === "delete" || kind === "merge");
+    cancelButton.textContent = t.cancel;
+
+    const focus = focusedField();
+    const scroll = app.scrollTop;
+    recordsBox.replaceChildren();
+    shown.clear();
+    views.clear();
+    chips.length = 0;
+    const records = card && Array.isArray(card.records) ? card.records : [];
+
+    // The legend explains only the kinds of links the new records have.
+    const legend = $("legend");
+    legend.replaceChildren();
+    if (kind === "create") {
+      const links = records.flatMap(r => (Array.isArray(r.details) ? r.details : [])
+        .flatMap(d => (Array.isArray(d.links) ? d.links : [])));
+      if (links.some(link => link.new === true)) legend.append(el("span", "chip new", t.legendNew));
+      if (links.some(link => link.new !== true)) legend.append(el("span", "chip", t.legendOld));
+    }
+
+    if (card && kind === "undo") renderTransaction();
+    renderRecords(records);
+    if (card && kind === "delete") renderDeleteEffects();
+    else if (card && kind === "merge") renderMergeNotes();
+    else if (card && kind === "undo") renderUndoNotes();
+
+    const ids = outcome && outcome.status === "saved" ? outcome.ids : [];
+    for (const [index, head] of shown) {
+      if (typeof ids[index] === "string") head.append(el("span", "gid", ids[index]));
+    }
+
+    const open = isOpen();
+    $("intro").textContent = introText();
+    $("intro").hidden = !open;
+    legend.hidden = legend.childElementCount === 0 || !!outcome;
+    buttons.hidden = !open;
+    refresh();
+    refocus(focus);
+    app.scrollTop = scroll;
+  }
+
+  // --- Start --------------------------------------------------------------------------------
+
+  render();
+  request("ui/initialize", {
+    appInfo: { name: "gramps-change-card", version: "1.0.0" },
+    clientInfo: { name: "gramps-change-card", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+    protocolVersion: "2026-01-26"
+  }).then(result => {
+    hostCapabilities = (result && result.hostCapabilities) || {};
+    applyHostContext((result && result.hostContext) || {});
+    notify("ui/notifications/initialized", {});
+  }, error => {
+    setStatus("", "error", t.failed + error.message);
+  });
+})();
+</script>
+</body>
+</html>

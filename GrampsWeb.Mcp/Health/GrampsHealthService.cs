@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace GrampsWeb.Mcp.Health;
 
 /// <summary>
-/// Verifies that the configured Gramps Web API is reachable and accepts credentials. The token comes from
+/// Verifies that the configured Gramps Web API is reachable, accepts credentials and is not older than
+/// <see cref="GrampsServerVersion.Minimum"/>. The token comes from
 /// the shared <see cref="GrampsAuthTokenProvider"/>, so a check logs in only when the cached token is
 /// missing, expiring, or rejected; Gramps Web rate-limits its token route. The metadata it reads seeds
 /// <see cref="GrampsMetadataCache"/>, so the first write with the same token needs no tree check request.

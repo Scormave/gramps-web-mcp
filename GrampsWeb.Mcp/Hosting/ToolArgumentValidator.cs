@@ -67,18 +67,45 @@ internal static class ToolArgumentValidator
     }
 
     /// <summary>
-    /// An error for an update_* call that gives no field to change besides handle and linkMode;
+    /// An error for an update_* call that gives no field to change besides identifier and linkMode;
     /// null otherwise. Clients such as Claude Code drop arguments the schema does not list, so
-    /// update_event(place: …) arrives as update_event(handle) and would save the record unchanged.
+    /// update_event(place: …) arrives as update_event(identifier) and would save the record unchanged.
+    /// An empty link list counts as no field unless linkMode is replace, the only mode in which [] clears it.
     /// </summary>
     public static string? CheckSomethingToUpdate(string toolName, JsonElement schema, IDictionary<string, JsonElement>? arguments)
     {
-        if (!toolName.StartsWith("update_", StringComparison.Ordinal)
-            || arguments?.Any(a => a.Key is not ("handle" or "linkMode") && a.Value.ValueKind != JsonValueKind.Null) == true)
+        if (!toolName.StartsWith("update_", StringComparison.Ordinal))
             return null;
+        var properties = Properties(schema);
+        var mode = arguments?.TryGetValue("linkMode", out var given) == true && given.ValueKind == JsonValueKind.String
+            ? given.GetString()
+            : "add";
+        var emptyLinkLists = new List<string>();
+        foreach (var (name, value) in arguments ?? new Dictionary<string, JsonElement>())
+        {
+            if (name is "identifier" or "linkMode" || value.ValueKind == JsonValueKind.Null)
+                continue;
+            if (mode != "replace" && value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 0
+                && IsLinkList(properties.GetValueOrDefault(name)))
+                emptyLinkLists.Add(name);
+            else
+                return null;
+        }
+
+        if (emptyLinkLists.Count > 0)
+            return $"Nothing to update: an empty {string.Join(" or ", emptyLinkLists)} changes nothing in linkMode {mode}. " +
+                   "To remove every link of that kind, pass [] with linkMode replace; " +
+                   "to remove some links, pass their handles with linkMode remove.";
         return "Nothing to update: the call gives no field to change. If you passed one, check its name; " +
-               "clients drop arguments a tool does not have. " + DescribeParameters(schema, Properties(schema));
+               "clients drop arguments a tool does not have. " + DescribeParameters(schema, properties);
     }
+
+    /// <summary>Whether the parameter is a link list, which follows linkMode (its description says so).</summary>
+    private static bool IsLinkList(JsonElement property) =>
+        property.ValueKind == JsonValueKind.Object
+        && property.TryGetProperty("description", out var description)
+        && description.ValueKind == JsonValueKind.String
+        && description.GetString()!.Contains(Tools.ToolDescriptionFragments.LinkListOnUpdate, StringComparison.Ordinal);
 
     /// <summary>
     /// The arguments with each JSON number given for a string parameter turned into its text
@@ -274,11 +301,31 @@ internal static class ToolArgumentValidator
     private static string Article(string noun) => noun.Length > 0 && "aeiou".Contains(noun[0]) ? "an " : "a ";
 
     /// <summary>
+    /// Arguments renamed or replaced in 3.0, so a call written for 2.x is pointed at the new one; query takes
+    /// a GOQL expression where gql took Gramps QL, which Gramps Web API 3.26 removed.
+    /// </summary>
+    private static readonly Dictionary<string, string> Renamed = new(StringComparer.Ordinal)
+    {
+        ["handle"] = "identifier",
+        ["handle1"] = "person1",
+        ["handle2"] = "person2",
+        ["keepHandle"] = "keep",
+        ["duplicateHandle"] = "duplicate",
+        ["personHandle"] = "person",
+        ["address"] = "addresses",
+        ["url"] = "urls",
+        ["gql"] = "query",
+    };
+
+    /// <summary>
     /// The parameter a misspelled name most likely means: the same name ignoring case and
-    /// underscores (object_type → objectType), a close spelling, or a prefix (extend → extended).
+    /// underscores (object_type → objectType), a close spelling, or a prefix (extend → extended),
+    /// or the 3.0 name of a 2.x argument (handle → identifier).
     /// </summary>
     private static string? Suggest(string name, IEnumerable<string> candidates)
     {
+        if (Renamed.TryGetValue(name, out var renamed) && candidates.Contains(renamed))
+            return renamed;
         var key = Normalize(name);
         var scored = candidates
             .Select(candidate => (candidate, normalized: Normalize(candidate)))

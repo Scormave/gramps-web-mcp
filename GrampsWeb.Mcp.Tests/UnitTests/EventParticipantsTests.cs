@@ -28,7 +28,7 @@ public class EventParticipantsTests
     {
         var handler = new PathHandler(new Dictionary<string, string>
         {
-            ["/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false"] = """
+            [$"/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false&{GrampsNameFormat.Query}"] = """
                 [
                   { "handle": "own-birth", "type": "Birth", "date": "1820", "role": "Primary", "person": { "relationship": "self" } },
                   { "handle": "kid-birth", "type": "Birth", "date": "1856-08-01", "role": "Father", "age": "36 years",
@@ -41,7 +41,7 @@ public class EventParticipantsTests
                 ]
                 """,
             // Only the timeline person's own events under another role; nobody else is in the census.
-            ["/api/events/?handles=kid-birth,wedding,census&profile=participants&page=1&pagesize=3"] = $$"""
+            [$"/api/events/?handles=kid-birth,wedding,census&profile=participants&{GrampsNameFormat.Query}&page=1&pagesize=3"] = $$"""
                 [
                   { "handle": "kid-birth", "type": "Birth", "profile": {{KidBirthParticipants}} },
                   { "handle": "wedding", "type": "Marriage", "profile": { "participants": {
@@ -76,8 +76,8 @@ public class EventParticipantsTests
             result);
         Assert.Equal(
             [
-                "/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false",
-                "/api/events/?handles=kid-birth,wedding,census&profile=participants&page=1&pagesize=3",
+                $"/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false&{GrampsNameFormat.Query}",
+                $"/api/events/?handles=kid-birth,wedding,census&profile=participants&{GrampsNameFormat.Query}&page=1&pagesize=3",
             ],
             handler.Requests);
     }
@@ -88,7 +88,7 @@ public class EventParticipantsTests
         // The row is the relative's event with the relative's age, not the timeline person's own event.
         var handler = new PathHandler(new Dictionary<string, string>
         {
-            ["/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false"] = """
+            [$"/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false&{GrampsNameFormat.Query}"] = """
                 [
                   { "handle": "dad-death", "label": "Death (Father)", "type": "Death", "date": "1880", "role": "Primary",
                     "age": "40 years", "person": { "handle": "dad", "gramps_id": "I0009", "name_display": "", "age": "65 years",
@@ -108,7 +108,7 @@ public class EventParticipantsTests
             "  1880: Death (Father): I0009, age 65 years  [event: dad-death]\n",
             result);
         Assert.Equal(
-            ["/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false"],
+            [$"/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false&{GrampsNameFormat.Query}"],
             handler.Requests);
     }
 
@@ -139,7 +139,7 @@ public class EventParticipantsTests
     {
         var handler = new PathHandler(new Dictionary<string, string>
         {
-            ["/api/events/kid-birth?profile=participants"] =
+            [$"/api/events/kid-birth?profile=participants&{GrampsNameFormat.Query}"] =
                 $$"""{ "handle": "kid-birth", "type": "Birth", "profile": {{KidBirthParticipants}} }""",
         });
         var person = JsonSerializer.Deserialize<GrampsPersonExtended>("""
@@ -159,7 +159,7 @@ public class EventParticipantsTests
             "    Baptised\n",
             result);
         Assert.Equal(
-            ["/api/events/kid-birth?profile=participants"],
+            [$"/api/events/kid-birth?profile=participants&{GrampsNameFormat.Query}"],
             handler.Requests.Where(p => p.Contains("participants", StringComparison.Ordinal)));
     }
 

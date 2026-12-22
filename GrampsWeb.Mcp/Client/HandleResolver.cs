@@ -52,7 +52,7 @@ public static class HandleResolver
 
     /// <summary>
     /// Maps a single-letter Gramps ID prefix to the API object type used in list endpoints.
-    /// Prefixes follow the Gramps defaults; media objects use <c>'O'</c>, not <c>'M'</c>.
+    /// Prefixes follow the Gramps defaults; media objects use <c>'O'</c>, not <c>'M'</c>, and tags have no Gramps ID.
     /// </summary>
     /// <returns>
     /// The API path segment (e.g. <c>"people"</c> for <c>'I'</c>), or <c>null</c> if the
@@ -69,7 +69,6 @@ public static class HandleResolver
         'R' => "repositories",
         'N' => "notes",
         'O' => "media",
-        'T' => "tags",
         _ => null,
     };
 
@@ -107,10 +106,23 @@ public static class HandleResolver
                 return handleOrGrampsId;
         }
 
+        return await FindHandleAsync(handleOrGrampsId, objectType, client) ?? handleOrGrampsId;
+    }
+
+    /// <summary>
+    /// The handle of the record of <paramref name="objectType"/> (an API collection such as <c>people</c>) that has
+    /// this Gramps ID, whatever its prefix, or <c>null</c> when there is none or the API rejects the lookup as a bad
+    /// request (400, 404, 422). Tags have no Gramps ID, so a tag lookup is <c>null</c> without a request. Other
+    /// failures (server errors, network errors, timeouts) propagate. Found handles are cached per tree and type.
+    /// </summary>
+    public static async Task<string?> FindHandleAsync(string grampsId, string objectType, GrampsApiClient client)
+    {
+        if (string.Equals(objectType, "tags", StringComparison.OrdinalIgnoreCase))
+            return null;
+
         // The same ID can name records of two types in a tree with custom ID formats.
-        var key = HandleCache.BuildCacheKey(client.CacheScopeKey, $"{objectType}/{handleOrGrampsId}");
-        return await HandleCache.Shared.GetOrResolveAsync(key, () => LookupAsync(client, objectType, handleOrGrampsId))
-            ?? handleOrGrampsId;
+        var key = HandleCache.BuildCacheKey(client.CacheScopeKey, $"{objectType}/{grampsId}");
+        return await HandleCache.Shared.GetOrResolveAsync(key, () => LookupAsync(client, objectType, grampsId));
     }
 
     private static async Task<string?> LookupAsync(GrampsApiClient client, string objectType, string grampsId)
@@ -145,7 +157,7 @@ public static class HandleResolver
         catch (GrampsApiException ex) when (ex.StatusCode is
             HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
         {
-            // The lookup itself was rejected: return the original value and let the caller surface the error.
+            // The lookup itself was rejected: the caller reports the ID as not found.
         }
 
         return null;

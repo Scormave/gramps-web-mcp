@@ -103,7 +103,7 @@ public sealed class GrampsResources
         Name = "filter-rules",
         UriTemplate = "gramps://filter-rules",
         MimeType = "text/plain")]
-    [Description("How Gramps filter rules select records in list_objects, with the number of rules and the saved filters of each type.")]
+    [Description("How Gramps filter rules select records in list_records, with the number of rules and the saved filters of each type.")]
     public static async Task<TextResourceContents> GetFilterRules(GrampsApiClient client)
     {
         try
@@ -409,7 +409,7 @@ public sealed class GrampsResources
 
         var hint = $"'{mimeType}' is returned as an embedded resource because MCP clients cannot display it as an image.";
         if (MediaPreviewRenderer.CanRenderMime(mimeType))
-            hint += " Use read_media with mode thumbnail for a viewable JPEG or PNG preview.";
+            hint += " Use get_media_image with mode thumbnail for a viewable JPEG or PNG preview.";
         return [blob, new TextContentBlock { Text = hint }];
     }
 
@@ -485,28 +485,32 @@ public sealed class GrampsResources
 
     private static object BuildLinkUpdatesGuidePayload() => new
     {
-        applies_to = "Link-list parameters on update_person, update_family, update_event, update_place, update_source, update_citation, update_note, update_media, and update_repository. Names, attributes, addresses, and URLs always use replacement semantics; an attribute with the same type and value as a stored one keeps its citations, notes, and privacy. The attributes of event and media links follow linkMode with their link.",
+        applies_to = "Link-list parameters on update_person, update_family, update_event, update_place, update_source, update_citation, update_note, update_media, and update_repository. Names, attributes, addresses, and URLs always use replacement semantics; an attribute with the same type and value as a stored one keeps its citations, notes, and privacy. A new primary name keeps the stored one's citations and notes, and an alternate name keeps those of the stored alternate name with the same type, given name, and surnames, unless it sends citation_list or note_list ([] removes them). The attributes of event and media links follow linkMode with their link.",
         link_mode = new
         {
-            replace = "Default. Each supplied link list replaces the entire existing list; [] clears it. A reference that stays keeps its stored privacy, citations, notes, crop, and other metadata; fields the call sends (including the default role or relationship of a bare handle) overwrite them. Several references to the same handle are matched in order. List every reference that should stay, even when changing only one.",
-            add = "Append only missing handles. Existing references and their role, relationship, crop, and other metadata stay unchanged, except that an event or media link already there gains the link attributes it lacks, and a link already there gains the citations and notes it lacks, such as a citation on a child's link to the family or on a witness's link to an event. [] does nothing.",
-            remove = "Remove every reference matching each supplied handle; other references and metadata stay unchanged. [] does nothing."
+            add = "Default. Appends each reference whose handle is not linked yet, once. A reference already stored takes the fields the call sends for it (role, frel and mrel, call number, media type, date, region) and gains the citations, notes, and attributes it lacks, such as a citation on a child's link to the family or on a witness's link to an event; everything else stays. A bare handle changes nothing on a stored reference: its default role or Birth relations apply only to a new one. When a handle is linked more than once, a reference with a role updates the stored one with that role first, otherwise the first one the call has not updated. [] changes nothing.",
+            remove = "Remove every reference matching each supplied handle; other references and metadata stay unchanged. Reference fields in the call are ignored. [] changes nothing.",
+            replace = "Each supplied link list replaces the entire existing list; [] clears it. A reference that stays keeps its stored privacy, citations, notes, crop, and other metadata; fields the call sends overwrite them, and a bare handle keeps the stored role or relationship. Several references to the same handle are matched in order. List every reference that should stay."
         },
         rules = new[]
         {
             "Omit a link-list parameter to leave that list unchanged. One linkMode applies to every supplied link list in the call.",
-            "Use the handle of an existing record. Resolve a Gramps ID or ambiguous name before changing links.",
-            "For an event, child, repository, or place reference, include role or relationship metadata when adding if it is known. To change metadata on an existing link, read the record and replace the full list with the new values on that link; metadata the call does not send stays.",
+            "Give an existing record by handle or Gramps ID, a tag by handle. A Gramps ID is looked up among the records the list links; " +
+            "an unknown one is an error that names the field, and nothing is changed. Resolve an ambiguous name before changing links.",
+            "For an event, child, repository, or place reference, include role or relationship metadata when adding if it is known. To change metadata on a stored link, pass that link with the new values in add mode; metadata the call does not send stays.",
+            "An update whose only arguments are empty link lists is refused unless linkMode is replace, since it would change nothing.",
             "Add and remove in one workflow require separate calls. Concurrent edits by other Gramps Web clients or server processes are not locked by this MCP server."
         },
         examples = new[]
         {
-            "update_person(handle: \"PERSON_HANDLE\", noteHandles: [\"NOTE_HANDLE\"], linkMode: \"add\")",
-            "update_person(handle: \"PERSON_HANDLE\", eventRefs: [{ref: \"EVENT_HANDLE\", role: \"Primary\", attributes: [\"Age: 65\"]}], linkMode: \"add\")",
-            "update_person(handle: \"PERSON_HANDLE\", eventRefs: [{ref: \"EVENT_HANDLE\", role: \"Witness\", citation_list: [\"CITATION_HANDLE\"]}], linkMode: \"add\")",
-            "update_family(handle: \"FAMILY_HANDLE\", childRefs: [\"CHILD_HANDLE\"], linkMode: \"remove\")",
-            "update_family(handle: \"FAMILY_HANDLE\", childRefs: [{ref: \"CHILD_HANDLE\", citation_list: [\"CITATION_HANDLE\"]}], linkMode: \"add\")",
-            "update_event(handle: \"EVENT_HANDLE\", citationHandles: [\"CITATION_HANDLE\"], linkMode: \"add\")"
+            "update_person(identifier: \"PERSON_HANDLE\", noteHandles: [\"NOTE_HANDLE\"], linkMode: \"add\")",
+            "update_person(identifier: \"PERSON_HANDLE\", eventRefs: [{ref: \"EVENT_HANDLE\", role: \"Primary\", attributes: [\"Age: 65\"]}], linkMode: \"add\")",
+            "update_person(identifier: \"PERSON_HANDLE\", eventRefs: [{ref: \"EVENT_HANDLE\", role: \"Witness\", citation_list: [\"CITATION_HANDLE\"]}], linkMode: \"add\")",
+            "update_family(identifier: \"FAMILY_HANDLE\", childRefs: [\"CHILD_HANDLE\"], linkMode: \"remove\")",
+            "update_event(identifier: \"EVENT_HANDLE\", citationHandles: [\"CITATION_HANDLE\"], linkMode: \"add\")",
+            "update_family(identifier: \"F0023\", childRefs: [\"I0045\"])",
+            "update_family(identifier: \"F0023\", childRefs: [{ref: \"I0045\", frel: \"Adopted\", citation_list: [\"C0012\"]}])",
+            "update_person(identifier: \"PERSON_HANDLE\", eventRefs: [\"EVENT_HANDLE::Witness\"])"
         }
     };
 
@@ -547,7 +551,8 @@ public sealed class GrampsResources
                     "(1) Simple string — optional 'NameType:: given|surname' or 'given surname' (last word is surname). " +
                     "Plain strings only split into given + surname and cannot create structured name parts like patronymic, prefix, connector, origin_type, title, suffix, call, nick, or famnick. " +
                     "(2) Object with the fields below, freely mixed with the native Gramps name fields " +
-                    "(first_name, surname_list, date, citation_list, note_list, group_as, sort_as, display_as; see name_schema). " +
+                    "(first_name, surname_list, date, citation_list, note_list, group_as, sort_as, display_as; see name_schema); " +
+                    "citation_list and note_list (handles or Gramps IDs) cite and explain the name itself, such as the record that gives this spelling. " +
                     "Field names may be snake_case or camelCase (firstName, surnameList, originType). " +
                     "Any other field is rejected with an error that names it, so a misspelt field is never dropped silently; " +
                     "so are two fields for the same thing (given and first_name) and an object with no name in it. " +
@@ -589,7 +594,7 @@ public sealed class GrampsResources
                     "{\"first_name\":\"John\",\"surname_list\":[{\"surname\":\"Doe\",\"primary\":true}]}",
                     "{\"firstName\":\"Fyodor\",\"surnameList\":[{\"surname\":\"Probnyakin\"},{\"surname\":\"Ivanovich\",\"originType\":\"Patronymic\"}]}"
                 },
-                tools = "create_person (primaryName required), update_person (primaryName optional), create_records (people[].primaryName)"
+                tools = "create_records (people[].primaryName, required), update_person (primaryName optional; the stored name's citations and notes stay unless the new name sends citation_list or note_list)"
             },
             alternate_names = new
             {
@@ -603,7 +608,7 @@ public sealed class GrampsResources
                     "[{\"given\":\"Johnny\",\"surname\":\"Smith\",\"type\":\"Also Known As\"}]",
                     "[{\"given\":\"Ivan\",\"patronymic\":\"Petrovich\",\"type\":\"Patronymic\"}]"
                 },
-                tools = "create_person, update_person, create_records (people[].alternateNames)"
+                tools = "create_records (people[].alternateNames), update_person"
             }
         },
         attributes = new
@@ -618,19 +623,20 @@ public sealed class GrampsResources
             },
             sources_and_citations = "Source and citation attributes take only type, value and private; citation_list or note_list on them is rejected.",
             links = "An eventRefs or mediaHandles/attachTo object may carry \"attributes\" of that link in these forms, such as one person's Age at a shared event: {\"ref\":\"EVENT_HANDLE\",\"role\":\"Primary\",\"attributes\":[\"Age: 65\"]}. Omitted keeps the link's stored attributes; [] removes them in replace mode; add mode adds the missing ones to a link already there.",
-            tools = "create_person, update_person, create_event, update_event, create_family, update_family, create_source, update_source, create_citation, update_citation, update_media"
+            tools = "create_records (people, events, families, sources, citations), update_person, update_event, update_family, update_source, update_citation, update_media"
         },
         urls = new
         {
             grammar =
-                "Type: URL - first colon separates type from path. Optional description after path: em dash - or ASCII \" - \" (space hyphen space).",
-            examples = new[] { "Web Home: http://example.com", "Web Home: https://x.org - my site" },
+                "Type: URL - first colon separates type from path. Optional description after path: em dash - or ASCII \" - \" (space hyphen space). " +
+                "A bare link such as https://x.org, with no type, is a Web Home link.",
+            examples = new[] { "Web Home: http://example.com", "Web Home: https://x.org - my site", "https://x.org" },
             forms = new[]
             {
                 "JSON array of objects {\"type\",\"path\",\"desc\"}",
                 "JSON array of strings or one multiline / |-separated string"
             },
-            tools = "create_person, update_person, create_repository, update_repository, and the people and repositories of create_records"
+            tools = "create_records (people, repositories), update_person, update_repository"
         },
         addresses = new
         {
@@ -643,7 +649,7 @@ public sealed class GrampsResources
                 "JSON array of strings (each string is one address block)",
                 "One multiline JSON string with blocks separated by blank line or ---"
             },
-            tools = "create_person, update_person, create_repository, update_repository, and the people and repositories of create_records"
+            tools = "create_records (people, repositories), update_person, update_repository"
         },
         person_associations = new
         {
@@ -659,7 +665,7 @@ public sealed class GrampsResources
                 "JSON array of objects {\"ref\":\"handle\",\"rel\":\"relationship\",...} (rel or relationship; snake_case or camelCase list fields)",
                 "JSON array of strings or one multiline / |-separated string"
             },
-            tools = "create_person, update_person only (person_ref_list)"
+            tools = "create_records (people[].personAssociations), update_person only (person_ref_list)"
         },
         repository_refs = new
         {
@@ -681,7 +687,7 @@ public sealed class GrampsResources
                 "JSON array of strings [\"REPO123 : A-1 : Book\"]",
                 "One multiline / |-separated string with one repository ref per segment"
             },
-            tools = "create_source, update_source (reporef_list)"
+            tools = "create_records (sources[].repositoryHandles), update_source (reporef_list)"
         }
     };
 
@@ -790,13 +796,13 @@ public sealed class GrampsResources
         },
         tools = new
         {
-            events = "create_event / update_event - date (dashes → range/After)",
-            citations = "create_citation / update_citation - date (dashes → range/After)",
+            events = "create_records events[] / update_event - date (dashes → range/After)",
+            citations = "create_records citations[] / update_citation - date (dashes → range/After)",
             media = "update_media - date (dashes → range/After)",
             places =
-                "create_place / update_place - nameDate / enclosedBy / alternateNames dates (dashes → span/From; parameter is enclosedBy, not enclosedByHandles)",
+                "create_records places[] / update_place - nameDate / enclosedBy / alternateNames dates (dashes → span/From; parameter is enclosedBy, not enclosedByHandles)",
             persons =
-                "create_person / update_person - gender: Female, Male, or Unknown"
+                "create_records people[] / update_person - gender: Female, Male, or Unknown"
         },
         validation =
             "Unrecognized date strings fail validation (no text-only dates from agent input). Fix the format and retry; see examples above."

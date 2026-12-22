@@ -18,7 +18,8 @@ internal static class McpToolErrors
         if (ex is McpException m)
             throw m;
         if (ex is GrampsApiException g)
-            return new McpException(g.Message, g);
+            return new McpException(
+                g.OutcomeUnknown ? $"{g.Message}\n{GrampsRetryableWriteErrors.OutcomeUnknown}" : g.Message, g);
         return new McpException(ex.Message, ex);
     }
 

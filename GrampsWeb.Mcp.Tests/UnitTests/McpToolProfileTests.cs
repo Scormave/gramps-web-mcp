@@ -16,8 +16,8 @@ public class McpToolProfileTests
         {
             Tools =
             [
-                Tool("get_object", readOnly: true),
-                Tool("create_person", readOnly: false),
+                Tool("get_records", readOnly: true),
+                Tool("create_records", readOnly: false),
                 Tool("unannotated", readOnly: null)
             ]
         };
@@ -26,7 +26,7 @@ public class McpToolProfileTests
 
         Assert.Same(result, filtered);
         var tool = Assert.Single(filtered.Tools);
-        Assert.Equal("get_object", tool.Name);
+        Assert.Equal("get_records", tool.Name);
     }
 
     [Fact]
@@ -36,15 +36,15 @@ public class McpToolProfileTests
         {
             Tools =
             [
-                Tool("get_object", readOnly: true),
-                Tool("read_media", readOnly: true),
+                Tool("get_records", readOnly: true),
+                Tool("get_media_image", readOnly: true),
                 Tool("update_media", readOnly: false)
             ]
         };
 
         var filtered = McpToolProfileExtensions.KeepAvailableTools(result, Config(readOnly: false, mediaResourcesEnabled: false));
 
-        Assert.Equal(["get_object", "update_media"], filtered.Tools.Select(tool => tool.Name));
+        Assert.Equal(["get_records", "update_media"], filtered.Tools.Select(tool => tool.Name));
     }
 
     [Fact]
@@ -54,28 +54,28 @@ public class McpToolProfileTests
         {
             Tools =
             [
-                Tool("get_object", readOnly: true),
-                Tool("read_media", readOnly: true),
-                Tool("create_person", readOnly: false)
+                Tool("get_records", readOnly: true),
+                Tool("get_media_image", readOnly: true),
+                Tool("create_records", readOnly: false)
             ]
         };
 
         var filtered = McpToolProfileExtensions.KeepAvailableTools(result, Config(readOnly: true, mediaResourcesEnabled: false));
 
-        Assert.Equal(["get_object"], filtered.Tools.Select(tool => tool.Name));
+        Assert.Equal(["get_records"], filtered.Tools.Select(tool => tool.Name));
     }
 
     [Theory]
-    [InlineData(false, new[] { "get_object", "update_media" })]
-    [InlineData(true, new[] { "get_object", "create_media", "update_media" })]
-    public void KeepAvailableTools_PublishesCreateMediaOnlyWithUploadFolders(bool uploadFolders, string[] expected)
+    [InlineData(false, new[] { "get_records", "update_media" })]
+    [InlineData(true, new[] { "get_records", "upload_media", "update_media" })]
+    public void KeepAvailableTools_PublishesUploadMediaOnlyWithUploadFolders(bool uploadFolders, string[] expected)
     {
         var result = new ListToolsResult
         {
             Tools =
             [
-                Tool("get_object", readOnly: true),
-                Tool("create_media", readOnly: false),
+                Tool("get_records", readOnly: true),
+                Tool("upload_media", readOnly: false),
                 Tool("update_media", readOnly: false)
             ]
         };
@@ -87,26 +87,26 @@ public class McpToolProfileTests
     }
 
     [Fact]
-    public void KeepAvailableTools_ReadOnlyModeHidesCreateMediaEvenWithUploadFolders()
+    public void KeepAvailableTools_ReadOnlyModeHidesUploadMediaEvenWithUploadFolders()
     {
-        var result = new ListToolsResult { Tools = [Tool("get_object", readOnly: true), Tool("create_media", readOnly: false)] };
+        var result = new ListToolsResult { Tools = [Tool("get_records", readOnly: true), Tool("upload_media", readOnly: false)] };
 
         var filtered = McpToolProfileExtensions.KeepAvailableTools(result,
             Config(readOnly: true, mediaResourcesEnabled: true, uploadFolders: true));
 
-        Assert.Equal(["get_object"], filtered.Tools.Select(tool => tool.Name));
+        Assert.Equal(["get_records"], filtered.Tools.Select(tool => tool.Name));
     }
 
     [Fact]
-    public void KeepAvailableTools_DisabledMediaAccessHidesCreateMediaEvenWithUploadFolders()
+    public void KeepAvailableTools_DisabledMediaAccessHidesUploadMediaEvenWithUploadFolders()
     {
         var result = new ListToolsResult
         {
             Tools =
             [
-                Tool("get_object", readOnly: true),
-                Tool("read_media", readOnly: true),
-                Tool("create_media", readOnly: false),
+                Tool("get_records", readOnly: true),
+                Tool("get_media_image", readOnly: true),
+                Tool("upload_media", readOnly: false),
                 Tool("update_media", readOnly: false)
             ]
         };
@@ -114,22 +114,22 @@ public class McpToolProfileTests
         var filtered = McpToolProfileExtensions.KeepAvailableTools(result,
             Config(readOnly: false, mediaResourcesEnabled: false, uploadFolders: true));
 
-        Assert.Equal(["get_object", "update_media"], filtered.Tools.Select(tool => tool.Name));
+        Assert.Equal(["get_records", "update_media"], filtered.Tools.Select(tool => tool.Name));
     }
 
     [Fact]
-    public void KeepAvailableTools_PublishesCreateMediaWithUploadHostsAlone()
+    public void KeepAvailableTools_PublishesUploadMediaWithUploadHostsAlone()
     {
-        var result = new ListToolsResult { Tools = [Tool("get_object", readOnly: true), Tool("create_media", readOnly: false)] };
+        var result = new ListToolsResult { Tools = [Tool("get_records", readOnly: true), Tool("upload_media", readOnly: false)] };
 
         var filtered = McpToolProfileExtensions.KeepAvailableTools(result,
             Config(readOnly: false, mediaResourcesEnabled: true, uploadHosts: true));
 
-        Assert.Equal(["get_object", "create_media"], filtered.Tools.Select(tool => tool.Name));
+        Assert.Equal(["get_records", "upload_media"], filtered.Tools.Select(tool => tool.Name));
     }
 
     [Theory]
-    [InlineData(nameof(MediaTools.CreateMedia))]
+    [InlineData(nameof(MediaTools.UploadMedia))]
     [InlineData(nameof(MediaTools.UpdateMedia))]
     public void UploadTools_NameTheirFileArgumentForChatGpt(string method)
     {
@@ -148,14 +148,14 @@ public class McpToolProfileTests
     [InlineData(false, true, new[] { "file" }, "file")]
     public void KeepAvailableTools_ListsOnlyTheUploadSourcesTheServerAllows(bool uploadFolders, bool uploadHosts, string[] sources, string? uploadRequires)
     {
-        var upload = MediaTool(nameof(MediaTools.CreateMedia));
+        var upload = MediaTool(nameof(MediaTools.UploadMedia));
         var update = MediaTool(nameof(MediaTools.UpdateMedia));
-        var result = new ListToolsResult { Tools = [Tool("get_object", readOnly: true), upload, update] };
+        var result = new ListToolsResult { Tools = [Tool("get_records", readOnly: true), upload, update] };
 
         var filtered = McpToolProfileExtensions.KeepAvailableTools(result,
             Config(readOnly: false, mediaResourcesEnabled: true, uploadFolders: uploadFolders, uploadHosts: uploadHosts));
 
-        Assert.Equal(["get_object", "create_media", "update_media"], filtered.Tools.Select(tool => tool.Name));
+        Assert.Equal(["get_records", "upload_media", "update_media"], filtered.Tools.Select(tool => tool.Name));
         foreach (var tool in filtered.Tools.Skip(1))
         {
             var properties = tool.InputSchema.GetProperty("properties");
@@ -163,10 +163,10 @@ public class McpToolProfileTests
             var required = tool.InputSchema.TryGetProperty("required", out var names)
                 ? names.EnumerateArray().Select(name => name.GetString()).ToList()
                 : [];
-            if (tool.Name == "create_media")
+            if (tool.Name == "upload_media")
                 Assert.Equal(uploadRequires is null ? [] : [uploadRequires], required);
             else
-                Assert.Equal(["handle"], required);
+                Assert.Equal(["identifier"], required);
 
             Assert.Equal(uploadHosts, tool.Meta?["openai/fileParams"] is not null);
             if (!uploadHosts)

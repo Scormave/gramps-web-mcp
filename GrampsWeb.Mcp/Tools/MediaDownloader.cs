@@ -7,7 +7,7 @@ using GrampsWeb.Mcp.Input;
 namespace GrampsWeb.Mcp.Tools;
 
 /// <summary>
-/// Downloads a file attached in the chat (<see cref="FileReference"/>) for create_media and update_media.
+/// Downloads a file attached in the chat (<see cref="FileReference"/>) for upload_media and update_media.
 /// Only HTTPS links on the hosts <c>GRAMPS_MEDIA_UPLOAD_HOSTS</c> allows are fetched, redirects included;
 /// connections go only to public addresses, so a link cannot reach the server's own network; no cookies or
 /// credentials are sent; and the upload size limit applies while the file is read. Messages name the link's

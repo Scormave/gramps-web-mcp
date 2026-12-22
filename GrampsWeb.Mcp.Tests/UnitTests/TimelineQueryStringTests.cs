@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -17,7 +18,7 @@ public class TimelineQueryStringTests
     {
         var qs = TimelineTools.BuildQueryString(
             ["vital", "family"], null, null, null);
-        Assert.Equal("?event_classes=vital%2Cfamily&discard_empty=false", qs);
+        Assert.Equal($"?event_classes=vital%2Cfamily&discard_empty=false&{GrampsNameFormat.Query}", qs);
     }
 
     [Fact]
@@ -25,36 +26,36 @@ public class TimelineQueryStringTests
     {
         var qs = TimelineTools.BuildQueryString(
             null, ["father", "mother"], ["vital"], null);
-        Assert.Equal("?relatives=father%2Cmother&relative_event_classes=vital&discard_empty=false", qs);
+        Assert.Equal($"?relatives=father%2Cmother&relative_event_classes=vital&discard_empty=false&{GrampsNameFormat.Query}", qs);
     }
 
     [Fact]
     public void BuildTimelineQueryString_Default_SendsDiscardEmptyFalse()
     {
         var qs = TimelineTools.BuildQueryString(null, null, null, null);
-        Assert.Equal("?discard_empty=false", qs);
+        Assert.Equal($"?discard_empty=false&{GrampsNameFormat.Query}", qs);
     }
 
     [Fact]
     public void BuildTimelineQueryString_PersonWithoutDates_KeepsEventsOutsideThePersonsFirstAndLastEvent()
     {
         var qs = TimelineTools.BuildQueryString(null, ["wife"], null, null, personTimeline: true);
-        Assert.Equal("?relatives=wife&first=false&last=false&discard_empty=false", qs);
+        Assert.Equal($"?relatives=wife&first=false&last=false&discard_empty=false&{GrampsNameFormat.Query}", qs);
     }
 
     [Fact]
     public void BuildTimelineQueryString_PersonWithDates_SendsOnlyTheRange()
     {
         var qs = TimelineTools.BuildQueryString(null, null, null, "1850/1/1-1900/12/31", personTimeline: true);
-        Assert.Equal("?dates=1850%2F1%2F1-1900%2F12%2F31&discard_empty=false", qs);
+        Assert.Equal($"?dates=1850%2F1%2F1-1900%2F12%2F31&discard_empty=false&{GrampsNameFormat.Query}", qs);
     }
 
     [Theory]
-    [InlineData("person", null, "/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false")]
-    [InlineData("person", "1850/01/01-1900/12/31", "/api/people/anchor-handle-0001/timeline?dates=1850%2F1%2F1-1900%2F12%2F31&discard_empty=false")]
-    [InlineData("person", "1850-1900", "/api/people/anchor-handle-0001/timeline?dates=1850%2F1%2F1-1900%2F12%2F31&discard_empty=false")]
-    [InlineData("family", "before 1900 (Julian)", "/api/families/anchor-handle-0001/timeline?dates=-1900%2F1%2F12&discard_empty=false")]
-    [InlineData("family", null, "/api/families/anchor-handle-0001/timeline?discard_empty=false")]
+    [InlineData("person", null, $"/api/people/anchor-handle-0001/timeline?first=false&last=false&discard_empty=false&{GrampsNameFormat.Query}")]
+    [InlineData("person", "1850/01/01-1900/12/31", $"/api/people/anchor-handle-0001/timeline?dates=1850%2F1%2F1-1900%2F12%2F31&discard_empty=false&{GrampsNameFormat.Query}")]
+    [InlineData("person", "1850-1900", $"/api/people/anchor-handle-0001/timeline?dates=1850%2F1%2F1-1900%2F12%2F31&discard_empty=false&{GrampsNameFormat.Query}")]
+    [InlineData("family", "before 1900 (Julian)", $"/api/families/anchor-handle-0001/timeline?dates=-1900%2F1%2F12&discard_empty=false&{GrampsNameFormat.Query}")]
+    [InlineData("family", null, $"/api/families/anchor-handle-0001/timeline?discard_empty=false&{GrampsNameFormat.Query}")]
     public async Task GetTimeline_Cuts_A_Person_Timeline_Only_To_The_Given_Dates(string objectType, string? dates, string request)
     {
         // Gramps Web cuts a person timeline to the person's first and last event, matching an "about 1876"
@@ -71,7 +72,7 @@ public class TimelineQueryStringTests
     {
         var qs = TimelineTools.BuildQueryString(
             null, null, null, null, includeUndated: false);
-        Assert.Equal("", qs);
+        Assert.Equal($"?{GrampsNameFormat.Query}", qs);
     }
 
     [Fact]
@@ -79,7 +80,7 @@ public class TimelineQueryStringTests
     {
         var qs = TimelineTools.BuildQueryString(
             ["vital"], null, null, null, includeUndated: false);
-        Assert.Equal("?event_classes=vital", qs);
+        Assert.Equal($"?event_classes=vital&{GrampsNameFormat.Query}", qs);
     }
 
     [Fact]

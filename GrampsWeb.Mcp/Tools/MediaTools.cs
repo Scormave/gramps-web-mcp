@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Dates;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Input;
 using GrampsWeb.Mcp.Models;
@@ -26,7 +27,7 @@ public static class MediaTools
 {
     [Description(
         "Read-only: media object metadata (path, MIME, checksum, description). " +
-        "For Open WebUI vision access, use read_media with mode thumbnail or file. " +
+        "For Open WebUI vision access, use get_media_image with mode thumbnail or file. " +
         "Full MCP clients may also read resources gramps://media/{handle}/thumbnail/{size} or gramps://media/{handle}/file.")]
     internal static async Task<string> ReadMediaAsync(
         [Description("Media handle. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -49,7 +50,7 @@ public static class MediaTools
         }
     }
 
-    [McpServerTool(Title = "Read Media", ReadOnly = true, Destructive = false, OpenWorld = false)]
+    [McpServerTool(Title = "Get Media Image", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [Description(
         "Download a media file's bytes so you can see it. Default mode thumbnail renders a JPEG preview (PNG when transparent) from an image original " +
         "as MCP image content, 1568 pixels on the long edge unless size is given; EXIF and other metadata are stripped. " +
@@ -57,10 +58,10 @@ public static class MediaTools
         "Use mode file only when the original is needed: returns image, audio, " +
         "or embedded blob resource content according to MIME type. " +
         "Requires GRAMPS_MEDIA_RESOURCES_ENABLED=true and respects size and private-record safeguards. " +
-        "For the media record itself (path, description, links) use get_object; to change it use update_media.")]
-    public static async Task<CallToolResult> ReadMedia(
+        "For the media record itself (path, description, links) use get_records; to change it use update_media.")]
+    public static async Task<CallToolResult> GetMediaImage(
         [Description("The media object to show. " + ToolDescriptionFragments.HandleDiscovery)]
-        string handle,
+        string identifier,
         [Description("Download mode: thumbnail | file. Default thumbnail. Use file only when a preview is insufficient.")]
         string mode = "thumbnail",
         [Description("Thumbnail long edge in pixels, 1 to 4096; default 1568, which keeps handwriting and small print legible. " +
@@ -77,7 +78,7 @@ public static class MediaTools
         try
         {
             GrampsResources.EnsureMediaResourcesEnabled(config);
-            GrampsResources.EnsureMediaHandle(handle);
+            GrampsResources.EnsureMediaHandle(identifier);
             var normalizedMode = mode?.Trim().ToLowerInvariant();
             if (normalizedMode is not ("thumbnail" or "file"))
                 throw McpToolErrors.ValidationError("Invalid mode. Must be thumbnail or file.");
@@ -96,7 +97,7 @@ public static class MediaTools
                     crop = null;
             }
 
-            var media = await GrampsResources.ReadMediaAsync(handle, client, config, cancellationToken,
+            var media = await GrampsResources.ReadMediaAsync(identifier, client, config, cancellationToken,
                 thumbnailSize: normalizedMode == "file" ? null : size ?? MediaPreviewRenderer.DefaultSize,
                 region: crop, resolveGrampsId: true);
             return GrampsResources.ToMediaFileCallToolResult(media);
@@ -112,9 +113,10 @@ public static class MediaTools
         "or handles of people, families, events, places, sources or citations. JSON array, one value, or a comma-separated string. " +
         "To show only part of the image, such as one record on a page scan, give an object {\"ref\":\"I0001\",\"region\":[left, top, right, bottom]} " +
         "in place of the ID. " + MediaRegion.DescriptionHint + " A record already showing the media keeps its link and takes the region; " +
-        "list a record twice to show two regions. Check a region with read_media first. " +
-        "The object may also carry \"attributes\" of the link (not of the media), such as [\"Page: 12\"]; " +
-        "a link already there gains the ones it lacks.";
+        "list a record twice to show two regions. Check a region with get_media_image first. " +
+        "The object may also carry \"attributes\" of the link (not of the media), such as [\"Page: 12\"], and the link's own " +
+        "\"citation_list\" and \"note_list\" (citation and note handles or Gramps IDs, such as the citation of the record " +
+        "the region shows); a link already there gains the ones it lacks.";
 
     private const string AttachedFileDescription =
         "A file the user attached in the chat, as clients that support file arguments (openai/fileParams, such as ChatGPT) pass it: " +
@@ -122,7 +124,7 @@ public static class MediaTools
         "from the hosts GRAMPS_MEDIA_UPLOAD_HOSTS allows and judges its type by content; the default description is file_name without its extension.";
 
     private const string CreateRetry =
-        "Repeat create_media with the same arguments to find the record by checksum and add the missing links.";
+        "Repeat upload_media with the same arguments to find the record by checksum and add the missing links.";
 
     /// <summary>The records Gramps lets show media, by Gramps ID prefix.</summary>
     private static readonly MediaOwnerType[] OwnerTypes =
@@ -135,7 +137,7 @@ public static class MediaTools
         new('C', "citation", "citations"),
     ];
 
-    [McpServerTool(Title = "Create Media", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Title = "Upload Media", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpMeta(FileReference.FileParamsMeta, "", JsonValue = FileReference.FileParamsJson)]
     [Description(
         "Upload a photo, document scan or PDF as a new media record, from the server's upload folder (filePath) or, " +
@@ -150,10 +152,10 @@ public static class MediaTools
         "its fields stay as they are and only attachTo is applied, so repeating a call is safe. " +
         "Returns the handle and Gramps ID; an unreadable date or unknown attachTo record is rejected before anything is uploaded. " +
         "It is the only tool that uploads a file: create_records takes no media, and a transcription of a document " +
-        "belongs in a note (create_note), not here. Change the record later, or swap its file, with update_media; " +
-        "check what a region shows with read_media. " +
+        "belongs in a note (create_records), not here. Change the record later, or swap its file, with update_media; " +
+        "check what a region shows with get_media_image. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
-    public static async Task<string> CreateMedia(
+    public static async Task<string> UploadMedia(
         [Description("A file in the server's upload folder: an absolute path inside an upload folder, ~/…, or a name relative to the folder, " +
                      "e.g. scan.jpg. Give filePath or file.")]
         string? filePath = null,
@@ -169,7 +171,7 @@ public static class MediaTools
         FlexibleHandleList? citationHandles = null,
         [Description("Notes. " + FlexibleHandleList.DescriptionHint)]
         FlexibleHandleList? noteHandles = null,
-        [Description("Tags. " + FlexibleHandleList.DescriptionHint)]
+        [Description("Tags. " + FlexibleHandleList.TagHint)]
         FlexibleHandleList? tagHandles = null,
         [Description("Attributes. " + FlexibleAttributeList.DescriptionHint)]
         FlexibleAttributeList? attributes = null,
@@ -185,6 +187,13 @@ public static class MediaTools
             var mediaDate = AgentDateParser.ToDateRequestOrNull(date, DateComponentOrder.Iso, DateIntervalPreference.Range);
             await KnownTypes.CheckAttributesAsync(attributes, client);
             await KnownTypes.CheckMediaLinksAsync(attachTo, client, argument: "attachTo");
+            await new LinkIds()
+                .Handles("citationHandles", citationHandles, "citations")
+                .Handles("noteHandles", noteHandles, "notes")
+                .Handles("tagHandles", tagHandles, "tags")
+                .Attributes("attributes", attributes)
+                .MediaLinks("attachTo", attachTo, refs: false)
+                .ResolveAsync(client, "Nothing was uploaded.");
             using var updateLease = await client.BeginUpdateAsync();
             var owners = await ResolveOwnersAsync(attachTo, client, "Nothing was uploaded.");
 
@@ -223,7 +232,7 @@ public static class MediaTools
                 if (string.IsNullOrWhiteSpace(handle))
                     throw new McpException(
                         $"{Path.GetFileName(upload.Path)} was uploaded, but Gramps Web returned no handle for the new media record. " +
-                        "Run create_media again with the same file: it finds the stored record by checksum instead of uploading it twice.");
+                        "Run upload_media again with the same file: it finds the stored record by checksum instead of uploading it twice.");
 
                 var mediaPath = $"/api/media/{Uri.EscapeDataString(handle)}";
                 try
@@ -243,7 +252,7 @@ public static class MediaTools
                 {
                     throw new McpException(
                         $"{Path.GetFileName(upload.Path)} was uploaded as media {grampsId ?? handle}, but saving its description and links failed: {ex.Message} " +
-                        $"Do not upload it again: set them with update_media(handle: \"{handle}\").", ex);
+                        $"Do not upload it again: set them with update_media(identifier: \"{handle}\").", ex);
                 }
             }
 
@@ -267,20 +276,20 @@ public static class MediaTools
         "With isPrivate=true, the record becomes private before the replacement file is sent. " +
         "attachTo shows the media on people, families, events, places, sources or citations, whole or as a region; " +
         "to take it off a record, use that record's update tool with mediaHandles and linkMode remove. " +
-        "For a new media record use create_media; to remove one, delete_object. " +
+        "For a new media record use upload_media; to remove one, delete_records. " +
         ToolDescriptionFragments.UpdateSemantics + " " +
         "Returns the handle and Gramps ID; a missing media object returns a not-found message, and an unreadable date or file is rejected before anything is saved. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateMedia(
         [Description("The media object to change. " + ToolDescriptionFragments.HandleDiscovery)]
-        string handle,
+        string identifier,
         [Description("New description (caption). " + ToolDescriptionFragments.OmitToKeepScalar)]
         string? description = null,
         [Description("New date. Omit to keep the current date; pass an empty string to remove it. " + ToolDescriptionFragments.DateText)]
         string? date = null,
         [Description("Notes. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
         FlexibleHandleList? noteHandles = null,
-        [Description("Tags. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
+        [Description("Tags. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.TagHint)]
         FlexibleHandleList? tagHandles = null,
         [Description("Citations. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
         FlexibleHandleList? citationHandles = null,
@@ -290,7 +299,7 @@ public static class MediaTools
         bool? isPrivate = null,
         GrampsApiClient client = null!,
         [Description(LinkUpdates.Description)]
-        string linkMode = "replace",
+        string linkMode = "add",
         [Description("Replace the stored file with this one: an absolute path inside an upload folder, ~/…, or a name relative to the folder. " +
                      "Accepts " + MediaUploadFile.SupportedTypes + ", judged by content; a file another media record already holds is rejected. " +
                      "Give filePath or file; omit both to keep the file.")]
@@ -310,8 +319,15 @@ public static class MediaTools
             var mediaDate = date is null ? null : AgentDateParser.ToDateRequestOrNull(date, DateComponentOrder.Iso, DateIntervalPreference.Range);
             await KnownTypes.CheckAttributesAsync(attributes, client);
             await KnownTypes.CheckMediaLinksAsync(attachTo, client, argument: "attachTo");
+            await new LinkIds()
+                .Handles("citationHandles", citationHandles, "citations")
+                .Handles("noteHandles", noteHandles, "notes")
+                .Handles("tagHandles", tagHandles, "tags")
+                .Attributes("attributes", attributes)
+                .MediaLinks("attachTo", attachTo, refs: false)
+                .ResolveAsync(client, "Nothing was changed.");
             using var updateLease = await client.BeginUpdateAsync();
-            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(handle, client, "media");
+            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(identifier, client, "media");
             var mediaPath = $"/api/media/{Uri.EscapeDataString(resolvedHandle)}";
             var owners = await ResolveOwnersAsync(attachTo, client, "Nothing was changed.");
             var editFields = description != null || date != null || noteHandles != null || tagHandles != null
@@ -323,7 +339,7 @@ public static class MediaTools
             {
                 current = await client.GetOrNullIfNotFoundAsync<GrampsMedia>(mediaPath);
                 if (current == null)
-                    return NotFoundHelper.NotFoundMessage("Media", handle);
+                    return NotFoundHelper.NotFoundMessage("Media", identifier);
             }
 
             if (upload is not null && current is not null)
@@ -347,7 +363,7 @@ public static class MediaTools
                         {
                             var media = await GrampsObjectPatch.LoadAsync(client, mediaPath);
                             if (media is null)
-                                return NotFoundHelper.NotFoundMessage("Media", handle);
+                                return NotFoundHelper.NotFoundMessage("Media", identifier);
                             media.Set("private", true);
                             await media.SaveAsync(client);
                         }
@@ -368,7 +384,7 @@ public static class MediaTools
                 // Loaded after the file is replaced, so the save keeps the new checksum, path and MIME type.
                 var media = await GrampsObjectPatch.LoadAsync(client, mediaPath);
                 if (media == null)
-                    return NotFoundHelper.NotFoundMessage("Media", handle);
+                    return NotFoundHelper.NotFoundMessage("Media", identifier);
 
                 media.Set("desc", description);
                 if (date != null)
@@ -386,7 +402,7 @@ public static class MediaTools
             if (owners.Count > 0)
             {
                 var attached = await AttachAsync(owners, savedHandle, savedId, client,
-                    $"Run update_media(handle: \"{savedHandle}\") again with the same attachTo: it adds only the missing links.");
+                    $"Run update_media(identifier: \"{savedHandle}\") again with the same attachTo: it adds only the missing links.");
                 stored.Add(new("attached_to", ResponseEnvelope.HeaderValue(attached)));
             }
 
@@ -425,13 +441,10 @@ public static class MediaTools
     private static async Task<GrampsMedia?> FindByChecksumAsync(string checksum, GrampsApiClient client,
         bool requirePrivate = false, string? targetHandle = null)
     {
-        // Gramps QL is gone from API 3.26; the MatchesQuery rule (GOQL) came in 3.23.
-        var filter = await GrampsQueryLanguage.HasMatchesQueryAsync(client)
-            ? "rules=" + Uri.EscapeDataString(GrampsQueryLanguage.MatchesQueryRules($"checksum == '{checksum}'"))
-            : "gql=" + Uri.EscapeDataString($"checksum = \"{checksum}\"");
+        var rules = FilterRules.WithMatchesQuery(null, "media", $"checksum == '{checksum}'");
         // Omitting page returns every match, including public aliases that sort after a private record.
         var paging = requirePrivate ? "" : "&page=1&pagesize=1";
-        var found = await client.GetPagedListAsync<GrampsMedia>($"/api/media/?{filter}{paging}");
+        var found = await client.GetPagedListAsync<GrampsMedia>($"/api/media/?rules={Uri.EscapeDataString(rules.Json)}{paging}");
         if (requirePrivate && found.Objects?.FirstOrDefault(m => !m.Private && (targetHandle is null || m.Handle != targetHandle)) is { } duplicate)
             throw McpToolErrors.ValidationError(
                 $"Privacy conflict: public media {duplicate.GrampsId ?? duplicate.Handle} already has this checksum. Nothing was changed.");
@@ -465,21 +478,21 @@ public static class MediaTools
         catch (Exception ex)
         {
             throw new McpException($"Uploading to private media {record.GrampsId ?? handle} did not complete: {ex.Message} " +
-                "Retry create_media with the same file and isPrivate=true to reuse the record.", ex);
+                "Retry upload_media with the same file and isPrivate=true to reuse the record.", ex);
         }
     }
 
-    /// <summary>Runs an upload, explaining a timeout: Gramps Web may have stored the file all the same.</summary>
+    /// <summary>Runs an upload, explaining a lost answer: Gramps Web may have stored the file all the same.</summary>
     private static async Task<T> UploadAsync<T>(Func<Task<T>> upload, MediaUploadFile file)
     {
         try
         {
             return await upload();
         }
-        catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+        catch (GrampsApiException ex) when (ex.OutcomeUnknown)
         {
             throw new McpException(
-                $"Uploading {Path.GetFileName(file.Path)} ({file.Bytes.Length} bytes) did not finish in time; Gramps Web may have stored it anyway. " +
+                $"Uploading {Path.GetFileName(file.Path)} ({file.Bytes.Length} bytes) failed: {ex.Message}\nGramps Web may have stored it anyway. " +
                 "Run the same call again: an identical stored file is found by checksum instead of being uploaded twice.", ex);
         }
     }
@@ -507,9 +520,9 @@ public static class MediaTools
 
             var same = attachments.FindIndex(a => a.Owner.Handle == owner.Handle && a.Region == link.Region);
             if (same < 0)
-                attachments.Add(new MediaAttachment(owner, link.Region, link.Attributes));
-            else if (link.Attributes is not null)
-                attachments[same] = attachments[same] with { Attributes = [.. attachments[same].Attributes ?? [], .. link.Attributes] };
+                attachments.Add(new MediaAttachment(owner, link.Region, link.Attributes, link.Citations, link.Notes));
+            else
+                attachments[same] = attachments[same].Join(link);
         }
 
         return attachments;
@@ -535,23 +548,18 @@ public static class MediaTools
             if (HandleResolver.LooksLikeGrampsId(value))
                 throw McpToolErrors.ValidationError(
                     $"attachTo: {value} is not a person, family, event, place, source or citation; media can be shown only on those. {nothingDone}");
-            throw McpToolErrors.ValidationError(
-                $"attachTo: no person, family, event, place, source or citation has the Gramps ID {value}. {nothingDone}");
         }
 
-        if (HandleResolver.LooksLikeHandle(value))
+        // A handle, or a value outside the default ID format that no owner has as its Gramps ID.
+        foreach (var type in OwnerTypes)
         {
-            foreach (var type in OwnerTypes)
-            {
-                if (await LoadOwnerAsync(type, value, client) is { } owner)
-                    return owner;
-            }
-
-            throw McpToolErrors.ValidationError(
-                $"attachTo: no person, family, event, place, source or citation has handle {value}. {nothingDone}");
+            if (await LoadOwnerAsync(type, value, client) is { } owner)
+                return owner;
         }
 
-        throw McpToolErrors.ValidationError($"attachTo: \"{value}\" is neither a Gramps ID such as I0001 nor a handle. {nothingDone}");
+        var what = HandleResolver.LooksLikeHandle(value) ? "handle" : "the Gramps ID or handle";
+        throw McpToolErrors.ValidationError(
+            $"attachTo: no person, family, event, place, source or citation has {what} {value}. {nothingDone}");
     }
 
     private static async Task<MediaOwner?> LoadOwnerAsync(MediaOwnerType type, string handle, GrampsApiClient client)
@@ -583,7 +591,7 @@ public static class MediaTools
                 var patch = await GrampsObjectPatch.LoadAsync(client, owner.Path)
                     ?? throw new InvalidOperationException($"the {owner.Type.Kind} no longer exists.");
                 var before = patch.Root["media_list"]?.ToJsonString();
-                patch.ApplyMediaLinks(group.Select(a => new MediaLink(mediaHandle, a.Region, Attributes: a.Attributes)).ToArray(), "add", "attachTo");
+                patch.ApplyMediaLinks(group.Select(a => a.ToLink(mediaHandle)).ToArray(), "add", "attachTo");
                 if (patch.Root["media_list"]?.ToJsonString() != before)
                     await patch.SaveAsync(client);
                 attached.AddRange(group.Select(a => a.Label));
@@ -607,10 +615,27 @@ public static class MediaTools
     }
 
     /// <summary>
-    /// One attachTo entry: the record, the region it shows (null keeps a stored region) and the attributes of its link.
+    /// One attachTo entry: the record, the region it shows (null keeps a stored region) and the attributes, citations
+    /// and notes of its link.
     /// </summary>
-    private sealed record MediaAttachment(MediaOwner Owner, MediaRegion? Region, GrampsAttribute[]? Attributes = null)
+    private sealed record MediaAttachment(
+        MediaOwner Owner,
+        MediaRegion? Region,
+        GrampsAttribute[]? Attributes = null,
+        string[]? Citations = null,
+        string[]? Notes = null)
     {
+        /// <summary>This entry with the attributes, citations and notes of another link to the same record and region.</summary>
+        public MediaAttachment Join(MediaLink link) => this with
+        {
+            Attributes = link.Attributes is null ? Attributes : [.. Attributes ?? [], .. link.Attributes],
+            Citations = link.Citations is null ? Citations : [.. (Citations ?? []).Union(link.Citations, StringComparer.Ordinal)],
+            Notes = link.Notes is null ? Notes : [.. (Notes ?? []).Union(link.Notes, StringComparer.Ordinal)]
+        };
+
+        public MediaLink ToLink(string mediaHandle) =>
+            new(mediaHandle, Region, Attributes: Attributes, Citations: Citations, Notes: Notes);
+
         public string Label => Region switch
         {
             null => Owner.Label,

@@ -38,7 +38,7 @@ public static class PersonTools
             if (extended)
             {
                 var person = await client.GetOrNullIfNotFoundAsync<GrampsPersonExtended>(
-                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?extend=all&profile=families");
+                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?extend=all&profile=families&{GrampsNameFormat.Query}");
                 if (person == null)
                     return NotFoundHelper.NotFoundMessage("Person", handle);
                 await ExtendedEntityEnrichment.EnrichPersonExtendedAsync(person, client);
@@ -47,7 +47,7 @@ public static class PersonTools
             else
             {
                 var person = await client.GetOrNullIfNotFoundAsync<GrampsPerson>(
-                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?profile=self");
+                    $"/api/people/{Uri.EscapeDataString(resolvedHandle)}?profile=self&{GrampsNameFormat.Query}");
                 return person == null
                     ? NotFoundHelper.NotFoundMessage("Person", handle)
                     : await PersonFormatter.FormatPersonFull(person, client);
@@ -67,7 +67,7 @@ public static class PersonTools
         "where the person is a parent, so relatives not linked that way are missing, and someone reached by two lines is " +
         "listed once. generations counts steps from the person (1 = parents or children); each extra one costs another " +
         "round of reads, so start with the default 3. For how two given people are related use get_relations; " +
-        "for dated events around one person use get_timeline; for one full record use get_object. " +
+        "for dated events around one person use get_timeline; for one full record use get_records. " +
         "A missing person returns a not-found message.")]
     public static async Task<string> GetPersonTree(
         [Description("The person to start from. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -97,7 +97,7 @@ public static class PersonTools
             {
                 return normalizedDirection == "ancestors"
                     ? $"No ancestors found for {person}. Only people linked through a parent family (where this person is the child) appear. " +
-                      "Spouse-only links do not count as ancestors. Use get_object(objectType: \"person\", extended: true) to inspect family links."
+                      $"Spouse-only links do not count as ancestors. Use get_records(objectType: \"person\", identifiers: [\"{person}\"], extended: true) to inspect family links."
                     : $"No descendants found for {person}. Only children linked on families where this person is a parent are included; if none are recorded, the list is empty.";
             }
 
@@ -116,7 +116,7 @@ public static class PersonTools
     [McpServerTool(Title = "Get Relations", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [Description(
         "Explain how two people are related, read as 'person 2 is the X of person 1' " +
-        "(e.g. 'third cousin twice removed', 'husband'); the order matters, and swapping handle1 and handle2 gives the " +
+        "(e.g. 'third cousin twice removed', 'husband'); the order matters, and swapping person1 and person2 gives the " +
         "inverse term, such as 'wife' instead of 'husband'. Returns both people with Gramps IDs, the closest relationship " +
         "with the generations from each person to the common ancestor, then every relationship found, closest first, " +
         "with its common ancestors (up to 10 by name, any more by handle), all in one response without paging. " +
@@ -125,15 +125,15 @@ public static class PersonTools
         "Find both people first with search. To list a whole line of ancestors or descendants use get_person_tree.")]
     public static async Task<string> GetRelations(
         [Description("Person 1, the one the relationship is told from. " + ToolDescriptionFragments.HandleDiscovery)]
-        string handle1,
+        string person1,
         [Description("Person 2, the one whose relationship to person 1 is named. " + ToolDescriptionFragments.HandleDiscovery)]
-        string handle2,
+        string person2,
         GrampsApiClient client)
     {
         try
         {
-            var resolvedHandle1 = await HandleResolver.ResolveToHandleAsync(handle1, client, "people");
-            var resolvedHandle2 = await HandleResolver.ResolveToHandleAsync(handle2, client, "people");
+            var resolvedHandle1 = await HandleResolver.ResolveToHandleAsync(person1, client, "people");
+            var resolvedHandle2 = await HandleResolver.ResolveToHandleAsync(person2, client, "people");
             var escaped1 = Uri.EscapeDataString(resolvedHandle1);
             var escaped2 = Uri.EscapeDataString(resolvedHandle2);
 
@@ -142,7 +142,7 @@ public static class PersonTools
             {
                 var person = await person1Task;
                 return person is null
-                    ? NotFoundHelper.NotFoundMessage("Person", handle1)
+                    ? NotFoundHelper.NotFoundMessage("Person", person1)
                     : $"{PersonFormatter.FormatRelationPerson(person.Profile, resolvedHandle1)}: both handles refer to the same person.";
             }
 
@@ -152,12 +152,12 @@ public static class PersonTools
             var allTask = client.GetOrNullIfNotFoundAsync<GrampsRelationshipItem[]>($"/api/relations/{escaped1}/{escaped2}/all");
             await Task.WhenAll(person1Task, person2Task, relationTask, allTask);
 
-            var person1 = await person1Task;
-            var person2 = await person2Task;
-            if (person1 is null)
-                return NotFoundHelper.NotFoundMessage("Person", handle1);
-            if (person2 is null)
-                return NotFoundHelper.NotFoundMessage("Person", handle2);
+            var first = await person1Task;
+            var second = await person2Task;
+            if (first is null)
+                return NotFoundHelper.NotFoundMessage("Person", person1);
+            if (second is null)
+                return NotFoundHelper.NotFoundMessage("Person", person2);
             var relation = await relationTask;
             if (relation is null)
                 return "Could not retrieve relationship data for these handles.";
@@ -165,16 +165,16 @@ public static class PersonTools
             var all = await allTask ?? [];
             // A direct ancestor is its own common ancestor, so both people are already known.
             var ancestors = new Dictionary<string, GrampsPersonProfile>();
-            if (person1.Profile is { } profile1)
+            if (first.Profile is { } profile1)
                 ancestors[resolvedHandle1] = profile1;
-            if (person2.Profile is { } profile2)
+            if (second.Profile is { } profile2)
                 ancestors[resolvedHandle2] = profile2;
             var ancestorHandles = all.SelectMany(PersonFormatter.CommonAncestorHandles)
                 .Distinct()
                 .Where(h => h != resolvedHandle1 && h != resolvedHandle2)
                 .Take(MaxNamedCommonAncestors);
             var ancestorPeople = await client.GetByHandlesAsync<GrampsPerson>(
-                "people", ancestorHandles, p => p.Handle, query: "profile=self");
+                "people", ancestorHandles, p => p.Handle, query: $"profile=self&{GrampsNameFormat.Query}");
             foreach (var (handle, person) in ancestorPeople)
             {
                 if (person.Profile is { } profile)
@@ -182,7 +182,7 @@ public static class PersonTools
             }
 
             return PersonFormatter.FormatRelationships(
-                resolvedHandle1, person1.Profile, resolvedHandle2, person2.Profile, relation, all, ancestors);
+                resolvedHandle1, first.Profile, resolvedHandle2, second.Profile, relation, all, ancestors);
         }
         catch (Exception ex)
         {
@@ -191,96 +191,11 @@ public static class PersonTools
     }
 
     private static Task<GrampsPerson?> GetPersonProfileAsync(GrampsApiClient client, string handle) =>
-        client.GetOrNullIfNotFoundAsync<GrampsPerson>($"/api/people/{Uri.EscapeDataString(handle)}?profile=self");
-
-    [McpServerTool(Title = "Create Person", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [Description(
-        "Create one person: names, gender, links to existing events with the person's role in each, families, " +
-        "citations, notes, media and tags, plus attributes, addresses, URLs and associations. " +
-        "Returns the new handle, Gramps ID and name, with next steps. Checks the tree for the same person first: someone " +
-        "with the same given name and surname (spelling variants, old letters, Cyrillic and Latin letters, and male, " +
-        "female and daughter's forms such as Novák, Nováková and Новак count as one), " +
-        "not the other gender, without another patronymic, and born within two years, or a child of the same parents " +
-        "when there are no two years to compare, stops the call with action \"refused\" and the possible duplicates; " +
-        "namesakes born up to five years apart, or without a year, are listed after the person is created. Add to an " +
-        "existing person with update_person; create a different person anyway with notDuplicateOf. " +
-        "primaryName is the main name, usually the birth name, e.g. " +
-        "{\"given\": \"Ivan\", \"patronymic\": \"Petrovich\", \"surname\": \"Sidorov\"}; a married name or another spelling " +
-        "goes in alternateNames. Events are separate records: create the Birth, Death and other events with create_event " +
-        "first and pass them in eventRefs, or attach them later with update_person (linkMode add). The first Birth and the " +
-        "first Death in the Primary role, the default, become the person's birth and death in Gramps; in another role, " +
-        "such as Witness, the event is only linked. familyHandles and parentFamilyHandles link the person to a family but " +
-        "not the family to the person: name the person in the family's fatherHandle, motherHandle or childRefs instead " +
-        "(create_family or update_family), which links both ways. " + ToolDescriptionFragments.BatchCreate + " " +
-        ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
-    public static async Task<string> CreatePerson(
-        [Description(FlexibleGrampsName.DescriptionHint)]
-        FlexibleGrampsName? primaryName,
-        [Description("Gender: Female, Male, or Unknown (default Unknown).")]
-        string gender = "Unknown",
-        [Description(FlexibleAlternateNameList.DescriptionHint)]
-        FlexibleAlternateNameList? alternateNames = null,
-        [Description("Existing events this person takes part in, each with a role (Primary by default; Witness, Godparent, …). " + FlexibleEventRefList.DescriptionHint)]
-        FlexibleEventRefList? eventRefs = null,
-        [Description("Families where this person is a parent or spouse. Does not make the person the family's father or mother: use fatherHandle or motherHandle on the family for that. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? familyHandles = null,
-        [Description("Families where this person is a child. Does not add the person to the family's children: use childRefs on the family for that. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? parentFamilyHandles = null,
-        [Description("Media. " + FlexibleMediaLinkList.DescriptionHint)]
-        FlexibleMediaLinkList? mediaHandles = null,
-        [Description("Citations. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? citationHandles = null,
-        [Description("Notes. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? noteHandles = null,
-        [Description("Tags. " + FlexibleHandleList.DescriptionHint)]
-        FlexibleHandleList? tagHandles = null,
-        [Description(FlexibleAttributeList.DescriptionHint)]
-        FlexibleAttributeList? attributes = null,
-        [Description(FlexibleAddressList.DescriptionHint)]
-        FlexibleAddressList? addresses = null,
-        [Description(FlexibleUrlList.DescriptionHint)]
-        FlexibleUrlList? urls = null,
-        [Description(FlexiblePersonRefList.DescriptionHint)]
-        FlexiblePersonRefList? personAssociations = null,
-        [Description("Mark the person private (default false).")]
-        bool isPrivate = false,
-        [Description("People of the tree who are someone else, from the possible duplicates of a refused call: " +
-                     "Gramps IDs or handles, e.g. [\"I0012\"]. The duplicate check passes over them.")]
-        FlexibleHandleList? notDuplicateOf = null,
-        GrampsApiClient client = null!)
-    {
-        try
-        {
-            var request = await BuildPersonRequestAsync(primaryName, gender, alternateNames, eventRefs, familyHandles,
-                parentFamilyHandles, mediaHandles, citationHandles, noteHandles, tagHandles, attributes, addresses, urls,
-                personAssociations, isPrivate, client);
-
-            var birthYear = await SetVitalEventIndexesAsync(client, request);
-
-            client.EnsureWritable();
-            var name = GrampsValueFormatter.FormatName(primaryName!.Name);
-            var check = await DuplicatePeople.CheckAsync(client,
-                DuplicatePeople.Describe(request, birthYear, notDuplicateOf: notDuplicateOf?.Handles));
-            if (check.Strong.Count > 0)
-                return DuplicatePeople.Refusal(name, check);
-
-            var (handle, grampsId) = await client.PostMutationAsync("/api/people/", request, "Person");
-            return ResponseEnvelope.CreateSuccess(
-                "Person", handle, grampsId, name,
-                ResponseEnvelope.PersonCreateNextSteps(handle,
-                    hasEvents: request.EventRefList is { Length: > 0 },
-                    hasFamily: request.FamilyList is { Length: > 0 } || request.ParentFamilyList is { Length: > 0 },
-                    hasNotes: request.NoteList is { Length: > 0 })) + DuplicatePeople.CreatedNote(check, handle);
-        }
-        catch (Exception ex)
-        {
-            throw McpToolErrors.ToMcpException(ex);
-        }
-    }
+        client.GetOrNullIfNotFoundAsync<GrampsPerson>($"/api/people/{Uri.EscapeDataString(handle)}?profile=self&{GrampsNameFormat.Query}");
 
     /// <summary>
-    /// The checked request body of create_person, without the birth and death indexes, which depend on the
-    /// linked events' types; create_records sends it too.
+    /// The checked request body of a new person for create_records, without the birth and death indexes, which
+    /// depend on the linked events' types.
     /// </summary>
     internal static async Task<CreatePersonRequest> BuildPersonRequestAsync(
         FlexibleGrampsName? primaryName, string gender, FlexibleAlternateNameList? alternateNames,
@@ -302,6 +217,20 @@ public static class PersonTools
         await KnownTypes.CheckAttributesAsync(attributes, client);
         await KnownTypes.CheckMediaLinksAsync(mediaHandles, client);
         await KnownTypes.CheckUrlsAsync(urls, client);
+        await new LinkIds()
+            .Name("primaryName", primary)
+            .Names("alternateNames", alternateNames)
+            .EventRefs("eventRefs", eventRefArr)
+            .Handles("familyHandles", familyHandles, "families")
+            .Handles("parentFamilyHandles", parentFamilyHandles, "families")
+            .MediaLinks("mediaHandles", mediaHandles)
+            .Handles("citationHandles", citationHandles, "citations")
+            .Handles("noteHandles", noteHandles, "notes")
+            .Handles("tagHandles", tagHandles, "tags")
+            .Attributes("attributes", attributes)
+            .Addresses("addresses", addresses)
+            .PersonRefs("personAssociations", personAssociations)
+            .ResolveAsync(client);
 
         var parentFamilyHandleArray = (string[]?)parentFamilyHandles;
 
@@ -330,7 +259,7 @@ public static class PersonTools
     [McpServerTool(Title = "Update Person", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Change an existing person's names, gender, attributes, addresses, URLs, associations or links to events, " +
-        "families, citations, notes, media and tags. For a new person use create_person; to remove one, delete_object. " +
+        "families, citations, notes, media and tags. For a new person use create_records; to remove one, delete_records. " +
         "Links live on one side: an event joins this person here through eventRefs (linkMode add) with the person's role, " +
         "not on the event; to make the person a child, add them to the family's childRefs with update_family. " +
         "alternateNames, attributes, addresses and urls replace their whole lists " +
@@ -340,12 +269,16 @@ public static class PersonTools
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdatePerson(
         [Description("The person to change. " + ToolDescriptionFragments.HandleDiscovery)]
-        string handle,
-        [Description("New primary name; replaces the whole current one. " + ToolDescriptionFragments.OmitToKeepScalar + " " + FlexibleGrampsName.DescriptionHint)]
+        string identifier,
+        [Description("New primary name; replaces the whole current one, except that its citations and notes stay " +
+                     "unless the new name sends citation_list or note_list ([] removes them). " +
+                     ToolDescriptionFragments.OmitToKeepScalar + " " + FlexibleGrampsName.DescriptionHint)]
         FlexibleGrampsName? primaryName = null,
         [Description("Gender: Female, Male, or Unknown. " + ToolDescriptionFragments.OmitToKeepScalar)]
         string? gender = null,
-        [Description("Alternate names. " + ToolDescriptionFragments.ReplacedListOnUpdate + " " + FlexibleAlternateNameList.DescriptionHint)]
+        [Description("Alternate names. " + ToolDescriptionFragments.ReplacedListOnUpdate + " A name with the type, " +
+                     "given name and surnames of a current one keeps that one's citations and notes unless it sends " +
+                     "citation_list or note_list. " + FlexibleAlternateNameList.DescriptionHint)]
         FlexibleAlternateNameList? alternateNames = null,
         [Description("Events this person takes part in, with roles. In replace mode the list must hold every event the person keeps. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleEventRefList.DescriptionHint + " " + FlexibleEventRefList.UpdateHint)]
         FlexibleEventRefList? eventRefs = null,
@@ -359,7 +292,7 @@ public static class PersonTools
         FlexibleHandleList? citationHandles = null,
         [Description("Notes. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
         FlexibleHandleList? noteHandles = null,
-        [Description("Tags. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.DescriptionHint)]
+        [Description("Tags. " + ToolDescriptionFragments.LinkListOnUpdate + " " + FlexibleHandleList.TagHint)]
         FlexibleHandleList? tagHandles = null,
         [Description("Attributes. " + ToolDescriptionFragments.ReplacedListOnUpdate + " " + FlexibleAttributeList.DescriptionHint)]
         FlexibleAttributeList? attributes = null,
@@ -373,7 +306,7 @@ public static class PersonTools
         bool? isPrivate = null,
         GrampsApiClient client = null!,
         [Description(LinkUpdates.Description)]
-        string linkMode = "replace",
+        string linkMode = "add",
         [Description(LinkOrder.PersonDescription)]
         FlexibleSortList? sort = null)
     {
@@ -387,17 +320,31 @@ public static class PersonTools
             await KnownTypes.CheckAttributesAsync(attributes, client);
             await KnownTypes.CheckMediaLinksAsync(mediaHandles, client, linkMode);
             await KnownTypes.CheckUrlsAsync(urls, client);
+            await new LinkIds()
+                .Name("primaryName", primaryName?.Name)
+                .Names("alternateNames", alternateNames)
+                .EventRefs("eventRefs", eventRefs)
+                .Handles("familyHandles", familyHandles, "families")
+                .Handles("parentFamilyHandles", parentFamilyHandles, "families")
+                .MediaLinks("mediaHandles", mediaHandles)
+                .Handles("citationHandles", citationHandles, "citations")
+                .Handles("noteHandles", noteHandles, "notes")
+                .Handles("tagHandles", tagHandles, "tags")
+                .Attributes("attributes", attributes)
+                .Addresses("addresses", addresses)
+                .PersonRefs("personAssociations", personAssociations)
+                .ResolveAsync(client, "Nothing was changed.");
             using var updateLease = await client.BeginUpdateAsync();
-            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(handle, client, "people");
+            var resolvedHandle = await HandleResolver.ResolveToHandleAsync(identifier, client, "people");
             var person = await GrampsObjectPatch.LoadAsync(client, $"/api/people/{Uri.EscapeDataString(resolvedHandle)}");
             if (person == null)
-                return NotFoundHelper.NotFoundMessage("Person", handle);
+                return NotFoundHelper.NotFoundMessage("Person", identifier);
 
             if (primaryName?.Name != null)
-                person.Set("primary_name", ConvertNameToRequest(primaryName.Name));
+                person.SetPrimaryName(ConvertNameToRequest(primaryName.Name));
             person.Set("gender", GrampsGenderParser.ParseOptional(gender));
-            person.Set("alternate_names", ((GrampsName[]?)alternateNames)?.Select(ConvertNameToRequest).ToArray());
-            person.ApplyRefs("event_ref_list", (EventRefRequest[]?)eventRefs, linkMode);
+            person.ReplaceAlternateNames(((GrampsName[]?)alternateNames)?.Select(ConvertNameToRequest).ToArray());
+            person.ApplyRefs("event_ref_list", (EventRefRequest[]?)eventRefs, linkMode, r => r.BareHandle);
             person.ApplyHandles("family_list", familyHandles, linkMode);
             person.ApplyHandles("parent_family_list", parentFamilyHandles, linkMode);
             person.ApplyMediaLinks(mediaHandles, linkMode);

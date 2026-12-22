@@ -17,8 +17,11 @@ internal enum ConfirmationAnswer
     /// <summary>The user ticked the box and accepted.</summary>
     Confirmed,
 
-    /// <summary>The user declined, or accepted without ticking the box.</summary>
+    /// <summary>The user declined.</summary>
     Declined,
+
+    /// <summary>The user accepted without ticking the box.</summary>
+    NotTicked,
 
     /// <summary>The user closed the question without answering.</summary>
     Cancelled,
@@ -52,7 +55,7 @@ internal interface IUserConfirmation
 }
 
 /// <summary>
-/// Confirmation through MCP elicitation for delete_object, merge_objects and undo_change. The client shows the
+/// Confirmation through MCP elicitation for delete_records, merge_records and undo_change. The client shows the
 /// question to the user and the tool waits for the answer; <c>GRAMPS_CONFIRMATION</c> chooses
 /// whether to ask when the client supports it (default), always, or never.
 /// </summary>
@@ -60,6 +63,9 @@ internal static class UserConfirmation
 {
     /// <summary>The boolean field the user ticks to confirm.</summary>
     internal const string ConfirmField = "confirm";
+
+    /// <summary>The label of <see cref="ConfirmField"/> in the dialog.</summary>
+    private const string ConfirmTitle = "Yes, make this change";
 
     /// <summary>Never asks: the tool changes the tree as before.</summary>
     public static IUserConfirmation None { get; } = new NotAsking();
@@ -99,7 +105,7 @@ internal static class UserConfirmation
         if (LoggedClients.TryAdd($"{client}|{mode}|{supported}|{stateless}", 0))
         {
             logger.LogInformation(
-                "Client {Client} {Support}; delete_object, merge_objects and undo_change {Behaviour} (GRAMPS_CONFIRMATION={Mode})",
+                "Client {Client} {Support}; delete_records, merge_records and undo_change {Behaviour} (GRAMPS_CONFIRMATION={Mode})",
                 client,
                 stateless ? "cannot be asked over stateless HTTP (MCP_STATELESS=true)"
                     : supported ? "supports elicitation" : "does not support elicitation",
@@ -117,6 +123,9 @@ internal static class UserConfirmation
     {
         ConfirmationAnswer.Declined =>
             "The user declined in the confirmation dialog, so nothing was changed. Do not call again unless the user asks again.",
+        ConfirmationAnswer.NotTicked =>
+            $"The user accepted the confirmation dialog but left its box \"{ConfirmTitle}\" unticked, so nothing was " +
+            "changed. Tell the user; if they still want the change, call again, and they tick the box before accepting.",
         ConfirmationAnswer.Cancelled =>
             "The user closed the confirmation dialog without answering, so nothing was changed. Ask the user in chat before calling again.",
         ConfirmationAnswer.Unavailable =>
@@ -145,7 +154,7 @@ internal static class UserConfirmation
         _ => "not_confirmed"
     };
 
-    private static string ModeName(ConfirmationMode mode) => mode switch
+    internal static string ModeName(ConfirmationMode mode) => mode switch
     {
         ConfirmationMode.Required => "required",
         ConfirmationMode.Off => "off",
@@ -197,7 +206,7 @@ internal static class UserConfirmation
                         {
                             [ConfirmField] = new ElicitRequestParams.BooleanSchema
                             {
-                                Title = "Yes, make this change",
+                                Title = ConfirmTitle,
                                 Description = "Tick to confirm, then accept. Declining changes nothing.",
                                 Default = false
                             }
@@ -226,7 +235,7 @@ internal static class UserConfirmation
                 {
                     logger.LogWarning(
                         "Client {Client} declined the confirmation for {Tool} in {Elapsed} ms without an answer, too fast " +
-                        "for a person, so it did not show the dialog; delete_object, merge_objects and undo_change " +
+                        "for a person, so it did not show the dialog; delete_records, merge_records and undo_change " +
                         "{Behaviour} (GRAMPS_CONFIRMATION={Mode})",
                         client, toolName, (int)elapsed.TotalMilliseconds,
                         mode == ConfirmationMode.WhenSupported
@@ -241,7 +250,8 @@ internal static class UserConfirmation
             return result.Action switch
             {
                 "accept" when IsTicked(result) => ConfirmationAnswer.Confirmed,
-                "accept" or "decline" => ConfirmationAnswer.Declined,
+                "accept" => ConfirmationAnswer.NotTicked,
+                "decline" => ConfirmationAnswer.Declined,
                 _ => ConfirmationAnswer.Cancelled
             };
         }

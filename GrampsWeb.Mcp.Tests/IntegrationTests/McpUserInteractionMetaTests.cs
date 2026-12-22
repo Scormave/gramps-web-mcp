@@ -10,13 +10,13 @@ using Xunit;
 namespace GrampsWeb.Mcp.Tests.IntegrationTests;
 
 /// <summary>
-/// tools/list as the SDK's own client reads it over a stdio-like session: delete_object, merge_objects and
+/// tools/list as the SDK's own client reads it over a stdio-like session: delete_records, merge_records and
 /// undo_change carry the <c>anthropic/requiresUserInteraction</c> metadata unless
 /// <c>GRAMPS_REQUIRE_USER_INTERACTION=false</c> took it off.
 /// </summary>
 public class McpUserInteractionMetaTests
 {
-    private static readonly string[] ConfirmedTools = ["delete_object", "merge_objects", "undo_change"];
+    private static readonly string[] ConfirmedTools = ["delete_records", "merge_records", "undo_change"];
 
     [Fact]
     public async Task ListTools_MarksDeleteMergeAndUndo_ByDefault()

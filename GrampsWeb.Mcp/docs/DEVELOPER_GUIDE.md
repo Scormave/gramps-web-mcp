@@ -24,11 +24,12 @@ to `demo.grampsweb.org`.
 
 ### Naming
 
-- **Tool methods**: PascalCase static methods (e.g. `GetObject`, `CreateEvent`).
-  The MCP SDK derives the wire name from the method name (→ `get_object`,
-  `create_event`).
+- **Tool methods**: PascalCase static methods (e.g. `GetRecords`, `CreateRecords`).
+  The MCP SDK derives the wire name from the method name (→ `get_records`,
+  `create_records`).
 - **Models**: `Gramps` prefix (e.g. `GrampsPerson`, `GrampsEvent`).
-- **Request DTOs**: `Create*Request` (used for both create and update).
+- **Request DTOs**: `Create*Request` (bodies of new records; update tools use
+  their nested types).
 - **Formatters**: `*Formatter` static classes.
 - **Converters**: `*JsonConverter` or `*Codec`.
 
@@ -62,7 +63,7 @@ Key rules:
 - Tools return `Task<string>` — always formatted text, never raw JSON.
 - Binary payloads belong in MCP resources, not tools. Media files use
   `BlobResourceContents` from `Resources/GrampsResources.cs`.
-- Exception: `ReadMedia` returns `CallToolResult` with typed content:
+- Exception: `GetMediaImage` returns `CallToolResult` with typed content:
   image for thumbnails (rendered by `Resources/MediaPreviewRenderer.cs`) and
   JPEG, PNG, GIF, or WebP files, audio for audio MIME types, and
   `EmbeddedResourceBlock` with `BlobResourceContents` for other types. Other
@@ -89,6 +90,9 @@ Key rules:
 
 - API errors → `GrampsApiException` → `McpToolErrors.ToMcpException()` → `McpException`
 - SQLite lock / HTTP 429 on mutations → rewritten retryable `GrampsApiException` message, then the same mapping
+- Another 5xx, a lost connection or a timeout on mutations → `GrampsApiException.OutcomeUnknown`;
+  `ToMcpException()` adds the hint to check `get_recent_changes`. A tool that words such an error itself
+  must not say that nothing was saved
 - Input validation → `McpToolErrors.ValidationError(message)` → `McpException`
 - Argument names and JSON types are checked against the input schema by
   `Hosting/ToolArgumentValidator.cs` before the tool runs; tools need no checks of their own
@@ -197,10 +201,12 @@ Full checklist for adding support for a completely new entity type
 4. **Formatter** → `Formatters/{Entity}Formatter.cs`
 5. **Tools** → `Tools/{Entity}Tools.cs` with:
    - `Read{Entity}Async` (internal read dispatcher)
-   - `Create{Entity}` and `Update{Entity}` where supported
+   - `Update{Entity}` where supported, and a `{Entity}Record` in
+     `Input/BatchRecords.cs` with a list parameter on
+     `RecordBatchTools.CreateRecords` to create it
    - add the entity to `ObjectTools.cs` when it supports generic reads or deletion
 6. **Search support** → update `SearchFormatter.cs` and
-   `SearchTools.ListObjects` if the new type should appear in listings.
+   `SearchTools.ListRecords` if the new type should appear in listings.
 7. **Contract mapping** → update `swagger-dto-map.json`
 8. **API inventory** → update `API_INVENTORY.md`
 9. **Tests** → fixture JSON + unit tests + contract mapping
@@ -347,7 +353,7 @@ GRAMPS_INTEGRATION_TESTS=true dotnet test GrampsWeb.Mcp.IntegrationTests
   error, and `CallErrorAsync` expects one.
 - To test another configuration, start a server of its own with
   `gramps.StartSessionAsync(gramps.Config with { … })` and dispose it with
-  `await using`. `create_media` and `update_media` read files that
+  `await using`. `upload_media` and `update_media` read files that
   `gramps.WriteUpload` puts in the upload folder.
 - Gramps Web lets a client call its token routes once a second.
   `TokenRoutePacer` spaces those calls across all servers in the run and
@@ -367,21 +373,26 @@ This is a critical distinction for update tools:
 | **Passes `[]` (empty array)** | **Clears** all items of that kind (link lists: only with `linkMode: "replace"`) |
 | **Passes `null`** | Same as omit (ignored) |
 
-This is documented in tool descriptions via `ToolDescriptionFragments.OmitToKeepEmptyClears`
-and `UpdateEmptyListRemovesLinks`.
+This is documented in tool descriptions via `ToolDescriptionFragments.UpdateSemantics`,
+`LinkListOnUpdate` and `ReplacedListOnUpdate`.
 
 ### Link list modes
 
-Every update tool takes `linkMode` (`replace`, the default; `add`; `remove`),
-applied by `Tools/LinkUpdates.cs` to every link list supplied in the call
-(handles of citations, notes, media, tags, events, children, and so on):
+Every update tool takes `linkMode` (`add`, the default; `remove`; `replace`),
+checked by `Tools/LinkUpdates.cs` and applied by `GrampsObjectPatch.ApplyLinks`
+to every link list supplied in the call (handles of citations, notes, media,
+tags, events, children, and so on):
 
-- `replace`: the supplied list replaces the current one; `[]` clears it.
-- `add`: appends handles not linked yet and keeps the metadata of existing links.
+- `add`: appends handles not linked yet; a link already stored takes the fields
+  the call sends for it and gains the citations, notes and attributes it lacks.
+  A bare event or child handle (`BareHandle`) leaves a stored link as it is.
 - `remove`: drops links whose handle was supplied.
+- `replace`: the supplied list replaces the current one; `[]` clears it. A link
+  that stays keeps its stored fields unless the call sends new ones.
 
-With `add` or `remove`, `[]` changes nothing. Names, attributes, addresses, and
-URLs always use replacement.
+With `add` or `remove`, `[]` changes nothing, and `ToolArgumentValidator`
+refuses an update whose only arguments are empty link lists. Names,
+attributes, addresses, and URLs always use replacement.
 
 ### Read-modify-write pattern
 
@@ -394,8 +405,8 @@ Update tools follow this pattern:
    with its ETag
 3. Change only the keys the agent passed: `Set` for values (null keeps the
    stored one), `SetOrRemove` for values an empty argument removes,
-   `ApplyHandles` / `ApplyMediaHandles` / `ApplyRefs` for link lists (through
-   `LinkUpdates.Apply`), `ReplaceAttributes` for attributes
+   `ApplyHandles` / `ApplyMediaLinks` / `ApplyRefs` for link lists (through
+   `ApplyLinks`), `ReplaceAttributes` for attributes
 4. `SaveAsync` PUTs the patched object back with the original strong ETag
    in `If-Match`. HTTP 412 ends the attempt. With a pre-3.26 API or no
    strong ETag, `PutMutationAsync` rereads the object inside the write gate
@@ -525,7 +536,7 @@ per type, and keeps the rows the API sent when a request fails:
 - Media: fetch by handle when `extended.media` is empty but `media_list` has handles
 
 This is applied automatically by `PersonTools.ReadPersonAsync` and
-`FamilyTools.ReadFamilyAsync` when `get_object` is called with `extended: true`.
+`FamilyTools.ReadFamilyAsync` when `get_records` is called with `extended: true`.
 
 ---
 
@@ -605,7 +616,9 @@ and exits with 0.
   test of both release workflows. It starts the built server against a
   stand-in for Gramps Web on `127.0.0.1` and runs MCP over it: `initialize`
   with the expected version, the tool, prompt and resource lists, and a
-  `get_reference` call that reads the stand-in's metadata. In `image` mode it
+  `get_reference` call that reads the stand-in's metadata. Pull request
+  checks do not run it; `ReleaseVersionTests` checks that the stand-in
+  reports a Gramps Web version the server accepts. In `image` mode it
   runs the image over HTTP, with the API key, origin check and `HEALTHCHECK`
   command, and over stdio; in `mcpb` mode it starts the bundle's binary from
   its `manifest.json` with the default `user_config` values passed literally,
@@ -646,6 +659,12 @@ dotnet run --project GrampsWeb.Mcp/GrampsWeb.Mcp.csproj
 |--------------|-----------|
 | Add/modify a tool | `Tools/{Entity}Tools.cs` |
 | Add/modify an MCP resource | `Resources/GrampsResources.cs` |
+| Decide whether a client gets change cards; card tool metadata | `Tools/McpApps.cs` |
+| Change the change card's look or buttons | `Resources/ChangeCard.html` |
+| Store and confirm changes waiting in a card (`confirm_change`) | `Tools/ChangeCardTools.cs` |
+| Share waiting changes with other copies of a stdio server | `Tools/PendingChangeShare.cs` |
+| Describe the records a change card shows | `Tools/RecordCard.cs` |
+| Untick records and correct texts in the `create_records` card | `Tools/RecordChoices.cs` + `Input/CardEdit.cs` |
 | Add a multi-step workflow | `Prompts/GrampsPrompts.cs` |
 | Resolve Gramps ID → handle | `Client/HandleResolver.cs` |
 | Load many objects by handle | `Client/GrampsBatchFetch.cs` |

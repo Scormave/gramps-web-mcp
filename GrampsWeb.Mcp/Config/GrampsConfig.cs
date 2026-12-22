@@ -41,18 +41,18 @@ public record GrampsConfig(
     public bool UsesRefreshToken => !string.IsNullOrWhiteSpace(RefreshToken);
 
     /// <summary>
-    /// True when media file access is enabled and create_media has somewhere to take files from:
+    /// True when media file access is enabled and upload_media has somewhere to take files from:
     /// <c>GRAMPS_MEDIA_UPLOAD_DIRS</c> names a folder, or <c>GRAMPS_MEDIA_UPLOAD_HOSTS</c> a host that
     /// attached files may be downloaded from. Media file access is the one switch for every file the
     /// server handles, read, uploaded or downloaded.
     /// </summary>
     public bool MediaUploadEnabled => MediaUploadFromFoldersEnabled || MediaUploadFromLinksEnabled;
 
-    /// <summary>True when create_media and update_media take filePath, a file in an upload folder.</summary>
+    /// <summary>True when upload_media and update_media take filePath, a file in an upload folder.</summary>
     public bool MediaUploadFromFoldersEnabled => MediaResourcesEnabled && MediaUploadDirs is { Count: > 0 };
 
     /// <summary>
-    /// True when create_media and update_media take file, a file attached in the chat that the server
+    /// True when upload_media and update_media take file, a file attached in the chat that the server
     /// downloads from a host <c>GRAMPS_MEDIA_UPLOAD_HOSTS</c> allows.
     /// </summary>
     public bool MediaUploadFromLinksEnabled => MediaResourcesEnabled && MediaUploadHosts is { Count: > 0 };
@@ -63,11 +63,12 @@ public record GrampsConfig(
     /// </summary>
     public static GrampsConfig FromEnvironment()
     {
-        var apiUrl = ReadEnvironmentVariable("GRAMPS_API_URL");
+        var apiUrl = ReadEnvironmentVariable("GRAMPS_API_URL")?.Trim();
         var username = ReadEnvironmentVariable("GRAMPS_USERNAME");
         var password = ReadEnvironmentVariable("GRAMPS_PASSWORD");
         var refreshToken = ReadEnvironmentVariable("GRAMPS_REFRESH_TOKEN");
-        var treeId = ReadEnvironmentVariable("GRAMPS_TREE_ID");
+        // Compared with database.id exactly, so a space pasted along with the ID would block every write.
+        var treeId = ReadEnvironmentVariable("GRAMPS_TREE_ID")?.Trim();
         var mediaResourcesEnabled = ParseBoolOrDefault(
             ReadEnvironmentVariable("GRAMPS_MEDIA_RESOURCES_ENABLED"),
             defaultValue: false);
@@ -100,6 +101,9 @@ public record GrampsConfig(
 
         if (string.IsNullOrWhiteSpace(apiUrl))
             errors.Add("GRAMPS_API_URL is not set or empty");
+        else if (!IsHttpUrl(apiUrl))
+            errors.Add("GRAMPS_API_URL must be a web address that starts with http:// or https://, " +
+                       "such as https://gramps.example.com");
         // A refresh token replaces the username and password entirely.
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
@@ -173,6 +177,14 @@ public record GrampsConfig(
             ? null
             : value;
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is an absolute http or https address. An address without its scheme,
+    /// such as <c>gramps.example.com</c> or <c>localhost:5000</c>, would fail only at the first request.
+    /// </summary>
+    private static bool IsHttpUrl(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>
     /// Splits a folder list on the platform's path-list separator (<c>:</c>, or <c>;</c> on Windows),
@@ -273,19 +285,24 @@ public record GrampsConfig(
 
     private static readonly string[] HomePrefixes = ["~", "${HOME}"];
 
+    /// <summary>
+    /// Reads the confirmation mode. <c>true</c> and <c>false</c> stand for when-supported and off: the settings
+    /// form of the Claude Desktop extension has a switch, since it cannot offer a list of values.
+    /// </summary>
     private static ConfirmationMode ParseConfirmationMode(string? value, List<string> errors)
     {
         switch (value?.Trim().ToLowerInvariant())
         {
             case null or "":
-            case "when-supported":
+            case "when-supported" or "true" or "1":
                 return ConfirmationMode.WhenSupported;
             case "required":
                 return ConfirmationMode.Required;
-            case "off":
+            case "off" or "false" or "0":
                 return ConfirmationMode.Off;
             default:
-                errors.Add("GRAMPS_CONFIRMATION must be when-supported, required or off");
+                errors.Add("GRAMPS_CONFIRMATION must be when-supported, required or off " +
+                           "(true and false are also accepted, for when-supported and off)");
                 return ConfirmationMode.WhenSupported;
         }
     }

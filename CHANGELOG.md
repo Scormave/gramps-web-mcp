@@ -6,6 +6,323 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-22
+
+### Added
+
+- `create_records` creates tags: `tags` takes records with a name,
+  color, priority and `key`, saved first, and the other records of
+  the call link them through `tagHandles` with `"#key"`. A tag name the
+  tree or the call already has, ignoring case, stops the call before
+  saving, and the error gives the existing tag's handle. A new tag no
+  record of the call links to is listed in the reply
+- `delete_records` lists the events, citations, notes and media that
+  only the deleted records linked to, such as the scan and
+  transcription note of a deleted citation or the events of a deleted
+  person. Gramps Web keeps them; the reply names them under
+  `Kept, but no record links to them now` with their handles and
+  Gramps IDs, so the agent can ask the user whether to delete them too
+- `get_records` shows the citations and notes of each name of a person
+  under that name, and the name hints of `create_records` and
+  `update_person` describe `citation_list` and `note_list`
+- A link to a media object cites sources and carries notes of its own,
+  such as the citation of the register entry a region of a page scan
+  shows ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)).
+  `mediaHandles` and `attachTo` take `citation_list` and `note_list`
+  next to `ref`, `region` and `attributes`, with handles or Gramps IDs
+  and, in `create_records`, `"#key"`; an unknown Gramps ID stops the
+  call before anything is saved. A link without the list keeps the
+  stored ones, `[]` removes them in `replace` mode, and `add` mode and
+  `attachTo` give a link already there those it lacks. `get_records`
+  lists them under the link as `Citations on link` and `Notes on link`.
+  Before, a media link object's two lists were ignored
+- A [migration guide from 2.x](GrampsWeb.Mcp/docs/MIGRATING_TO_3.md)
+  maps every renamed and removed tool and argument to its 3.0 call,
+  shows which saved `update_*` calls need `linkMode: "replace"`, and
+  lists the Gramps Web version check and the changed replies
+- Change cards: in clients that show
+  [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
+  cards, `create_records`, `delete_records`, `merge_records` and
+  `undo_change` show the change in a card in the chat and make it only
+  when the user presses Save, Delete, Merge or Undo there; Cancel
+  changes nothing. The card shows the new records with the records they
+  link to, the records to delete with the links that go, the record to
+  keep and the duplicate, or what an undo does to each record. In the
+  card of `create_records` the user may untick records and correct a
+  person's names, an event's description, a place's name, a note's
+  text, a source's title, a citation's page and a repository's name
+  before saving; unticking a record also unticks the records that
+  cannot be saved without it and those that are there only for it. The
+  card is a `ui://gramps/change-card/…` resource, left out of
+  `resources/list`. See
+  [Change cards](GrampsWeb.Mcp/docs/TOOL_CATALOG.md#change-cards)
+- `confirm_change` makes or drops the change a card shows. The card
+  calls it where the client lets cards call tools, and otherwise posts
+  a chat message with the change's token for the model to pass on. A
+  token works once and expires after 30 minutes; the server keeps up
+  to 50 changes waiting and forgets them when it restarts. A used
+  token changes nothing and returns the first reply again, with
+  `repeated`, for 24 hours: a client that shows the card again as it
+  first was, such as Open WebUI after a page reload, gets the saved
+  state on the next press instead of an unknown token. Where the
+  client does not pass the card's reply to the model, the chat message
+  after Save lists the new Gramps IDs. A delete,
+  merge or undo reads the records again first and is refused when they
+  changed while the card was open. `skip` and `edits` carry the choices
+  of the `create_records` card, and choices that do not fit are an
+  error that leaves the token working. The reply is that of the tool
+  that prepared the change, with structured content giving `status`
+  (`saved`, `deleted`, `partially_deleted`, `merged`, `undone`,
+  `refused`, `running`, `cancelled` or `gone`) and `message`. It is
+  published only to clients that show cards, and not with
+  `GRAMPS_CONFIRMATION=off`
+- A card's change can be made in another copy of the stdio server than
+  the one that prepared it: Claude Desktop runs one copy for the chat
+  and another for the cards. Each copy leaves a file, readable only by
+  the user, in its cache directory, naming the tool and arguments of
+  the change but not its token; the copy that gets the token prepares
+  the change again and makes it only when it comes out as the card
+  showed it, and refuses it when the records changed meanwhile. A
+  change is taken once among the copies. A card whose `confirm_change`
+  answers `gone` asks the model in the chat instead
+- The settings form of the Claude Desktop extension has a **Confirm
+  changes** switch, on by default, that turns the change cards and
+  dialogs off. For it, `GRAMPS_CONFIRMATION` also accepts `true` and
+  `false`, for `when-supported` and `off`
+
+### Changed
+
+- **Breaking:** Gramps Web 26.10.0 or newer (Gramps Web API 3.23 or
+  newer) is required. Before its first request the server reads the Gramps Web
+  API version; with an older server every tool call returns an error that
+  names both versions, `GET /health` reports unhealthy, and the startup
+  log says so once instead of retrying. Keep Gramps Web MCP 2.x until
+  Gramps Web can be updated. The startup log also shows the Gramps Web
+  API version
+- **Breaking:** `delete_object` is replaced by `delete_records`, which
+  deletes up to 50 records of any types in one call. `identifiers` takes
+  Gramps IDs or handles; `objectType` is needed only for handles and IDs
+  in a custom format, and then names the type of all of them. The
+  records are checked together, and nothing is deleted when one is
+  missing or, without `force`, when records outside the call link to
+  them; links between the records of one call need no `force`. With
+  `force`, Gramps Web removes the links from the other records and
+  deletes the citations of a deleted source and a family left without
+  father, mother and children, as with `delete_object`; the refusal and
+  the confirmation say so. A place that encloses places outside the
+  call is refused even with `force`, since Gramps Web would leave them
+  pointing at a missing place. Each record type is deleted in its own
+  transaction, which `undo_change` reverts. The reply has
+  `type: Transaction`, `records:` and lists the records deleted along
+  and those whose links were removed; `action: partially_deleted`
+  reports a later type that failed
+- **Breaking:** in clients that show change cards, `create_records`,
+  `delete_records`, `merge_records` and `undo_change` change nothing
+  when called: they check their arguments, reply with
+  `action: pending` and leave the change to the card. The model cannot
+  make it on its own, since the token is in the result's `_meta`, which
+  only the card reads. Dry runs, refusals and invalid arguments still
+  reply at once without a card. The card replaces the elicitation
+  dialog of the other three, and these clients no longer get
+  `anthropic/requiresUserInteraction` on them. Runs with no one to
+  press the button need `GRAMPS_CONFIRMATION=off`, which turns the
+  cards off and keeps the 2.x behaviour. Over stateless HTTP only
+  clients that declare their capabilities with every request, as MCP
+  protocol 2026-07-28 does, get cards
+- **Breaking:** `create_media` is renamed `upload_media`, with the same
+  arguments. It uploads the file in its own transaction, apart from
+  `create_records`, which takes no media; a `"#key"` in `mediaHandles`
+  points to `upload_media`
+- **Breaking:** `create_person`, `create_family`, `create_event`,
+  `create_place`, `create_source`, `create_citation`, `create_note`,
+  `create_repository` and `create_tag` are removed: `create_records`
+  creates every type of record, one or many in one call, with the same
+  fields, checks and duplicate check of new people. A person's
+  `familyHandles` and `parentFamilyHandles` are not set on creation:
+  pass the person in the family's `fatherHandle`, `motherHandle` or
+  `childRefs`, or add them to an existing family with `update_family`
+  and `linkMode: "add"`. The catalog now
+  has up to 27 tools, `confirm_change` included. The `add-person` and
+  `add-family` prompts and the `cite-fact` prompt use `create_records`
+- **Breaking:** tools renamed: `get_object` to `get_records`,
+  `list_objects` to `list_records`, `merge_objects` to `merge_records`
+  and `read_media` to `get_media_image`. Of these, `get_records` changes
+  its arguments, and `list_records` takes `query` in place of `gql`
+  (below). The server instructions, prompts and the hints in replies
+  name the new tools
+- **Breaking:** `get_records` reads up to 20 records of any types in one
+  call: `identifiers`, an array, replaces `identifier`, and `objectType`
+  is needed only for handles and IDs in a custom format, and then names
+  the type of all of them. The records come back in the order given,
+  separated by a line `---`; a repeated identifier is read once, and a
+  record the tree lacks gets its not-found message in its place while
+  the others are still read. `extended` applies to the people and
+  families among them and is refused when there are none
+- **Breaking:** `linkMode` on the `update_*` tools defaults to `add`
+  instead of `replace`. Without `linkMode`, a link list adds its links
+  to the stored ones instead of replacing them, and `[]` no longer
+  clears a list: pass `linkMode: "replace"` for that. An update whose
+  only arguments are empty link lists is refused unless `linkMode` is
+  `replace`, since it would change nothing
+- **Breaking:** `linkMode: "add"` updates a link that is already stored
+  with the fields the call sends for it: an event's role, a child's
+  `frel` and `mrel`, a repository's call number and media type, an
+  enclosing place's date. It adds the citations, notes and attributes
+  the link lacks and keeps the rest. Before, `add` left a stored link as
+  it was apart from its attributes, so changing one role or call number
+  took the whole list in `replace` mode. When a handle is linked more
+  than once, a link with a role updates the stored link with that role
+  first. A bare handle changes nothing on a stored link
+- **Breaking:** in `replace` mode a bare event or child handle keeps the
+  role or relations of its stored link; before, it reset them to
+  `Primary` (`Family` for a family's events) or `Birth`
+- **Breaking:** the argument that names the record a tool acts on is
+  renamed: `handle` to `identifier` in the ten `update_*` tools and
+  `get_media_image`, `handle1` and `handle2` to `person1` and `person2`
+  in `get_relations`, `keepHandle` and `duplicateHandle` to `keep` and
+  `duplicate` in `merge_records`, and `personHandle` to `person` in
+  `find_duplicates`. They take the same values. Link fields keep their
+  `…Handle` names. A call with a 2.x name is refused with an error that
+  names the new one, such as `handle (did you mean identifier?)`
+- **Breaking:** `update_repository` and the `repositories` of
+  `create_records` no longer take `address` and `url`; `addresses` and
+  `urls` take the same line. A plain line in `addresses` is stored as
+  the street and a bare link in `urls` as a Web Home link, as before;
+  `[]` removes them, where 2.x took an empty `address` or `url`
+- **Breaking:** `list_records` filters field values with `query`, a
+  GOQL expression that Gramps Web runs as its `MatchesQuery` rule, in
+  place of `gql`, since Gramps Web API 3.26 removed Gramps QL. GOQL is
+  Python-like: `primary_name.first_name == 'Anna'`,
+  `type.value == EventType.BIRTH`, `len(media_list) >= 1`. `query` and
+  `rules` can be passed together, and a record must match both. A call
+  with `gql` is refused with `gql (did you mean query?)`, an invalid
+  expression with Gramps Web's reason, and the migration guide has a
+  table from Gramps QL to GOQL. The citations of a source
+  (`sourceHandle`) and the checksum lookup of `upload_media` always
+  filter with `MatchesQuery`
+- **Breaking:** the objects in list arguments no longer lose fields
+  without a word
+  ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)). In
+  event, child, media, person, repository and place links, place
+  names, addresses, URLs, attributes and the `{ref}` objects of handle
+  lists, a field the object does not take, a value of the wrong kind,
+  a link without `ref` and a list entry that is neither a string nor an
+  object are refused before anything is saved, with an error that
+  names the entry and lists the fields it takes. Names and child links
+  already refused unknown fields. Before,
+  `{"ref": "O0001", "regoin": [10, 20, 60, 45]}` linked the whole image
+  and a number in `tagHandles` was skipped.
+  Field names match in any case and `_class` is accepted. Records read
+  from Gramps Web are not checked
+- `urls` takes a bare link such as `https://archive.example.org` as a
+  Web Home link, on people and repositories alike; before, its scheme
+  was read as the link type and the link was refused
+- Link fields take Gramps IDs as well as handles in `create_records`,
+  the `update_*` tools and `upload_media`: the `…Handles` lists,
+  `eventRefs`, `childRefs`, `personAssociations`, `enclosedBy`,
+  `fatherHandle`, `motherHandle`, `placeHandle`, `sourceHandle`, and the
+  citations and notes of names, attributes, addresses and links. Each
+  field links one type, so a value that is not shaped like a handle is
+  looked up among those records by its Gramps ID, whatever its format
+  or prefix, such as `I0001` or `S_ABC`, and kept if a record of that
+  type has it as its handle. A value that no such record has stops the
+  call before anything is saved, with an error that names the field and
+  the value, and the type the prefix belongs to when that is another
+  one, such as `noteHandles: there is no note I0012`. Tags have no
+  Gramps ID, so a tag field takes only tag handles.
+  `attachTo` of `upload_media` and `update_media` also takes such a
+  value as a handle when no record has it as its Gramps ID
+- `merge_records` no longer explains a bare HTTP 404 as a server older
+  than API 3.15; such a server is refused before the merge
+- The replies no longer carry text for servers older than API 3.23,
+  which are refused before the first request: `undo_change` no longer
+  offers `force` to restore deleted records on Gramps Web before 26.10,
+  `get_recent_changes` no longer explains a missing record history
+  (API 3.22), and the filter rules of `get_reference` always give the
+  kind of each value
+- `update_person` keeps the citations and notes of a person's names. A
+  new `primaryName` keeps those of the stored primary name, and an
+  alternate name with the type, given name and surnames of a stored
+  one keeps that one's, unless the name sends `citation_list` or
+  `note_list`; `[]` removes them. Before, the new name replaced the
+  stored one whole, and its citations and notes were lost
+- Names read the same everywhere, given name first and a patronymic or
+  matronymic before the surname: `Ivan Petrovich Petrov`, `Maria Garcia
+  Lopez`. The names Gramps Web formats, in `search` and `list_records`
+  rows, card headers, families, trees, timelines and the labels of
+  linked records, were in the tree's default format (`Petrov
+  Petrovich, Ivan` unless the tree is set up otherwise), and names
+  built from stored ones put a patronymic after the surname. Reads
+  that carry names now send `name_format`; `search` reads its people
+  and families again by handle, since `/api/search/` does not take it
+- `undo_change` names every record with its Gramps ID, in the card, the
+  confirmation dialog and the replies, so namesakes can be told apart;
+  before, only the records it restores had one
+- The confirmation dialogs of `merge_records` and `undo_change` name the
+  records right under the first line, and a forced undo counts the
+  conflicts it overrides in that line. Claude Code shows only the first
+  three lines of a dialog, which left out the duplicate of a merge and
+  every record of an undo
+- Accepting the confirmation dialog with its box left unticked returns
+  `action: not_confirmed` and says that the box was missing. It returned
+  `action: declined`, as if the user had said no. Nothing is changed in
+  either case
+- A `GRAMPS_API_URL` that does not start with `http://` or `https://`,
+  such as `gramps.example.com`, stops the server at startup with an
+  error that says so. Before, the server started and every tool call
+  failed, mostly without a reason
+
+### Fixed
+
+- The `format` of a note record in `create_records` was described as
+  Plain or Preformatted; it is Plain or Html
+- A Gramps ID in a link list was saved as if it were a handle, leaving a
+  link to a record that does not exist; an unknown ID in `fatherHandle`,
+  `motherHandle`, `placeHandle`, `sourceHandle` or `enclosedBy` was passed
+  on to Gramps Web unchanged
+- A handle in the citations or notes of a name, an attribute, an
+  address or a link, such as `childRefs[0].citation_list`, was saved
+  without checking that the citation or note exists, leaving a link to
+  nothing ([#33](https://github.com/Scormave/gramps-web-mcp/issues/33)).
+  It is now looked up, and one no record has stops the call before
+  anything is saved, with a hint to leave out a record that was
+  deleted. The record's own `citationHandles` and
+  `noteHandles` still take any handle, so `linkMode: "remove"` can take
+  away a link to a citation or note that is gone
+- A deleted family was shown by its Gramps ID alone: in what
+  `undo_change` restores, in the records Gramps Web deletes along with
+  `delete_records` and in a deleted family's history in
+  `get_recent_changes`. It is now named by its partners, from the people
+  restored or deleted with it, else as the tree has them
+- A family that lost its partners in a delete was shown as Unknown
+  partners, in the reply of `delete_records` and in the undo of that
+  delete. The reply now names it as it was before the delete, and
+  `undo_change` by the partners it gives back
+- A family with no relationship type set was shown as `Ivan Petrov
+  (Unknown)`, which read as an unknown partner. The type is now left
+  out when it is Unknown
+- After merging two children of the same parents, `merge_records`
+  advised merging two parent families, though the kept person had one
+- When Gramps Web answered a write with a server error, or did not answer
+  within 30 seconds, the error did not say that the change may have been
+  saved, so repeating the call could enter an event, a citation or a note
+  twice. It now says so and points to `get_recent_changes`, and
+  `delete_records` lists the records that are perhaps deleted apart from
+  those that are not
+- A space pasted before or after the tree ID in `GRAMPS_TREE_ID` blocked
+  every write as if it were another tree; it is now ignored, as it is
+  around `GRAMPS_API_URL`
+- The settings form of the Claude Desktop extension says that read-only
+  mode also blocks merges, undos and uploads, and that a blank write
+  interval means no pause
+
+### Security
+
+- The Docker image is built on a base image with libc6 2.39-0ubuntu8.13,
+  which fixes CVE-2026-136270 (HIGH, privilege escalation). The weekly
+  image scan found it in the 2.12.1 image, which has no setuid programs
+  for it to use and does not run as root; `latest` was already rebuilt
+
 ## [2.12.1] - 2026-12-10
 
 ### Fixed
@@ -1644,7 +1961,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...v3.0.0
 [2.12.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...v2.12.0
 [2.11.6]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.5...v2.11.6

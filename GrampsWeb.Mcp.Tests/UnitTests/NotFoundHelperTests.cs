@@ -11,7 +11,7 @@ public class NotFoundHelperTests
     {
         Assert.Equal(
             "Person not found: I0044\n\nHint: No person has Gramps ID I0044. " +
-            "Find the person with search, or browse list_objects(objectType: \"people\").",
+            "Find the person with search, or browse list_records(objectType: \"people\").",
             NotFoundHelper.NotFoundMessage("Person", "I0044"));
     }
 
@@ -20,7 +20,7 @@ public class NotFoundHelperTests
     {
         Assert.Equal(
             "Person not found: F0001\n\nHint: F0001 has the family prefix F; person IDs start with I. " +
-            "To read the family with this ID, call get_object(identifier: \"F0001\").",
+            "To read the family with this ID, call get_records(identifiers: [\"F0001\"]).",
             NotFoundHelper.NotFoundMessage("Person", "F0001"));
     }
 
@@ -43,12 +43,11 @@ public class NotFoundHelperTests
     [InlineData("Repository", 'R', "repositories")]
     [InlineData("Note", 'N', "notes")]
     [InlineData("Media", 'O', "media")]
-    [InlineData("Tag", 'T', "tags")]
     public void NotFoundMessage_Uses_The_Prefixes_The_Resolver_Resolves(string objectType, char prefix, string collection)
     {
         Assert.Equal(collection, HandleResolver.PrefixToObjectType(prefix));
         Assert.EndsWith(
-            $"list_objects(objectType: \"{collection}\").",
+            $"list_records(objectType: \"{collection}\").",
             NotFoundHelper.NotFoundMessage(objectType, $"{prefix}0001"));
     }
 
@@ -57,7 +56,7 @@ public class NotFoundHelperTests
     {
         Assert.Equal(
             "Source not found: S_ABC\n\nHint: No source has the Gramps ID or handle S_ABC. " +
-            "Find the source with search, or browse list_objects(objectType: \"sources\").",
+            "Find the source with search, or browse list_records(objectType: \"sources\").",
             NotFoundHelper.NotFoundMessage("Source", "S_ABC"));
     }
 
@@ -67,7 +66,7 @@ public class NotFoundHelperTests
         Assert.Equal(
             "Person not found: 0044\n\nHint: No person has the Gramps ID or handle 0044. " +
             "Gramps IDs in the default format start with the type letter, such as I0001. " +
-            "Find the person with search, or browse list_objects(objectType: \"people\").",
+            "Find the person with search, or browse list_records(objectType: \"people\").",
             NotFoundHelper.NotFoundMessage("Person", "0044"));
     }
 
@@ -78,7 +77,7 @@ public class NotFoundHelperTests
     {
         Assert.Equal(
             $"Tag not found: {identifier}\n\nHint: Tags have no Gramps ID; " +
-            "find the tag's handle with list_objects(objectType: \"tags\").",
+            "find the tag's handle with list_records(objectType: \"tags\").",
             NotFoundHelper.NotFoundMessage("Tag", identifier));
     }
 

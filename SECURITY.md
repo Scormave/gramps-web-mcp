@@ -63,7 +63,7 @@ limited to 50 MiB (or `GRAMPS_MEDIA_MAX_BYTES` if larger) and 100 megapixels.
 
 Media files can contain sensitive photos, scans, and documents. The server
 blocks bytes for Gramps media records marked private unless
-`GRAMPS_MEDIA_ALLOW_PRIVATE=true`; metadata access through `get_object` with
+`GRAMPS_MEDIA_ALLOW_PRIVATE=true`; metadata access through `get_records` with
 `objectType: "media"` remains
 available. End-to-end exposure also depends on the MCP client and model that
 receive the typed tool content (image, audio, or embedded resource) or binary
@@ -74,8 +74,8 @@ resource content.
 Uploading is off unless media file access is enabled
 (`GRAMPS_MEDIA_RESOURCES_ENABLED=true`) and `GRAMPS_MEDIA_UPLOAD_DIRS` lists at
 least one folder or `GRAMPS_MEDIA_UPLOAD_HOSTS` at least one host; until then,
-and in read-only mode, `create_media` is hidden from `tools/list`.
-`create_media` and `update_media` read files only from those folders and their
+and in read-only mode, `upload_media` is hidden from `tools/list`.
+`upload_media` and `update_media` read files only from those folders and their
 subfolders: symbolic links are resolved before the check, so a link cannot lead
 outside, and `..` cannot climb out. The type is judged from the file's first
 bytes, and only JPEG, PNG, GIF, WebP, TIFF, BMP and PDF files are uploaded.

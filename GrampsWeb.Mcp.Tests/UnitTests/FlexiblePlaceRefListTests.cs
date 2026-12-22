@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GrampsWeb.Mcp.Exceptions;
 using GrampsWeb.Mcp.Input;
 using Xunit;
 
@@ -81,5 +82,27 @@ public class FlexiblePlaceRefListTests
         Assert.Single(v!.Items);
         Assert.Equal(7, v.Items[0].Date!.Modifier);
         Assert.Equal(1991, v.Items[0].Date!.Year);
+    }
+
+    [Theory]
+    [InlineData("""[{"ref":"p1","from":"1900"}]""", "Unknown field \"from\" in place reference 1. Accepted fields: ref (handle) and date.")]
+    [InlineData("""[{"date":"1900"}]""", "Place reference 1 has no \"ref\".")]
+    [InlineData("""["p1", 1]""", "Place reference 2 must be a string or an object, not a number.")]
+    [InlineData("""[{"ref":"p1","date":false}]""", "Field \"date\" in place reference 1 must be a date such as")]
+    public void A_Reference_It_Would_Read_Only_In_Part_Is_Refused(string json, string message)
+    {
+        var ex = Assert.Throws<JsonInputException>(() => Deserialize(json));
+        Assert.StartsWith(message, ex.Message);
+        ex = Assert.Throws<JsonInputException>(() => Deserialize(JsonSerializer.Serialize(json)));
+        Assert.StartsWith(message, ex.Message);
+    }
+
+    [Fact]
+    public void Known_Fields_In_Any_Case_And_The_Class_Are_Accepted()
+    {
+        var v = Deserialize("""[{"_class":"PlaceRef","Handle":"p1","DATE":1900}]""")!;
+
+        Assert.Equal("p1", v.Items[0].Ref);
+        Assert.NotNull(v.Items[0].Date);
     }
 }

@@ -1,8 +1,9 @@
 namespace GrampsWeb.Mcp.Config;
 
 /// <summary>
-/// When delete_object, merge_objects and undo_change ask the user to confirm through MCP elicitation
-/// before changing the tree. Set with <c>GRAMPS_CONFIRMATION</c>.
+/// When delete_records, merge_records and undo_change ask the user to confirm through MCP elicitation
+/// before changing the tree, and whether create_records shows its records in an MCP Apps card to save
+/// or cancel (any value but <see cref="Off"/>). Set with <c>GRAMPS_CONFIRMATION</c>.
 /// </summary>
 public enum ConfirmationMode
 {

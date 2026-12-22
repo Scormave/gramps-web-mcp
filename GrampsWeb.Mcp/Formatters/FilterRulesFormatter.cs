@@ -6,7 +6,7 @@ namespace GrampsWeb.Mcp.Formatters;
 
 /// <summary>
 /// Text of the Gramps filter rules that Gramps Web offers (<c>/api/filters/</c>), for the rules argument of
-/// list_objects. Gramps Web API 3.23 describes each value of a rule; older versions give only the labels.
+/// list_records, with the kind of each value of a rule.
 /// </summary>
 internal static class FilterRulesFormatter
 {
@@ -19,7 +19,7 @@ internal static class FilterRulesFormatter
         sb.AppendLine("FILTER RULES");
         sb.AppendLine(new string('=', SeparatorWidth));
         sb.AppendLine();
-        sb.AppendLine("list_objects selects records with Gramps filter rules in its rules argument:");
+        sb.AppendLine("list_records selects records with Gramps filter rules in its rules argument:");
         sb.AppendLine("  {\"function\": \"and\", \"invert\": false, \"rules\": [{\"name\": \"IsAncestorOf\", \"values\": [\"I0001\", true]}]}");
         sb.AppendLine("function is and (the default), or, or one (exactly one item matches); invert: true keeps the records that do not match.");
         sb.AppendLine("A rule takes one value per label, in order; regex: true makes its text values regular expressions.");
@@ -28,6 +28,9 @@ internal static class FilterRulesFormatter
         sb.AppendLine("from citations Source, from sources Repository. People with a Residence event:");
         sb.AppendLine("  {\"rules\": [{\"namespace\": \"Event\", \"rules\": [{\"name\": \"HasType\", \"values\": [\"Residence\"]}]}]}");
         sb.AppendLine("A saved filter of the tree is the rule MatchesFilter with the filter's name.");
+        sb.AppendLine("To filter by field values, pass a GOQL expression in the query argument instead, such as");
+        sb.AppendLine("  primary_name.first_name == 'Anna' and len(media_list) >= 1");
+        sb.AppendLine("A record must match query and rules together.");
         sb.AppendLine();
         sb.AppendLine("Rules by type (get_reference topic filter-rules with the type as section lists them and their values):");
         foreach (var objectType in FilterRules.Namespaces.Keys)
@@ -51,13 +54,8 @@ internal static class FilterRulesFormatter
         sb.AppendLine($"FILTER RULES: {objectType} ({rules.Count})");
         sb.AppendLine(new string('=', SeparatorWidth));
         sb.AppendLine();
-        sb.AppendLine(rules.Any(rule => rule.TryGetProperty("types", out _))
-            ? "Values follow the labels, one per label, in order; a label without a kind takes text. " +
-              "Type names (event type and others) as get_reference topic types lists them."
-            : "Values follow the labels, one per label, in order. This Gramps Web version does not describe them: " +
-              "ID labels take a Gramps ID such as I0001, Inclusive and Case sensitive take true or false, Number of … labels " +
-              "take a number, Number must be is less than, equal to or greater than, Confidence level is 0 (very low) to " +
-              "4 (very high), Date takes a date and Filter name a saved filter name; the others take text.");
+        sb.AppendLine("Values follow the labels, one per label, in order; a label without a kind takes text. " +
+                      "Type names (event type and others) as get_reference topic types lists them.");
 
         foreach (var category in rules
                      .GroupBy(Text("category"))
@@ -128,7 +126,7 @@ internal static class FilterRulesFormatter
         }).ToList();
     }
 
-    /// <summary>The kind of value a Gramps Web 3.23 type describes; null for plain text.</summary>
+    /// <summary>The kind of value a rule's type describes; null for plain text.</summary>
     private static string? DescribeKind(JsonElement type)
     {
         var kind = Text("type")(type);

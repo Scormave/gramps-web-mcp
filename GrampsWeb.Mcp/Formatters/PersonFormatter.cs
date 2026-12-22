@@ -69,17 +69,22 @@ public static class PersonFormatter
             ("families", person.FamilyList),
             ("events", person.EventRefList?.Select(er => er.Ref!)),
             ("media", GrampsMediaRef.ToHandleStrings(person.MediaList)),
+            ("citations", GrampsMediaRef.CitationHandles(person.MediaList)),
+            ("notes", GrampsMediaRef.NoteHandles(person.MediaList)),
             ("notes", person.NoteList),
             ("citations", person.CitationList),
             ("people", person.PersonRefList?.Select(pr => pr.Ref!)),
+            ("citations", AllNames(person).SelectMany(n => n.CitationList ?? [])),
+            ("notes", AllNames(person).SelectMany(n => n.NoteList ?? [])),
             ("citations", person.EventRefList?.SelectMany(er => er.CitationList ?? [])),
             ("notes", person.EventRefList?.SelectMany(er => er.NoteList ?? [])),
         ]);
         var nameTypeLabelsTask = GrampsDefaultTypeLabels.LoadNameTypeLabelsAsync(client);
         var nameOriginTypeLabelsTask = GrampsDefaultTypeLabels.LoadNameOriginTypeLabelsAsync(client);
-        await Task.WhenAll(nameTypeLabelsTask, nameOriginTypeLabelsTask).ConfigureAwait(false);
+        await Task.WhenAll(nameTypeLabelsTask, nameOriginTypeLabelsTask, labelsTask).ConfigureAwait(false);
         var nameTypeLabels = await nameTypeLabelsTask.ConfigureAwait(false);
         var nameOriginTypeLabels = await nameOriginTypeLabelsTask.ConfigureAwait(false);
+        var labels = await labelsTask.ConfigureAwait(false);
 
         var sb = new StringBuilder();
         var name = person.PrimaryName;
@@ -93,12 +98,11 @@ public static class PersonFormatter
         {
             var nameTypeLabel = GrampsDefaultTypeLabels.ResolveStored(name.Type, nameTypeLabels);
             sb.AppendLine($"Primary name [{nameTypeLabel}]: {displayName}");
-            sb.AppendLine(GrampsValueFormatter.FormatNameDetailed(name, originTypeLabels: nameOriginTypeLabels));
+            sb.AppendLine(GrampsValueFormatter.FormatNameDetailed(name, originTypeLabels: nameOriginTypeLabels, labels: labels));
         }
 
         await AppendBirthDeathHeaderLinesAsync(sb, person, client, preloadedExtendedEvents: null).ConfigureAwait(false);
 
-        var labels = await labelsTask.ConfigureAwait(false);
         HandleListFormatter.AppendHandleBulletSection(sb, "Tags", person.TagList, labels);
         AppendPersonRelationshipsHandleSections(sb, person, labels);
 
@@ -127,7 +131,7 @@ public static class PersonFormatter
             {
                 var typeLabel = GrampsDefaultTypeLabels.ResolveStored(n.Type, nameTypeLabels);
                 sb.AppendLine($"  • [{typeLabel}] {GrampsValueFormatter.FormatName(n)}");
-                sb.AppendLine(GrampsValueFormatter.FormatNameDetailed(n, originTypeLabels: nameOriginTypeLabels));
+                sb.AppendLine(GrampsValueFormatter.FormatNameDetailed(n, originTypeLabels: nameOriginTypeLabels, labels: labels));
             }
         }
 
@@ -144,8 +148,8 @@ public static class PersonFormatter
     }
 
     /// <summary>
-    /// The name in the tree's display format from <see cref="GrampsPerson.Profile"/>, as lists and search show
-    /// it (<c>Ivanov, Pyotr</c>); <paramref name="fallback"/> when the person was read without a profile.
+    /// The name from <see cref="GrampsPerson.Profile"/>, as lists and search show it (<c>Pyotr Ivanov</c>);
+    /// <paramref name="fallback"/> when the person was read without a profile.
     /// </summary>
     private static string HeaderName(GrampsPerson person, string fallback) =>
         string.IsNullOrWhiteSpace(person.Profile?.NameDisplay) ? fallback : person.Profile.NameDisplay.Trim();
@@ -388,7 +392,7 @@ public static class PersonFormatter
         return sb.ToString();
     }
 
-    /// <summary>"Ivanov, Pyotr, b. 1950 in Tver [I0002]" from the profile, or from the person's events without one.</summary>
+    /// <summary>"Pyotr Ivanov, b. 1950 in Tver [I0002]" from the profile, or from the person's events without one.</summary>
     private static async Task<string> FormatTreePersonAsync(GrampsPerson person, GrampsApiClient client) =>
         person.Profile is { } profile
             ? FormatProfileSummary(profile, person.GrampsId)
@@ -589,6 +593,9 @@ public static class PersonFormatter
         AttributeListFormatter.AppendSection(sb, list);
 
     /// <param name="labels">Names of the related people by handle; others are shown as "related person".</param>
+    private static IEnumerable<GrampsName> AllNames(GrampsPerson person) =>
+        (person.PrimaryName is { } primary ? [primary] : Enumerable.Empty<GrampsName>()).Concat(person.AlternateNames ?? []);
+
     private static void AppendPersonAssociationsSection(
         StringBuilder sb, GrampsPersonRef[]? list, IReadOnlyDictionary<string, string>? labels = null)
     {
@@ -714,7 +721,7 @@ public static class PersonFormatter
     private static string FormatFamilyMember(GrampsPersonProfile? profile, string? handle) =>
         string.IsNullOrWhiteSpace(handle) ? "—" : FormatRelationPerson(profile, handle);
 
-    /// <summary>"Petrov, Ivan (I0001)" for the relationship sentence.</summary>
+    /// <summary>"Ivan Petrov (I0001)" for the relationship sentence.</summary>
     private static string ShortRelationName(GrampsPersonProfile? person, string handle)
     {
         var id = person?.GrampsId?.Trim();
@@ -734,14 +741,14 @@ public static class PersonFormatter
         return string.IsNullOrWhiteSpace(person?.GrampsId) ? null : person.GrampsId.Trim();
     }
 
-    /// <summary>"Petrov, Ivan (I0012) [handle: h], b. 1880 in Dublin, d. 1950".</summary>
+    /// <summary>"Ivan Petrov (I0012) [handle: h], b. 1880 in Dublin, d. 1950".</summary>
     internal static string FormatProfilePerson(GrampsPersonProfile person, string handle)
     {
         var id = string.IsNullOrWhiteSpace(person.GrampsId) ? "" : $" ({person.GrampsId.Trim()})";
         return string.Join(", ", [$"{person.NameDisplay!.Trim()}{id} [handle: {handle.Trim()}]", .. FormatProfileVitals(person)]);
     }
 
-    /// <summary>"Petrov, Ivan, b. 1880 in Dublin, d. 1950 [I0012]", the <see cref="FormatPersonSummary"/> layout.</summary>
+    /// <summary>"Ivan Petrov, b. 1880 in Dublin, d. 1950 [I0012]", the <see cref="FormatPersonSummary"/> layout.</summary>
     internal static string FormatProfileSummary(GrampsPersonProfile person, string? grampsId)
     {
         var name = string.IsNullOrWhiteSpace(person.NameDisplay) ? "Unknown" : person.NameDisplay.Trim();

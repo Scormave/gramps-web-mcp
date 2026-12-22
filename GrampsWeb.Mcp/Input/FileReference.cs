@@ -11,7 +11,7 @@ namespace GrampsWeb.Mcp.Input;
 /// </summary>
 public sealed class FileReference
 {
-    /// <summary>The argument name create_media and update_media take a file reference in.</summary>
+    /// <summary>The argument name upload_media and update_media take a file reference in.</summary>
     public const string ArgumentName = "file";
 
     /// <summary>Tool metadata naming the file arguments, for <c>McpMeta.JsonValue</c>.</summary>

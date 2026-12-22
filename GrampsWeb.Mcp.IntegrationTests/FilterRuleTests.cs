@@ -5,7 +5,7 @@ using Xunit;
 
 namespace GrampsWeb.Mcp.IntegrationTests;
 
-/// <summary>The rules argument of list_objects and the filter-rules reference, against Gramps Web's own filters.</summary>
+/// <summary>The rules argument of list_records and the filter-rules reference, against Gramps Web's own filters.</summary>
 [Collection(GrampsWebCollection.Name)]
 public sealed class FilterRuleTests(GrampsWebFixture gramps)
 {
@@ -28,15 +28,15 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     {
         var first = TestNames.Surname();
         Task<CreatedRecord> Person(string gender) =>
-            Session.CreateAsync("create_person", new { primaryName = new { first, surname = TestNames.Surname() }, gender });
+            Session.CreateAsync("people", new { primaryName = new { first, surname = TestNames.Surname() }, gender });
 
         var father = await Person("male");
         var son = await Person("male");
         var loner = await Person("female");
         var otherFather = await Person("male");
         var otherSon = await Person("male");
-        await Session.CreateAsync("create_family", new { fatherHandle = father.Handle, childRefs = new[] { son.Handle } });
-        await Session.CreateAsync("create_family", new { fatherHandle = otherFather.Handle, childRefs = new[] { otherSon.Handle } });
+        await Session.CreateAsync("families", new { fatherHandle = father.Handle, childRefs = new[] { son.Handle } });
+        await Session.CreateAsync("families", new { fatherHandle = otherFather.Handle, childRefs = new[] { otherSon.Handle } });
         return new Kin(first, father, son, loner, otherFather, otherSon);
     }
 
@@ -45,7 +45,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     {
         var kin = await CreateKinAsync();
 
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
             rules = new { rules = new object[] { new { name = "Disconnected" }, kin.NamedAlike } }
@@ -60,7 +60,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     {
         var kin = await CreateKinAsync();
 
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
             rules = new
@@ -87,7 +87,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
         var kin = await CreateKinAsync();
 
         // The array of rules alone is an "and" filter.
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
             rules = new[] { new { name = "IsAncestorOf", values = new object[] { kin.Son.GrampsId, inclusive } }, kin.NamedAlike }
@@ -102,20 +102,20 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     public async Task Rules_MatchPeopleThroughTheirEvents()
     {
         var first = TestNames.Surname();
-        var residence = await Session.CreateAsync("create_event", new { eventType = "Residence", date = "1897" });
-        var birth = await Session.CreateAsync("create_event", new { eventType = "Birth", date = "1870" });
-        var resident = await Session.CreateAsync("create_person", new
+        var residence = await Session.CreateAsync("events", new { eventType = "Residence", date = "1897" });
+        var birth = await Session.CreateAsync("events", new { eventType = "Birth", date = "1870" });
+        var resident = await Session.CreateAsync("people", new
         {
             primaryName = new { first, surname = TestNames.Surname() },
             eventRefs = new[] { $"{residence.Handle}::Primary" }
         });
-        await Session.CreateAsync("create_person", new
+        await Session.CreateAsync("people", new
         {
             primaryName = new { first, surname = TestNames.Surname() },
             eventRefs = new[] { $"{birth.Handle}::Primary" }
         });
 
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
             rules = new
@@ -140,7 +140,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
         await SaveFilterAsync("people", new { name = filterName, comment = "Integration test", rules = new[] { new { name = "IsFemale" } } });
 
         // A JSON string works as well as JSON, for clients that send arguments as text.
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
             rules = JsonSerializer.Serialize(new[] { new { name = "MatchesFilter", values = new[] { filterName } }, kin.NamedAlike })
@@ -155,7 +155,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     [IntegrationFact]
     public async Task Rules_NamingAMissingTagSayWhyNothingMatched()
     {
-        var listed = await Session.CallAsync("list_objects", new
+        var listed = await Session.CallAsync("list_records", new
         {
             objectType = "people",
             rules = new[] { new { name = "HasTag", values = new[] { TestNames.Unique("tag") } } }
@@ -167,7 +167,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     [IntegrationFact]
     public async Task Rules_UnknownRuleIsNamedWithTheClosestOne()
     {
-        var error = await Session.CallErrorAsync("list_objects", new
+        var error = await Session.CallErrorAsync("list_records", new
         {
             objectType = "people",
             rules = new[] { new { name = "IsRelatedwith", values = new[] { "I0001" } } }
@@ -181,7 +181,7 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
     public async Task Rules_RuleThatCannotRunKeepsTheServersReason()
     {
         // MatchesFilter needs the filter's name; without it Gramps fails while evaluating the rule.
-        var error = await Session.CallErrorAsync("list_objects", new
+        var error = await Session.CallErrorAsync("list_records", new
         {
             objectType = "people",
             rules = new[] { new { name = "MatchesFilter" } }
@@ -190,10 +190,9 @@ public sealed class FilterRuleTests(GrampsWebFixture gramps)
         Assert.Contains("Gramps Web could not apply the rules: Rule MatchesFilter could not be evaluated", error);
     }
 
-    // Gramps Web API 3.22 names the labels only, 3.23 adds the kind of each value ("ID: person ID").
     [IntegrationTheory]
     [InlineData(null, "- people: ")]
-    [InlineData("people", "- IsRelatedWith (ID")]
+    [InlineData("people", "- IsRelatedWith (ID: person ID")]
     [InlineData("people", "- Disconnected — ")]
     [InlineData("events", "- HasType (Event type")]
     public async Task Reference_FilterRulesListTheRulesOfGrampsWeb(string? section, string expected)

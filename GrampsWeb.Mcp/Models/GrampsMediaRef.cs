@@ -44,4 +44,12 @@ public sealed class GrampsMediaRef
             .ToArray();
         return hs.Length == 0 ? null : hs;
     }
+
+    /// <summary>The citations of the links in <paramref name="list"/>, for naming them on a record's card.</summary>
+    public static IEnumerable<string> CitationHandles(GrampsMediaRef[]? list) =>
+        list?.SelectMany(link => link.CitationList ?? []) ?? [];
+
+    /// <summary>The notes of the links in <paramref name="list"/>, for naming them on a record's card.</summary>
+    public static IEnumerable<string> NoteHandles(GrampsMediaRef[]? list) =>
+        list?.SelectMany(link => link.NoteList ?? []) ?? [];
 }

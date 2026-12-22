@@ -150,4 +150,17 @@ public class FlexibleChildRefListTests
         Assert.Equal("""{"ref":"h2","citation_list":[],"note_list":["n2"]}""", JsonSerializer.Serialize(v.Items[1]));
         Assert.Equal("""{"ref":"h3","frel":"Birth","mrel":"Birth"}""", JsonSerializer.Serialize(v.Items[2]));
     }
+
+    [Theory]
+    [InlineData("""[{"frel":"Birth"}]""", "Child reference 1 has no \"ref\".")]
+    [InlineData("""["h0", 5]""", "Child reference 2 must be a string or an object, not a number.")]
+    [InlineData("""[{"ref":"h1","frel":{"string":"Adopted"}}]""", "Field \"frel\" in child reference 1 must be a string, not an object.")]
+    [InlineData("""[{"ref":"h1","citation_list":"c1"}]""", "Field \"citation_list\" in child reference 1 must be a JSON array")]
+    public void A_Child_Reference_It_Would_Read_Only_In_Part_Is_Refused(string json, string message)
+    {
+        var ex = Assert.Throws<JsonInputException>(() => Deserialize(json));
+        Assert.StartsWith(message, ex.Message);
+        ex = Assert.Throws<JsonInputException>(() => Deserialize(JsonSerializer.Serialize(json)));
+        Assert.StartsWith(message, ex.Message);
+    }
 }

@@ -33,7 +33,7 @@ public class MediaReadCancellationTests
         {
             ("resource", "file") => GrampsResources.GetMediaFile(Handle, client, config, token),
             ("resource", "thumbnail") => GrampsResources.GetMediaThumbnail(Handle, 64, client, config, token),
-            _ => MediaTools.ReadMedia(Handle, mode, client: client, config: config, cancellationToken: token)
+            _ => MediaTools.GetMediaImage(Handle, mode, client: client, config: config, cancellationToken: token)
         });
 
     [Fact]
