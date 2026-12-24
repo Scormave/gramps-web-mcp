@@ -100,7 +100,7 @@ internal static class McpToolProfileExtensions
             (request, cancellationToken) => FilterAvailableToolsAsync(next, request, cancellationToken, config)));
 
         // The change card: read by MCP Apps hosts, left out of resources/list, which is for the assistant.
-        builder.WithResources([ChangeCard()]);
+        builder.WithResources([ChangeCard(config.CardLanguage)]);
         builder.WithRequestFilters(filters => filters.AddListResourcesFilter(next =>
             async (request, cancellationToken) =>
             {
@@ -125,7 +125,7 @@ internal static class McpToolProfileExtensions
                            && (config.MediaUploadEnabled || !IsMediaUploadTool(tool))
                            && (cards || tool.Name != McpApps.ConfirmTool))
             .Select(tool => WithAvailableUploadSources(tool, config))
-            .Select(tool => cards ? McpApps.WithCard(tool, RequiresUserInteractionMeta) : tool)
+            .Select(tool => cards ? McpApps.WithCard(tool, RequiresUserInteractionMeta, config.CardLanguage) : tool)
             .ToList();
         return result;
     }
@@ -133,23 +133,27 @@ internal static class McpToolProfileExtensions
     internal static bool IsAppResource(string? uri) =>
         uri?.StartsWith("ui://", StringComparison.OrdinalIgnoreCase) == true;
 
-    internal static McpServerResource ChangeCard() => McpServerResource.Create(
-        () => new TextResourceContents
-        {
-            Uri = McpApps.ChangeCardUri,
-            MimeType = McpApps.MimeType,
-            Text = McpApps.ChangeCardHtml
-        },
-        new McpServerResourceCreateOptions
-        {
-            Name = "change_card",
-            Title = "Change Card",
-            Description = "The card MCP Apps hosts show for create_records, delete_records, merge_records and " +
-                          "undo_change, where the user confirms or cancels the change; for create_records the " +
-                          "user may also untick records and correct names and texts first.",
-            UriTemplate = McpApps.ChangeCardUri,
-            MimeType = McpApps.MimeType
-        });
+    internal static McpServerResource ChangeCard(string? language)
+    {
+        var card = McpApps.ChangeCard(language);
+        return McpServerResource.Create(
+            () => new TextResourceContents
+            {
+                Uri = card.Uri,
+                MimeType = McpApps.MimeType,
+                Text = card.Html
+            },
+            new McpServerResourceCreateOptions
+            {
+                Name = "change_card",
+                Title = "Change Card",
+                Description = "The card MCP Apps hosts show for create_records, delete_records, merge_records and " +
+                              "undo_change, where the user confirms or cancels the change; for create_records the " +
+                              "user may also untick records and correct names and texts first.",
+                UriTemplate = card.Uri,
+                MimeType = McpApps.MimeType
+            });
+    }
 
     /// <summary>
     /// upload_media and update_media with only the upload sources the configuration allows: file and its

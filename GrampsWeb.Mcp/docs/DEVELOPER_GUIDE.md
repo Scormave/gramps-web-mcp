@@ -236,6 +236,32 @@ When you want agents to pass data in free-form text as well as structured JSON:
 
 ---
 
+## Change card texts
+
+The texts of the [change card](ARCHITECTURE.md#change-cards) are in
+`Resources/CardLanguages`, one JSON file per language, named by its language
+code. `en.json` is the original; a correction to a translation is an edit of
+its file alone.
+
+- `{n}`, `{title}` and the other placeholders stay as they are, as do
+  `confirm_change`, `token:` and `GRAMPS_CONFIRMATION=off`, which the assistant
+  acts on. A text that starts or ends with a space joins another one.
+- A text with a number may have one form per plural category of the language,
+  such as `one`, `few`, `many` and `other`, or a single text for all.
+- Take the names of records and fields from the translation of Gramps, so the
+  card and Gramps Web agree.
+- The two buttons of a card need different labels, and the texts that name a
+  button use its label.
+
+To add a language, copy `en.json` to `<code>.json` and translate it. Its
+`names` are not shown: they are what `GRAMPS_CARD_LANGUAGE` accepts besides the
+code, the English name first, then the language's own, also without accents.
+The build embeds the file, and both the card and the setting then know the
+language. Add its plural categories to `CardLanguagesTests`, which checks all
+of the above, and the language to the lists that test names.
+
+---
+
 ## Multi-step workflows
 
 There are no composite tools. Each write tool changes one record, so a failed
@@ -661,6 +687,7 @@ dotnet run --project GrampsWeb.Mcp/GrampsWeb.Mcp.csproj
 | Add/modify an MCP resource | `Resources/GrampsResources.cs` |
 | Decide whether a client gets change cards; card tool metadata | `Tools/McpApps.cs` |
 | Change the change card's look or buttons | `Resources/ChangeCard.html` |
+| Change the change card's texts or add a language | `Resources/CardLanguages/*.json` ([how](#change-card-texts)) |
 | Store and confirm changes waiting in a card (`confirm_change`) | `Tools/ChangeCardTools.cs` |
 | Share waiting changes with other copies of a stdio server | `Tools/PendingChangeShare.cs` |
 | Describe the records a change card shows | `Tools/RecordCard.cs` |

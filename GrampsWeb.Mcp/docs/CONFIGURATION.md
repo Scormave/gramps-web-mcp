@@ -105,12 +105,22 @@ at once.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `GRAMPS_CONFIRMATION` | `when-supported` shows change cards to clients that show MCP Apps cards, asks clients that support elicitation, and runs as before in the others; `required` does the same but refuses deletes, merges and undos in clients that can neither show a card nor show the dialog; `off` shows no card and never asks, so `create_records` saves at once and the other three change the tree without a dialog | `when-supported` |
+| `GRAMPS_CARD_LANGUAGE` | Language of the change cards: `auto` for the language of the app that shows the card, or `en`, `de`, `es`, `fr`, `pt-BR` or `ru` | `auto` |
 | `GRAMPS_REQUIRE_USER_INTERACTION` | `true` publishes `delete_records`, `merge_records` and `undo_change` with the `anthropic/requiresUserInteraction` tool metadata, so clients that honour it ask their own permission on every call; `false` leaves the metadata out, and the client's permission settings decide. Clients that show change cards never get it, since the user confirms in the card | `true` |
 
 - `GRAMPS_CONFIRMATION` also accepts `true` or `1` for `when-supported` and
   `false` or `0` for `off`. The Claude Desktop extension passes these from
   its **Confirm changes** switch, which is on by default. Any other value
   stops the server at startup with a configuration error.
+- With `GRAMPS_CARD_LANGUAGE=auto` a card takes the language its app names,
+  or else the browser's, and is in English when it lacks that language. Set
+  the variable when the app runs in another language than you want the cards
+  in. The language chosen in Gramps Web cannot be used: Gramps Web keeps it in
+  the browser only. The language's name works too, in English or in the
+  language itself, such as `German` or `Deutsch`, and a regional code such as
+  `de-AT` or `pt` picks the variant the card has. A language the card lacks
+  stops the server at startup with a configuration error. Record titles, dates
+  and event types, and the server's replies, are not translated.
 - Stateless Streamable HTTP (`MCP_STATELESS=true`, the default) cannot send
   requests to the client, so it never asks, not even clients that declare
   elicitation: `when-supported` makes the change as in clients without

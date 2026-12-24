@@ -411,6 +411,34 @@ public class GrampsConfigTests
     }
 
     [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("${user_config.gramps_card_language}", null)]
+    [InlineData(" Auto ", null)]
+    [InlineData("ru", "ru")]
+    [InlineData("de-AT", "de")]
+    [InlineData("pt_br", "pt-BR")]
+    [InlineData("Russian", "ru")]
+    [InlineData("русский", "ru")]
+    public void FromEnvironment_Reads_Card_Language(string? value, string? expected)
+    {
+        var config = LoadConfig(readOnlyEnv: null, cardLanguage: value);
+
+        Assert.Equal(expected, config.CardLanguage);
+    }
+
+    [Fact]
+    public void FromEnvironment_Rejects_A_Language_The_Card_Lacks()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => LoadConfig(readOnlyEnv: null, cardLanguage: "tlh"));
+
+        Assert.Contains("GRAMPS_CARD_LANGUAGE must be auto or one of German (de), English (en), Spanish (es), " +
+            "French (fr), Portuguese (pt-BR), Russian (ru); \"tlh\" is not",
+            ex.Message);
+    }
+
+    [Theory]
     [InlineData("https://gramps.example.com", "https://gramps.example.com")]
     [InlineData(" http://localhost:5000/ ", "http://localhost:5000")]
     [InlineData("HTTPS://gramps.example.com/", "HTTPS://gramps.example.com")]
@@ -475,6 +503,7 @@ public class GrampsConfigTests
         string? confirmation = null,
         string? requireUserInteraction = null,
         string? mediaUploadHosts = null,
+        string? cardLanguage = null,
         string? apiUrl = "https://gramps-web.test/",
         string? treeId = "tree") =>
         WithEnvironment(
@@ -494,6 +523,7 @@ public class GrampsConfigTests
             confirmation,
             requireUserInteraction,
             mediaUploadHosts,
+            cardLanguage,
             apiUrl,
             treeId);
 
@@ -514,6 +544,7 @@ public class GrampsConfigTests
         string? confirmation = null,
         string? requireUserInteraction = null,
         string? mediaUploadHosts = null,
+        string? cardLanguage = null,
         string? apiUrl = "https://gramps-web.test/",
         string? treeId = "tree")
     {
@@ -539,6 +570,7 @@ public class GrampsConfigTests
                 Environment.SetEnvironmentVariable("GRAMPS_CONFIRMATION", confirmation);
                 Environment.SetEnvironmentVariable("GRAMPS_REQUIRE_USER_INTERACTION", requireUserInteraction);
                 Environment.SetEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS", mediaUploadHosts);
+                Environment.SetEnvironmentVariable("GRAMPS_CARD_LANGUAGE", cardLanguage);
 
                 return action();
             }
@@ -569,7 +601,8 @@ public class GrampsConfigTests
             ["GRAMPS_MEDIA_UPLOAD_MAX_BYTES"] = Environment.GetEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_MAX_BYTES"),
             ["GRAMPS_CONFIRMATION"] = Environment.GetEnvironmentVariable("GRAMPS_CONFIRMATION"),
             ["GRAMPS_REQUIRE_USER_INTERACTION"] = Environment.GetEnvironmentVariable("GRAMPS_REQUIRE_USER_INTERACTION"),
-            ["GRAMPS_MEDIA_UPLOAD_HOSTS"] = Environment.GetEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS")
+            ["GRAMPS_MEDIA_UPLOAD_HOSTS"] = Environment.GetEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS"),
+            ["GRAMPS_CARD_LANGUAGE"] = Environment.GetEnvironmentVariable("GRAMPS_CARD_LANGUAGE")
         };
     }
 

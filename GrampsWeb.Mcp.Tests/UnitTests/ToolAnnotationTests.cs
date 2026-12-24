@@ -152,12 +152,11 @@ public class ToolAnnotationTests
         {
             var meta = McpApps.WithCard(tools[name], interaction).Meta;
             Assert.NotNull(meta);
-            Assert.Equal(McpApps.ChangeCardUri, meta["ui"]?["resourceUri"]?.GetValue<string>());
-            Assert.Equal(McpApps.ChangeCardUri, meta["ui/resourceUri"]?.GetValue<string>());
+            Assert.Equal(McpApps.ChangeCard(null).Uri, meta["ui"]?["resourceUri"]?.GetValue<string>());
+            Assert.Equal(McpApps.ChangeCard(null).Uri, meta["ui/resourceUri"]?.GetValue<string>());
             Assert.Null(meta[interaction]);
         }
 
-        Assert.Matches("^ui://gramps/change-card/[0-9a-f]{12}$", McpApps.ChangeCardUri);
         foreach (var name in new[] { "confirm_change", "update_person", "get_records" })
             Assert.Same(tools[name], McpApps.WithCard(tools[name], interaction));
     }

@@ -466,10 +466,14 @@ public class McpAppsCardTests
         Assert.Empty(session.Gramps.Posts);
     }
 
-    [Fact]
-    public async Task Card_IsReadable_ButNotListed()
+    /// <summary>The card is served in the language of <c>GRAMPS_CARD_LANGUAGE</c>, or in the app's language.</summary>
+    [Theory]
+    [InlineData(null, "const FIXED_LANGUAGE = null;")]
+    [InlineData("ru", "const FIXED_LANGUAGE = \"ru\";")]
+    public async Task Card_IsReadable_ButNotListed(string? language, string expectedLanguage)
     {
-        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true);
+        await using var session = await Session.StartAsync(
+            ConfirmationMode.WhenSupported, cards: true, cardLanguage: language);
 
         var resources = await session.Client.ListResourcesAsync(cancellationToken: session.Token);
         Assert.DoesNotContain(resources, resource => resource.Uri.StartsWith("ui://", StringComparison.Ordinal));
@@ -486,6 +490,7 @@ public class McpAppsCardTests
         Assert.Contains("confirm_change", html.Text);
         Assert.Contains(TokenMeta, html.Text);
         Assert.Contains("ui/initialize", html.Text);
+        Assert.Contains(expectedLanguage, html.Text);
     }
 
     [Theory]
@@ -1006,10 +1011,11 @@ public class McpAppsCardTests
         /// <param name="share">The directory of the changes this copy of the server shares with others, if any.</param>
         public static async Task<Session> StartAsync(
             ConfirmationMode mode, bool cards, bool readOnly = false, string? protocolVersion = null,
-            string? share = null)
+            string? share = null, string? cardLanguage = null)
         {
             var session = new Session();
-            var config = new GrampsConfig("https://gramps.test", "user", "pass", "tree", ReadOnly: readOnly, Confirmation: mode);
+            var config = new GrampsConfig("https://gramps.test", "user", "pass", "tree", ReadOnly: readOnly,
+                Confirmation: mode, CardLanguage: cardLanguage);
             var builder = Host.CreateEmptyApplicationBuilder(settings: null);
             builder.Services.AddGrampsMcpCore(config);
             if (share != null)

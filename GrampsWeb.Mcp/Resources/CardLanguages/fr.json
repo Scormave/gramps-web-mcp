@@ -1,0 +1,237 @@
+{
+  "names": ["French", "français", "francais"],
+  "heading": "Modification de l’arbre",
+  "preparing": "Préparation de la modification…",
+  "cancel": "Annuler",
+  "cancelling": "Annulation…",
+  "legendNew": "nouvelle, enregistrée en même temps",
+  "legendOld": "déjà dans l’arbre",
+  "toolCancelled": "L’appel a été annulé : l’arbre n’a pas été modifié.",
+  "noChange": "Rien à confirmer : le serveur a répondu sans modification en attente ici. L’assistant a sa réponse.",
+  "noToken": "Le serveur n’a pas envoyé de jeton avec cette modification ; la carte ne peut donc pas la confirmer. L’arbre n’a pas été modifié. Demandez à l’assistant de réessayer.",
+  "noTools": "Dans cette application, la carte ne peut ni effectuer la modification ni envoyer un message dans la conversation. Dites à l’assistant que l’administrateur du serveur peut définir GRAMPS_CONFIRMATION=off pour travailler sans carte.",
+  "refused": "Le serveur n’a pas effectué la modification ; sa réponse explique pourquoi.",
+  "partially_deleted": "Seule une partie des fiches a été supprimée ; la réponse du serveur indique lesquelles.",
+  "failed": "Échec : ",
+  "reply": "Réponse du serveur",
+  "repeated": " Cela avait déjà été fait ; rien n’a été modifié cette fois.",
+  "more": "… et {n} de plus",
+  "kinds": {
+    "create": {
+      "heading": "Nouvelles fiches pour l’arbre",
+      "intro": "Rien n’est encore dans l’arbre. Vérifiez les fiches, puis choisissez « Enregistrer », ou « Annuler » si quelque chose ne va pas.",
+      "primary": "Enregistrer",
+      "busy": "Enregistrement…",
+      "done": {
+        "one": "{n} fiche enregistrée.",
+        "other": "{n} fiches enregistrées."
+      },
+      "cancelled": "Annulé : rien n’a été écrit dans l’arbre.",
+      "gone": "Ces fiches ne sont plus en attente : elles ont déjà été enregistrées ou annulées, plus de 30 minutes se sont écoulées ou le serveur a redémarré. Rien n’a été écrit dans l’arbre cette fois.",
+      "sent": "Envoyé dans la conversation : l’assistant enregistre les fiches avec confirm_change.",
+      "chatDone": {
+        "one": "{n} fiche de la carte enregistrée.",
+        "other": "{n} fiches de la carte enregistrées."
+      },
+      "chatIds": " Identifiants Gramps : {ids}.",
+      "chatIdsMore": " Identifiants Gramps : {ids} et {more} de plus.",
+      "chatAsk": {
+        "one": "Enregistre {n} fiche de la carte (confirm_change, token: {token}{choices})",
+        "other": "Enregistre les {n} fiches de la carte (confirm_change, token: {token}{choices})"
+      },
+      "hintPick": "Décochez une fiche pour ne pas l’enregistrer.",
+      "hintEdit": "« Corriger » permet de rectifier un nom ou un texte."
+    },
+    "delete": {
+      "heading": "Suppression dans l’arbre",
+      "intro": "Rien n’est encore supprimé. Vérifiez les fiches, puis choisissez « Supprimer », ou « Annuler » pour les conserver.",
+      "primary": "Supprimer",
+      "busy": "Suppression…",
+      "done": {
+        "one": "{n} fiche supprimée.",
+        "other": "{n} fiches supprimées."
+      },
+      "cancelled": "Annulé : rien n’a été supprimé.",
+      "gone": "Cette suppression n’est plus en attente : elle a déjà été effectuée ou annulée, plus de 30 minutes se sont écoulées ou le serveur a redémarré. Rien n’a été supprimé cette fois.",
+      "sent": "Envoyé dans la conversation : l’assistant supprime les fiches avec confirm_change.",
+      "chatDone": {
+        "one": "{n} fiche de la carte supprimée.",
+        "other": "{n} fiches de la carte supprimées."
+      },
+      "chatAsk": {
+        "one": "Supprime {n} fiche de la carte (confirm_change, token: {token})",
+        "other": "Supprime les {n} fiches de la carte (confirm_change, token: {token})"
+      }
+    },
+    "merge": {
+      "heading": "Fusion de deux fiches",
+      "intro": "Rien n’est encore fusionné. Le doublon rejoint la fiche conservée : ses liens passent à celle-ci et il est supprimé. Choisissez « Fusionner » ou « Annuler ».",
+      "primary": "Fusionner",
+      "busy": "Fusion…",
+      "done": "Les deux fiches ont été fusionnées.",
+      "cancelled": "Annulé : rien n’a été fusionné.",
+      "gone": "Cette fusion n’est plus en attente : elle a déjà été effectuée ou annulée, plus de 30 minutes se sont écoulées ou le serveur a redémarré. Rien n’a été fusionné cette fois.",
+      "sent": "Envoyé dans la conversation : l’assistant fusionne les fiches avec confirm_change.",
+      "chatDone": "Les deux fiches de la carte ont été fusionnées.",
+      "chatAsk": "Fusionne les deux fiches de la carte (confirm_change, token: {token})"
+    },
+    "undo": {
+      "heading": "Retour en arrière",
+      "intro": "Rien n’est encore défait. Vérifiez ce qui va changer, puis choisissez « Défaire », ou « Annuler » pour tout laisser en l’état.",
+      "primary": "Défaire",
+      "busy": "Retour en arrière…",
+      "done": "La modification a été défaite.",
+      "running": "Gramps Web défait encore la modification en arrière-plan ; l’assistant peut consulter les dernières modifications.",
+      "cancelled": "Annulé : rien n’a été défait.",
+      "gone": "Ce retour en arrière n’est plus en attente : il a déjà été effectué ou annulé, plus de 30 minutes se sont écoulées ou le serveur a redémarré. Rien n’a été défait cette fois.",
+      "sent": "Envoyé dans la conversation : l’assistant défait la modification avec confirm_change.",
+      "chatDone": "La modification de la carte a été défaite.",
+      "chatAsk": "Défais la modification de la carte (confirm_change, token: {token})"
+    }
+  },
+  "sections": {
+    "keep": "Conservée",
+    "duplicate": "Fusionnée dans celle-ci, puis supprimée",
+    "undoAdded": "Seront supprimées",
+    "undoUpdated": "Retrouveront leur version antérieure",
+    "undoDeleted": "Seront rétablies"
+  },
+  "transaction": "Modification à défaire",
+  "moreRecords": {
+    "one": "… et {n} fiche de plus",
+    "other": "… et {n} fiches de plus"
+  },
+  "conflicts": "Conflits ignorés par ce retour en arrière",
+  "conflictsNote": "Des modifications plus récentes de ces fiches seront écrasées, et des liens vers des fiches absentes peuvent subsister.",
+  "undoHistory": "Ce retour en arrière est lui-même une modification, qui peut être défaite à son tour.",
+  "unlinked": "Liens retirés d’autres fiches",
+  "alsoCitations": {
+    "one": "Gramps Web supprime aussi {n} citation des sources supprimées.",
+    "other": "Gramps Web supprime aussi {n} citations des sources supprimées."
+  },
+  "alsoFamilies": "Gramps Web supprime aussi une famille qui n’a plus ni père, ni mère, ni enfants.",
+  "deleteHistory": "L’historique des modifications garde les fiches supprimées : il est possible de les rétablir.",
+  "mergeKeeps": {
+    "person": "L’individu conservé garde son nom, son genre, sa naissance et son décès ; le nom du doublon devient un autre nom, et ses évènements, parents, familles, notes, citations et media passent à l’individu conservé.",
+    "family": "La famille conservée garde son type de relation, sauf s’il est « Inconnu » ; les enfants, évènements, notes, citations et media du doublon passent à celle-ci.",
+    "event": "L’évènement conservé garde son type, sa date, son lieu et sa description ; les notes, citations, media et participants du doublon passent à celui-ci.",
+    "place": "Le lieu conservé garde son nom, son type, ses coordonnées et son code ; les noms du doublon deviennent d’autres noms, et ses lieux englobants, notes, citations, media et évènements passent à celui-ci.",
+    "source": "La source conservée garde son titre, son auteur et ses informations de publication ; les notes, media et dépôts du doublon passent à celle-ci, et ses citations renvoient désormais à la source conservée.",
+    "citation": "La citation conservée garde sa page, sa date et sa source ; les notes et media du doublon, ainsi que les fiches qui le citaient, passent à celle-ci.",
+    "note": "La note conservée garde son texte et son type ; le texte du doublon est perdu, et les fiches qui l’affichaient affichent désormais la note conservée.",
+    "media": "L’objet medium conservé garde son fichier, sa date et sa description ; le fichier du doublon n’est plus utilisé, et ses notes, citations et les fiches qui l’affichaient passent à l’objet conservé.",
+    "repository": "Le dépôt conservé garde son nom et son type ; les adresses, URL et notes du doublon passent à celui-ci, et ses sources renvoient désormais au dépôt conservé."
+  },
+  "mergeFamiliesOn": "Une famille que le doublon avait avec le même partenaire est fusionnée elle aussi.",
+  "mergeFamiliesOff": "Les familles avec le même partenaire restent séparées.",
+  "mergeFathers": "Les deux pères deviennent une seule personne : {kept} reste, {merged} y est fusionné puis supprimé.",
+  "mergeMothers": "Les deux mères deviennent une seule personne : {kept} reste, {merged} y est fusionnée puis supprimée.",
+  "mergeHistory": "L’historique des modifications garde le doublon : il est possible de défaire la fusion.",
+  "include": "Enregistrer « {title} »",
+  "along": "Écartée en même temps que « {title} ».",
+  "leftOutLink": "Écarté : ce lien n’est pas enregistré.",
+  "keptOf": {
+    "one": "{n} fiche sur {total} sera enregistrée ; les liens vers les autres sont écartés.",
+    "other": "Fiches à enregistrer : {n} sur {total} ; les liens vers les autres sont écartés."
+  },
+  "noneKept": "Toutes les fiches sont décochées : cochez-en au moins une ou choisissez « Annuler ».",
+  "fixFields": "Un champ corrigé n’est pas valide : rectifiez-le avant d’enregistrer.",
+  "edit": {
+    "open": "Corriger",
+    "close": "Terminé",
+    "edited": "corrigé",
+    "empty": "Saisissez une valeur ou rétablissez l’ancienne.",
+    "tooLong": "{n} caractères au maximum.",
+    "oneLine": "Une seule ligne, sans caractères de contrôle.",
+    "control": "Parmi les caractères de contrôle, seuls les sauts de ligne et les tabulations sont autorisés."
+  },
+  "editFields": {
+    "firstName": "Prénom",
+    "patronymic": "Patronyme",
+    "matronymic": "Matronyme",
+    "surname": "Nom de famille",
+    "name": "Nom",
+    "title": "Titre",
+    "page": "Volume/page",
+    "description": "Description",
+    "text": "Texte"
+  },
+  "groups": {
+    "Person": "Individus",
+    "Family": "Familles",
+    "Event": "Évènements",
+    "Citation": "Citations",
+    "Source": "Sources",
+    "Repository": "Dépôts",
+    "Place": "Lieux",
+    "Media": "Media",
+    "Note": "Notes",
+    "Tag": "Étiquettes"
+  },
+  "single": {
+    "Person": "Individu",
+    "Family": "Famille",
+    "Event": "Évènement",
+    "Citation": "Citation",
+    "Source": "Source",
+    "Repository": "Dépôt",
+    "Place": "Lieu",
+    "Media": "Objet medium",
+    "Note": "Note",
+    "Tag": "Étiquette"
+  },
+  "fields": {
+    "gender": "Genre",
+    "parents": "Parents",
+    "families": "Familles",
+    "events": "Évènements",
+    "associations": "Associations",
+    "attributes": "Attributs",
+    "citations": "Citations",
+    "notes": "Notes",
+    "media": "Media",
+    "relationship": "Relation",
+    "father": "Père",
+    "mother": "Mère",
+    "children": "Enfants",
+    "date": "Date",
+    "place": "Lieu",
+    "description": "Description",
+    "source": "Source",
+    "page": "Volume/page",
+    "confidence": "Niveau de confiance",
+    "author": "Auteur",
+    "pubinfo": "Publication",
+    "abbrev": "Abréviation",
+    "repositories": "Dépôts",
+    "type": "Type",
+    "enclosedBy": "Partie de",
+    "code": "Code",
+    "coordinates": "Coordonnées",
+    "text": "Texte",
+    "tags": "Étiquettes",
+    "color": "Couleur",
+    "priority": "Priorité",
+    "file": "Fichier"
+  },
+  "values": {
+    "gender": {
+      "Female": "Féminin",
+      "Male": "Masculin",
+      "Unknown": "Inconnu"
+    },
+    "confidence": {
+      "Very Low": "Très bas",
+      "Low": "Bas",
+      "Normal": "Normal",
+      "High": "Haut",
+      "Very High": "Très haut"
+    },
+    "relationship": {
+      "Married": "Mariés",
+      "Unmarried": "Non mariés",
+      "Civil Union": "Union civile",
+      "Unknown": "Inconnu"
+    }
+  }
+}

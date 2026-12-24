@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The change cards also speak German, Spanish, French and Brazilian
+  Portuguese, next to English and Russian. A card takes the language of
+  the app that shows it; `GRAMPS_CARD_LANGUAGE`, or **Card language** in
+  the Claude Desktop extension, sets one language for every app, by code
+  or name (`de`, `German` or `Deutsch`). The new translations follow the
+  terms of Gramps but no native speaker has checked them yet: corrections
+  are welcome, and
+  [each language is one file](GrampsWeb.Mcp/docs/DEVELOPER_GUIDE.md#change-card-texts)
+
 ## [3.0.0] - 2026-12-22
 
 ### Added

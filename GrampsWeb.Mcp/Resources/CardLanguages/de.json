@@ -1,0 +1,237 @@
+{
+  "names": ["German", "Deutsch"],
+  "heading": "Änderung am Stammbaum",
+  "preparing": "Die Änderung wird vorbereitet…",
+  "cancel": "Abbrechen",
+  "cancelling": "Wird abgebrochen…",
+  "legendNew": "neu, wird mitgespeichert",
+  "legendOld": "bereits im Stammbaum",
+  "toolCancelled": "Der Aufruf wurde abgebrochen: Der Stammbaum wurde nicht geändert.",
+  "noChange": "Nichts zu bestätigen: Der Server hat geantwortet, ohne dass hier eine Änderung wartet. Seine Antwort liegt dem Assistenten vor.",
+  "noToken": "Der Server hat zu dieser Änderung kein Token gesendet, daher kann die Karte sie nicht bestätigen. Der Stammbaum wurde nicht geändert. Bitten Sie den Assistenten, es erneut zu versuchen.",
+  "noTools": "In dieser App kann die Karte weder die Änderung ausführen noch eine Nachricht in den Chat senden. Sagen Sie dem Assistenten: Der Serveradministrator kann GRAMPS_CONFIRMATION=off setzen, um ohne Karte zu arbeiten.",
+  "refused": "Der Server hat die Änderung nicht ausgeführt; der Grund steht in seiner Antwort.",
+  "partially_deleted": "Nur ein Teil der Datensätze wurde gelöscht; welche, steht in der Antwort des Servers.",
+  "failed": "Fehlgeschlagen: ",
+  "reply": "Antwort des Servers",
+  "repeated": " Das ist schon früher geschehen, jetzt wurde nichts geändert.",
+  "more": "… und {n} weitere",
+  "kinds": {
+    "create": {
+      "heading": "Neue Datensätze für den Stammbaum",
+      "intro": "Noch ist nichts im Stammbaum. Prüfen Sie die Datensätze und wählen Sie „Speichern“ oder, wenn etwas nicht stimmt, „Abbrechen“.",
+      "primary": "Speichern",
+      "busy": "Wird gespeichert…",
+      "done": {
+        "one": "{n} Datensatz gespeichert.",
+        "other": "{n} Datensätze gespeichert."
+      },
+      "cancelled": "Abgebrochen: Es wurde nichts in den Stammbaum geschrieben.",
+      "gone": "Diese Datensätze warten nicht mehr: Sie wurden bereits gespeichert oder verworfen, es sind mehr als 30 Minuten vergangen oder der Server wurde neu gestartet. Jetzt wurde nichts in den Stammbaum geschrieben.",
+      "sent": "In den Chat gesendet: Der Assistent speichert die Datensätze mit confirm_change.",
+      "chatDone": {
+        "one": "{n} Datensatz aus der Karte gespeichert.",
+        "other": "{n} Datensätze aus der Karte gespeichert."
+      },
+      "chatIds": " Gramps-IDs: {ids}.",
+      "chatIdsMore": " Gramps-IDs: {ids} und {more} weitere.",
+      "chatAsk": {
+        "one": "Speichere den {n} Datensatz aus der Karte (confirm_change, token: {token}{choices})",
+        "other": "Speichere die {n} Datensätze aus der Karte (confirm_change, token: {token}{choices})"
+      },
+      "hintPick": "Entfernen Sie das Häkchen, um einen Datensatz wegzulassen.",
+      "hintEdit": "Mit „Korrigieren“ berichtigen Sie einen Namen oder einen Text."
+    },
+    "delete": {
+      "heading": "Aus dem Stammbaum löschen",
+      "intro": "Noch ist nichts gelöscht. Prüfen Sie die Datensätze und wählen Sie „Löschen“ oder, um sie zu behalten, „Abbrechen“.",
+      "primary": "Löschen",
+      "busy": "Wird gelöscht…",
+      "done": {
+        "one": "{n} Datensatz gelöscht.",
+        "other": "{n} Datensätze gelöscht."
+      },
+      "cancelled": "Abgebrochen: Es wurde nichts gelöscht.",
+      "gone": "Diese Löschung wartet nicht mehr: Sie wurde bereits ausgeführt oder abgebrochen, es sind mehr als 30 Minuten vergangen oder der Server wurde neu gestartet. Jetzt wurde nichts gelöscht.",
+      "sent": "In den Chat gesendet: Der Assistent löscht die Datensätze mit confirm_change.",
+      "chatDone": {
+        "one": "{n} Datensatz aus der Karte gelöscht.",
+        "other": "{n} Datensätze aus der Karte gelöscht."
+      },
+      "chatAsk": {
+        "one": "Lösche den {n} Datensatz aus der Karte (confirm_change, token: {token})",
+        "other": "Lösche die {n} Datensätze aus der Karte (confirm_change, token: {token})"
+      }
+    },
+    "merge": {
+      "heading": "Zwei Datensätze zusammenführen",
+      "intro": "Noch ist nichts zusammengeführt. Das Duplikat geht in dem Datensatz auf, der bleibt: Seine Verknüpfungen gehen auf ihn über, und das Duplikat wird gelöscht. Wählen Sie „Zusammenführen“ oder „Abbrechen“.",
+      "primary": "Zusammenführen",
+      "busy": "Wird zusammengeführt…",
+      "done": "Die beiden Datensätze wurden zusammengeführt.",
+      "cancelled": "Abgebrochen: Es wurde nichts zusammengeführt.",
+      "gone": "Diese Zusammenführung wartet nicht mehr: Sie wurde bereits ausgeführt oder abgebrochen, es sind mehr als 30 Minuten vergangen oder der Server wurde neu gestartet. Jetzt wurde nichts zusammengeführt.",
+      "sent": "In den Chat gesendet: Der Assistent führt die Datensätze mit confirm_change zusammen.",
+      "chatDone": "Die beiden Datensätze aus der Karte wurden zusammengeführt.",
+      "chatAsk": "Führe die beiden Datensätze aus der Karte zusammen (confirm_change, token: {token})"
+    },
+    "undo": {
+      "heading": "Änderung rückgängig machen",
+      "intro": "Noch ist nichts rückgängig gemacht. Prüfen Sie, was dabei geschieht, und wählen Sie „Rückgängig machen“ oder „Abbrechen“.",
+      "primary": "Rückgängig machen",
+      "busy": "Wird rückgängig gemacht…",
+      "done": "Die Änderung wurde rückgängig gemacht.",
+      "running": "Gramps Web macht die Änderung noch im Hintergrund rückgängig; der Assistent kann die letzten Änderungen prüfen.",
+      "cancelled": "Abgebrochen: Es wurde nichts rückgängig gemacht.",
+      "gone": "Dieser Vorgang wartet nicht mehr: Er wurde bereits ausgeführt oder abgebrochen, es sind mehr als 30 Minuten vergangen oder der Server wurde neu gestartet. Jetzt wurde nichts rückgängig gemacht.",
+      "sent": "In den Chat gesendet: Der Assistent macht die Änderung mit confirm_change rückgängig.",
+      "chatDone": "Die Änderung aus der Karte wurde rückgängig gemacht.",
+      "chatAsk": "Mache die Änderung aus der Karte rückgängig (confirm_change, token: {token})"
+    }
+  },
+  "sections": {
+    "keep": "Bleibt",
+    "duplicate": "Geht darin auf und wird gelöscht",
+    "undoAdded": "Werden gelöscht",
+    "undoUpdated": "Erhalten ihren früheren Stand zurück",
+    "undoDeleted": "Werden wiederhergestellt"
+  },
+  "transaction": "Änderung, die rückgängig gemacht wird",
+  "moreRecords": {
+    "one": "… und {n} weiterer Datensatz",
+    "other": "… und {n} weitere Datensätze"
+  },
+  "conflicts": "Konflikte, die dabei übergangen werden",
+  "conflictsNote": "Spätere Änderungen an diesen Datensätzen werden überschrieben, und es können Verknüpfungen zu fehlenden Datensätzen zurückbleiben.",
+  "undoHistory": "Das Rückgängigmachen ist selbst eine Änderung und lässt sich wiederum rückgängig machen.",
+  "unlinked": "Verknüpfungen, die aus anderen Datensätzen entfernt werden",
+  "alsoCitations": {
+    "one": "Gramps Web löscht auch {n} Fundstelle der gelöschten Quellen.",
+    "other": "Gramps Web löscht auch {n} Fundstellen der gelöschten Quellen."
+  },
+  "alsoFamilies": "Gramps Web löscht auch eine Familie, in der weder Vater noch Mutter noch Kinder bleiben.",
+  "deleteHistory": "Der Änderungsverlauf bewahrt die gelöschten Datensätze: Durch Rückgängigmachen lassen sie sich zurückholen.",
+  "mergeKeeps": {
+    "person": "Die Person, die bleibt, behält Namen, Geschlecht, Geburt und Tod; der Name des Duplikats wird ein alternativer Name, und seine Ereignisse, Eltern, Familien, Notizen, Fundstellen und Medien gehen auf sie über.",
+    "family": "Die Familie, die bleibt, behält ihre Beziehungsart, sofern diese nicht „Unbekannt“ ist; Kinder, Ereignisse, Notizen, Fundstellen und Medien des Duplikats gehen auf sie über.",
+    "event": "Das Ereignis, das bleibt, behält Art, Datum, Ort und Beschreibung; Notizen, Fundstellen, Medien und Beteiligte des Duplikats gehen auf es über.",
+    "place": "Der Ort, der bleibt, behält Namen, Art, Koordinaten und Kennung; die Namen des Duplikats werden alternative Namen, und seine übergeordneten Orte, Notizen, Fundstellen, Medien und Ereignisse gehen auf ihn über.",
+    "source": "Die Quelle, die bleibt, behält Titel, Autor und Angaben zur Veröffentlichung; Notizen, Medien und Aufbewahrungsorte des Duplikats gehen auf sie über, und seine Fundstellen verweisen nun auf sie.",
+    "citation": "Die Fundstelle, die bleibt, behält Seite, Datum und Quelle; Notizen und Medien des Duplikats sowie die Datensätze, die es zitierten, gehen auf sie über.",
+    "note": "Die Notiz, die bleibt, behält Text und Art; der Text des Duplikats entfällt, und die Datensätze, die es zeigten, zeigen nun diese Notiz.",
+    "media": "Das Medienobjekt, das bleibt, behält Datei, Datum und Beschreibung; die Datei des Duplikats wird nicht mehr verwendet, und seine Notizen, Fundstellen und die Datensätze, die es zeigten, gehen auf das verbleibende über.",
+    "repository": "Der Aufbewahrungsort, der bleibt, behält Namen und Art; Adressen, URLs und Notizen des Duplikats gehen auf ihn über, und dessen Quellen nennen nun ihn."
+  },
+  "mergeFamiliesOn": "Eine Familie des Duplikats mit demselben Partner wird ebenfalls zusammengeführt.",
+  "mergeFamiliesOff": "Familien mit demselben Partner bleiben getrennt.",
+  "mergeFathers": "Die beiden Väter werden eine Person: {kept} bleibt, {merged} geht darin auf und wird gelöscht.",
+  "mergeMothers": "Die beiden Mütter werden eine Person: {kept} bleibt, {merged} geht darin auf und wird gelöscht.",
+  "mergeHistory": "Der Änderungsverlauf bewahrt das Duplikat: Die Zusammenführung lässt sich rückgängig machen.",
+  "include": "„{title}“ speichern",
+  "along": "Wird zusammen mit „{title}“ weggelassen.",
+  "leftOutLink": "Weggelassen: Diese Verknüpfung wird nicht gespeichert.",
+  "keptOf": {
+    "one": "{n} von {total} Datensatz wird gespeichert; Verknüpfungen zu den übrigen entfallen.",
+    "other": "{n} von {total} Datensätzen werden gespeichert; Verknüpfungen zu den übrigen entfallen."
+  },
+  "noneKept": "Alle Datensätze sind abgewählt: Wählen Sie mindestens einen aus oder „Abbrechen“.",
+  "fixFields": "Ein korrigiertes Feld ist ungültig: Berichtigen Sie es vor dem Speichern.",
+  "edit": {
+    "open": "Korrigieren",
+    "close": "Fertig",
+    "edited": "korrigiert",
+    "empty": "Geben Sie einen Wert ein oder stellen Sie den alten wieder her.",
+    "tooLong": "Höchstens {n} Zeichen.",
+    "oneLine": "Eine Zeile, ohne Steuerzeichen.",
+    "control": "Von den Steuerzeichen sind nur Zeilenumbrüche und Tabulatoren erlaubt."
+  },
+  "editFields": {
+    "firstName": "Vorname",
+    "patronymic": "Patronym",
+    "matronymic": "Matronym",
+    "surname": "Nachname",
+    "name": "Name",
+    "title": "Titel",
+    "page": "Band/Seite",
+    "description": "Beschreibung",
+    "text": "Text"
+  },
+  "groups": {
+    "Person": "Personen",
+    "Family": "Familien",
+    "Event": "Ereignisse",
+    "Citation": "Fundstellen",
+    "Source": "Quellen",
+    "Repository": "Aufbewahrungsorte",
+    "Place": "Orte",
+    "Media": "Medien",
+    "Note": "Notizen",
+    "Tag": "Etiketten"
+  },
+  "single": {
+    "Person": "Person",
+    "Family": "Familie",
+    "Event": "Ereignis",
+    "Citation": "Fundstelle",
+    "Source": "Quelle",
+    "Repository": "Aufbewahrungsort",
+    "Place": "Ort",
+    "Media": "Medienobjekt",
+    "Note": "Notiz",
+    "Tag": "Etikett"
+  },
+  "fields": {
+    "gender": "Geschlecht",
+    "parents": "Eltern",
+    "families": "Familien",
+    "events": "Ereignisse",
+    "associations": "Verbindungen",
+    "attributes": "Attribute",
+    "citations": "Fundstellen",
+    "notes": "Notizen",
+    "media": "Medien",
+    "relationship": "Beziehung",
+    "father": "Vater",
+    "mother": "Mutter",
+    "children": "Kinder",
+    "date": "Datum",
+    "place": "Ort",
+    "description": "Beschreibung",
+    "source": "Quelle",
+    "page": "Band/Seite",
+    "confidence": "Vertrauenswürdigkeit",
+    "author": "Autor",
+    "pubinfo": "Veröffentlichung",
+    "abbrev": "Abkürzung",
+    "repositories": "Aufbewahrungsorte",
+    "type": "Art",
+    "enclosedBy": "Teil von",
+    "code": "Kennung",
+    "coordinates": "Koordinaten",
+    "text": "Text",
+    "tags": "Etiketten",
+    "color": "Farbe",
+    "priority": "Priorität",
+    "file": "Datei"
+  },
+  "values": {
+    "gender": {
+      "Female": "Weiblich",
+      "Male": "Männlich",
+      "Unknown": "Unbekannt"
+    },
+    "confidence": {
+      "Very Low": "Sehr niedrig",
+      "Low": "Niedrig",
+      "Normal": "Normal",
+      "High": "Hoch",
+      "Very High": "Sehr hoch"
+    },
+    "relationship": {
+      "Married": "Verheiratet",
+      "Unmarried": "Unverheiratet",
+      "Civil Union": "Lebenspartnerschaft",
+      "Unknown": "Unbekannt"
+    }
+  }
+}

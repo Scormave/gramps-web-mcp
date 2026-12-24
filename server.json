@@ -70,6 +70,11 @@
           "default": "when-supported"
         },
         {
+          "name": "GRAMPS_CARD_LANGUAGE",
+          "description": "Language of the change cards: auto (the language of the app that shows the card), en, de, es, fr, pt-BR or ru",
+          "default": "auto"
+        },
+        {
           "name": "GRAMPS_REQUIRE_USER_INTERACTION",
           "description": "Set to false to publish delete_records, merge_records and undo_change without the anthropic/requiresUserInteraction tool metadata, so the client's own permission settings decide whether to ask",
           "default": "true"

@@ -141,6 +141,8 @@ it). Read-only mode is set only through `GRAMPS_READ_ONLY`.
   mode registers and never asks over stateless HTTP: `when-supported` goes
   ahead, and `required` refuses with `ConfirmationAnswer.StatelessTransport`,
   whose reply names `MCP_STATELESS`.
+- `GRAMPS_CARD_LANGUAGE`: the language of the change card, one of
+  `CardLanguages.Codes`; `auto`, the default, leaves it to the card.
 - `GRAMPS_REQUIRE_USER_INTERACTION`: whether the same three tools are
   published with the `anthropic/requiresUserInteraction` tool metadata, which
   an attribute on each tool sets. With `false`, `WithGrampsToolProfile`
@@ -276,7 +278,10 @@ message, which reaches the model's copy.
 The card is `Resources/ChangeCard.html`, embedded in the assembly and served
 as the resource `ui://gramps/change-card/<hash>`, where the hash is the first
 12 hex digits of the HTML's SHA-256, so a changed card gets a new URI that
-hosts have not cached. It holds no data of its own: it renders the structured
+hosts have not cached. Its texts are in `Resources/CardLanguages`, one JSON
+file per language; `McpApps.ChangeCard` writes them all into the HTML with the
+language of `GRAMPS_CARD_LANGUAGE`, and without one the card follows the host's
+`locale`. It holds no data of its own: it renders the structured
 content of the tool result and talks to the host over the MCP Apps
 `postMessage` protocol, calling `confirm_change` where the host lets cards
 call tools and otherwise posting a chat message with the token.
