@@ -233,6 +233,41 @@ upload_media(filePath: "page12.jpg", attachTo: [{"ref": "C0001", "region": [5, 5
 upload_media(filePath: "page12.jpg", attachTo: [{"ref": "I0001", "region": [5, 50, 95, 75], "citation_list": ["C0001"]}])
 ```
 
+### What an update answers
+
+Every `update_*` tool starts its reply with the type, `action: updated`, the
+handle and the Gramps ID; `update_place`, `update_tag` and `update_media` add
+some stored values. Below it comes each field the update changed, before and
+after:
+
+```text
+---
+type: Person
+action: updated
+handle: 103ed8b7e1a2c4f5
+gramps_id: I0042
+---
+
+Changed:
+- surname: "Weber" → "Webber"
+- events: added Birth — 1872-05-03 [handle: 0f9e8d7c6b5a] (role: Primary)
+- events[Census — 1881].role: Primary → Witness
+- birth event: (none) → Birth — 1872-05-03 [handle: 0f9e8d7c6b5a]
+```
+
+Both sides come from Gramps Web's answer to the save, so the reply shows what
+the tree now holds, not what was sent, and there is no need to read the record
+back. Fields have plain names here, such as `surname` or `events`, while the
+[record history](#r--getrecentchanges) keeps the Gramps ones. Up to 40 changes
+are listed, the rest are counted. Links, types and dates show by name; when a
+name cannot be read, the handle stays bare and the update still succeeds.
+
+An update that changes nothing answers `Nothing changed`: the record already
+had these values, or the client dropped an argument whose name the tool does
+not have. When a file is replaced or a media attached to records, the header
+says so. A family update also changes the people it joins or leaves; the reply
+shows only the family.
+
 ### Updates keep stored data
 
 Every update tool sends back the stored object with only the supplied fields
@@ -332,7 +367,8 @@ parameter is read as its text. An `update_*` call that gives no field to change
 besides `identifier` and `linkMode` is refused with the same parameter list instead
 of saving the record unchanged: clients such as Claude Code drop arguments a
 tool does not have, so `update_event(place: …)` arrives without `place`.
-For the same reason `update_place` shows the place's `placeType`, `lat`,
+An argument dropped next to others shows in the reply, where its change is
+missing (see [What an update answers](#what-an-update-answers)); `update_place` also shows the place's `placeType`, `lat`,
 `lon` and `enclosedBy` in its result (`none` when empty, Unknown for a place
 without a type), so a misnamed argument shows up as a value that was not set.
 
@@ -796,8 +832,7 @@ all optional, plus `sort` to put `Events`, `Children`, `Citations` or `Media` in
 people's side in the same transaction: a new father, mother or child gets the
 family on their record, one replaced or removed loses it, and a father, mother
 or new child that does not exist makes it refuse the change, so nothing is
-saved. Returns the update header (type, `action: updated`, handle, Gramps ID),
-not the changed family; read it back with `get_records`.
+saved.
 
 ---
 
@@ -1424,7 +1459,8 @@ record's type, Gramps ID, label and handle. Each change gives its UTC time,
 - an update shows `field: before → after`, such as
   `primary_name.first_name: "John" → "Johann"`; a link list shows
   `added` and `removed` links and `reordered`, a long text the number of
-  characters and an excerpt around the first difference, and a change of a
+  characters and an excerpt around the first difference, a list without links,
+  such as attributes, the items that differ, and a change of a
   note's formatting alone `text formatting changed`;
 - an added or deleted record lists the fields that hold a value;
 - links name the linked record, such as

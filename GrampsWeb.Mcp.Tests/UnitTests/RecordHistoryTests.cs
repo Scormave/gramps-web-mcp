@@ -100,6 +100,24 @@ public class RecordHistoryTests
                         "   event_ref_list: added [handle: e2] (role: Witness)\n", text);
     }
 
+    [Theory]
+    [InlineData("""["a", "b", "c"]""", """["b", "c"]""", "attribute_list: removed {value: \"a\"}")]
+    [InlineData("""["a", "c"]""", """["a", "b", "c"]""", "attribute_list: added {value: \"b\"}")]
+    [InlineData("""["a", "b", "c"]""", """["a", "d", "c"]""", "attribute_list[2].value: \"b\" → \"d\"")]
+    [InlineData("""["a", "b"]""", """["b", "a"]""", "attribute_list: reordered")]
+    [InlineData("""["a", "a"]""", """["a"]""", "attribute_list: removed {value: \"a\"}")]
+    public void A_List_Without_Links_Shows_Only_The_Items_That_Differ(string before, string after, string line)
+    {
+        static JsonElement Record(string values) => JsonSerializer.SerializeToElement(new
+        {
+            attribute_list = JsonSerializer.Deserialize<string[]>(values)!.Select(value => new { value })
+        });
+
+        var lines = Lines(Compare(Record(before), Record(after))).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("   " + line, Assert.Single(lines, l => l.Contains("attribute_list")));
+    }
+
     [Fact]
     public void Dates_Compare_And_Show_As_One_Value()
     {

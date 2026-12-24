@@ -60,8 +60,12 @@ internal sealed class GrampsObjectPatch
         return new GrampsObjectPatch(path, original, root);
     }
 
-    /// <summary>PUTs the patched object back to the path it was loaded from.</summary>
-    public Task SaveAsync(GrampsApiClient client) => client.PutMutationAsync(_path, Root, _original);
+    /// <summary>
+    /// PUTs the patched object back to the path it was loaded from. Returns the record as Gramps stored it before
+    /// and after, or null when the answer does not say.
+    /// </summary>
+    public async Task<RecordChange?> SaveAsync(GrampsApiClient client) =>
+        GrampsMutationParser.ExtractChange(await client.PutMutationAsync(_path, Root, _original), Handle);
 
     /// <summary>Sets <paramref name="key"/> when <paramref name="value"/> is not null; null keeps the stored value.</summary>
     public void Set<T>(string key, T? value)

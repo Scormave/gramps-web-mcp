@@ -43,8 +43,8 @@ public static class TagTools
         "For a new tag use create_records; to remove one, delete_records. Which records carry a tag is stored on the " +
         "records: change that through their tagHandles (their update tool, linkMode add or remove), not here. " +
         "Pass only what changes; omitted arguments stay as they are. A name another tag already uses is rejected, " +
-        "because Gramps filters find tags by name. Returns the stored name, color and priority; a missing tag " +
-        "returns a not-found message. " + ToolDescriptionFragments.WriteAccess)]
+        "because Gramps filters find tags by name. Returns the stored name, color and priority, then each changed " +
+        "field before and after, or that nothing changed; a missing tag returns a not-found message. " + ToolDescriptionFragments.WriteAccess)]
     public static async Task<string> UpdateTag(
         [Description("The tag to change: its handle or exact name. Tags have no Gramps ID; " +
                      "find them with list_records(objectType: \"tags\").")]
@@ -88,8 +88,7 @@ public static class TagTools
             tag.Set("color", storedColor);
             tag.Set("priority", priority);
 
-            await tag.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Tag", tag.Handle, tag.GrampsId,
+            return await UpdateReply.SaveAsync(client, "Tag", tag,
             [
                 new("name", ResponseEnvelope.HeaderValue(GrampsObjectPatch.StringValue(tag.Root["name"]))),
                 new("color", ResponseEnvelope.HeaderValue(GrampsObjectPatch.StringValue(tag.Root["color"]))),

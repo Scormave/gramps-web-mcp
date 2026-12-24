@@ -69,10 +69,10 @@ public static class ResponseEnvelope
 
     /// <summary>
     /// Formats a successful update response. <paramref name="stored"/> adds header lines with values the
-    /// record now holds (see <see cref="HeaderValue"/>).
+    /// record now holds (see <see cref="HeaderValue(string?)"/>), and <paramref name="changes"/> follows the header.
     /// </summary>
     public static string UpdateSuccess(string objectType, string? handle, string? grampsId,
-        IEnumerable<KeyValuePair<string, string>>? stored = null)
+        IEnumerable<KeyValuePair<string, string>>? stored = null, string? changes = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("---");
@@ -84,6 +84,8 @@ public static class ResponseEnvelope
             sb.AppendLine($"gramps_id: {grampsId}");
         AppendStored(sb, stored);
         sb.AppendLine("---");
+        if (changes is not null)
+            sb.AppendLine().AppendLine(changes);
         return sb.ToString();
     }
 

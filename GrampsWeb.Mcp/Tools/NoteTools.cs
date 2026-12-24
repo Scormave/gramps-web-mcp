@@ -75,7 +75,7 @@ public static class NoteTools
         "Change an existing note: its text, type, format, tags or private flag. text replaces the whole body. For a long note, " +
         "replaceText with withText changes one fragment and appendText adds to the end: both work on the body as stored now " +
         "and keep the rest of it, styling and links included. " +
-        ToolDescriptionFragments.UpdateSemantics + " Returns the handle and Gramps ID; a missing note returns a not-found message. " +
+        ToolDescriptionFragments.UpdateSemantics + " " + ToolDescriptionFragments.UpdateReply + "a missing note returns a not-found message. " +
         "Which records the note is attached to is stored on them (their noteHandles), not here. " +
         "For a new note use create_records; to remove one, delete_records. " + ToolDescriptionFragments.WriteAccess)]
     public static async Task<string> UpdateNote(
@@ -156,8 +156,7 @@ public static class NoteTools
             note.ApplyHandles("tag_list", tagHandles, linkMode);
             note.Set("private", isPrivate);
 
-            await note.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Note", note.Handle, note.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Note", note);
         }
         catch (Exception ex)
         {

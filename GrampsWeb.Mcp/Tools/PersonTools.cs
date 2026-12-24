@@ -265,7 +265,7 @@ public static class PersonTools
         "alternateNames, attributes, addresses and urls replace their whole lists " +
         "whatever linkMode says; sort reorders events, families, citations or media by date without changing which are linked. " +
         ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID; a missing person returns a not-found message. " +
+        ToolDescriptionFragments.UpdateReply + "a missing person returns a not-found message. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdatePerson(
         [Description("The person to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -358,8 +358,7 @@ public static class PersonTools
             person.Set("private", isPrivate);
             await LinkOrder.SortAsync(client, person.Root, sortedLists);
 
-            await person.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Person", person.Handle, person.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Person", person);
         }
         catch (Exception ex)
         {

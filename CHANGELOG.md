@@ -16,6 +16,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   terms of Gramps but no native speaker has checked them yet: corrections
   are welcome, and
   [each language is one file](GrampsWeb.Mcp/docs/DEVELOPER_GUIDE.md#change-card-texts)
+- Every `update_*` tool answers with what it changed, each field before
+  and after, such as `surname: "Weber" → "Webber"`, taken from what Gramps
+  Web stored; before, most answered only with the handle and Gramps ID.
+  An update that changes nothing says so, which also shows an argument
+  the client dropped
+
+### Changed
+
+- The history of one record in `get_recent_changes` shows only the items
+  that differ in lists such as attributes and URLs: removing the first of
+  three no longer shows the other two as changed
 
 ## [3.0.0] - 2026-12-22
 

@@ -85,7 +85,7 @@ public static class SourceTools
         "so pass a linked repository with a new call number to change it; attributes replace the whole list whatever " +
         "linkMode says. " +
         ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID; a missing source returns a not-found message. " +
+        ToolDescriptionFragments.UpdateReply + "a missing source returns a not-found message. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateSource(
         [Description("The source to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -153,8 +153,7 @@ public static class SourceTools
             source.ApplyHandles("tag_list", tagHandles, linkMode);
             source.Set("private", isPrivate);
 
-            await source.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Source", source.Handle, source.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Source", source);
         }
         catch (Exception ex)
         {

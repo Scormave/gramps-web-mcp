@@ -3,6 +3,9 @@ using GrampsWeb.Mcp.Serialization;
 
 namespace GrampsWeb.Mcp.Client;
 
+/// <summary>One record as stored before and after an update, in raw Gramps JSON.</summary>
+internal sealed record RecordChange(JsonElement Old, JsonElement New);
+
 /// <summary>
 /// Gramps Web POST/PUT often return a JSON array of change records:
 /// <c>[{ "_class": "Note", "handle": "...", "type": "add", "old": null, "new": { ...entity... } }]</c>
@@ -146,6 +149,39 @@ internal static class GrampsMutationParser
         catch
         {
             return (null, null);
+        }
+    }
+
+    /// <summary>
+    /// The record <paramref name="handle"/> as stored before and after the update <paramref name="json"/> answers;
+    /// null when the answer does not have both. A save can write a record twice, such as a family whose members it
+    /// also updates: the first old and the last new version then count.
+    /// </summary>
+    public static RecordChange? ExtractChange(string json, string? handle)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                return null;
+            JsonElement? first = null, last = null;
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object
+                    || !item.TryGetProperty("handle", out var h) || h.ValueKind != JsonValueKind.String
+                    || h.GetString() != handle)
+                    continue;
+                if (first is null && item.TryGetProperty("old", out var old) && old.ValueKind == JsonValueKind.Object)
+                    first = old;
+                if (item.TryGetProperty("new", out var @new) && @new.ValueKind == JsonValueKind.Object)
+                    last = @new;
+            }
+
+            return first is { } before && last is { } after ? new RecordChange(before.Clone(), after.Clone()) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

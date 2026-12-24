@@ -78,7 +78,7 @@ public static class RepositoryTools
         "a Web Home link. Each replaces every stored address or link, and addresses or urls [] removes them. " +
         "A change shows on every source that lists the repository. " +
         ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID; a missing repository returns a not-found message, and an unknown type is " +
+        ToolDescriptionFragments.UpdateReply + "a missing repository returns a not-found message, and an unknown type is " +
         "rejected before anything is saved. " + ToolDescriptionFragments.WriteAccess)]
     public static async Task<string> UpdateRepository(
         [Description("The repository to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -127,8 +127,7 @@ public static class RepositoryTools
             repo.ApplyHandles("tag_list", tagHandles, linkMode);
             repo.Set("private", isPrivate);
 
-            await repo.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Repository", repo.Handle, repo.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Repository", repo);
         }
         catch (Exception ex)
         {

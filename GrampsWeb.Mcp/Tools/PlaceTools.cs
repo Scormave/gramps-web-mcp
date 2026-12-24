@@ -103,8 +103,8 @@ public static class PlaceTools
         "another placeHandle with update_event instead. For a new place use create_records; to remove one, delete_records. " +
         "name, nameLang and nameDate each change one part of the primary name, alternateNames replaces all the other names, " +
         "and an empty string clears lat, lon or nameDate. " + ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID with the stored name, type, coordinates and enclosing places; " +
-        "a missing place returns a not-found message, and an unknown type or unreadable date is rejected before anything is saved. " +
+        "Returns the stored name, type, coordinates and enclosing places, then each changed field before and after, or that " +
+        "nothing changed; a missing place returns a not-found message, and an unknown type or unreadable date is rejected before anything is saved. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdatePlace(
         [Description("The place to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -194,12 +194,11 @@ public static class PlaceTools
             place.ApplyHandles("tag_list", tagHandles, linkMode);
             place.Set("private", isPrivate);
 
-            await place.SaveAsync(client);
             var root = place.Root;
             var savedName = root["name"] is JsonObject nameObject
                 ? GrampsObjectPatch.StringValue(nameObject["value"])
                 : GrampsObjectPatch.StringValue(root["name"]);
-            return ResponseEnvelope.UpdateSuccess("Place", place.Handle, place.GrampsId,
+            return await UpdateReply.SaveAsync(client, "Place", place,
             [
                 new("name", ResponseEnvelope.HeaderValue(savedName)),
                 .. StoredFields(

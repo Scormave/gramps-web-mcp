@@ -16,6 +16,10 @@ public static class ToolDescriptionFragments
         "on a link already stored, remove drops the given handles, replace sets the whole list; only in replace mode " +
         "does [] REMOVE every link of that kind, though the linked records themselves stay in the tree.";
 
+    /// <summary>What every update tool answers with; continues with what happens to a missing record.</summary>
+    public const string UpdateReply =
+        "Returns the handle and Gramps ID, then each changed field before and after, or that nothing changed; ";
+
     /// <summary>Tool-level sentence for write tools: the permission they need and the failures worth retrying.</summary>
     public const string WriteAccess =
         "Writes run one at a time and need a Gramps Web account allowed to edit the tree; " +
