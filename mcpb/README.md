@@ -59,6 +59,7 @@ Claude Desktop shows a settings form generated from `user_config` in the manifes
 | Tree ID | `GRAMPS_TREE_ID` |
 | Read-only mode | `GRAMPS_READ_ONLY` |
 | Confirm changes | `GRAMPS_CONFIRMATION` |
+| Card language | `GRAMPS_CARD_LANGUAGE` |
 | Serialize writes | `GRAMPS_MUTATION_SERIALIZE` |
 | Minimum write interval (ms) | `GRAMPS_MUTATION_MIN_INTERVAL_MS` |
 | Enable media file access | `GRAMPS_MEDIA_RESOURCES_ENABLED` |

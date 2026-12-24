@@ -122,321 +122,24 @@
 (() => {
   "use strict";
 
-  const RECORD = {
-    en: { one: "record", other: "records" },
-    ru: { one: "запись", few: "записи", many: "записей", other: "записи" }
-  };
-  // "3 of 5 records": the form after "of", the genitive in Russian.
-  const RECORD_OF = {
-    en: { one: "record", other: "records" },
-    ru: { one: "записи", few: "записей", many: "записей", other: "записи" }
-  };
-  const CITATION = {
-    en: { one: "citation", other: "citations" },
-    ru: { one: "цитата", few: "цитаты", many: "цитат", other: "цитаты" }
-  };
+  // The server fills in both lines when it serves the card (Tools/McpApps.cs): the texts of every language in
+  // Resources/CardLanguages, by language code, and the code GRAMPS_CARD_LANGUAGE sets, or null for the app's language.
+  const STRINGS = __CARD_LANGUAGES__;
+  const FIXED_LANGUAGE = __CARD_LANGUAGE__;
 
-  const STRINGS = {
-    en: {
-      heading: "Change to the tree",
-      preparing: "Preparing the change…",
-      cancel: "Cancel", cancelling: "Cancelling…",
-      legendNew: "new, saved together", legendOld: "already in the tree",
-      toolCancelled: "The call was cancelled: the tree was not changed.",
-      noChange: "Nothing to confirm: the server replied without a change waiting here. The assistant has its reply.",
-      noToken: "The server sent no token with this change, so the card cannot confirm it. The tree was not " +
-        "changed. Ask the assistant to try again.",
-      noTools: "This app lets the card neither make the change nor send a message to the chat. Ask the " +
-        "assistant: the server administrator can set GRAMPS_CONFIRMATION=off to work without a card.",
-      refused: "The server did not make the change; its reply says why.",
-      partially_deleted: "Only some of the records were deleted; the server reply says which.",
-      failed: "Failed: ", reply: "Server reply",
-      repeated: " This was done earlier, and nothing was changed now.",
-      more: n => `… and ${n} more`,
-      kinds: {
-        create: {
-          heading: "New records for the tree",
-          intro: "Nothing is in the tree yet. Check the records and press Save, or Cancel if something is wrong.",
-          primary: "Save", busy: "Saving…",
-          done: n => `Saved ${n} ${plural("en", n, RECORD.en)}.`,
-          cancelled: "Cancelled: nothing was written to the tree.",
-          gone: "These records are no longer waiting: they were already saved or cancelled, more than 30 " +
-            "minutes have passed, or the server restarted. Nothing was written to the tree now.",
-          sent: "Sent to the chat: the assistant saves the records with confirm_change.",
-          chatDone: n => `Saved ${n} ${plural("en", n, RECORD.en)} from the card.`,
-          chatIds: (ids, more) => ` Gramps IDs: ${ids.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`,
-          chatAsk: (n, token, choices) =>
-            `Save the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token}${choices || ""})`,
-          hintPick: "Untick a record to leave it out.",
-          hintEdit: "Correct fixes a name or a text."
-        },
-        delete: {
-          heading: "Delete from the tree",
-          intro: "Nothing is deleted yet. Check the records and press Delete, or Cancel to keep them.",
-          primary: "Delete", busy: "Deleting…",
-          done: n => `Deleted ${n} ${plural("en", n, RECORD.en)}.`,
-          cancelled: "Cancelled: nothing was deleted.",
-          gone: "This deletion is no longer waiting: it was already made or cancelled, more than 30 minutes " +
-            "have passed, or the server restarted. Nothing was deleted now.",
-          sent: "Sent to the chat: the assistant deletes the records with confirm_change.",
-          chatDone: n => `Deleted ${n} ${plural("en", n, RECORD.en)} from the card.`,
-          chatAsk: (n, token) =>
-            `Delete the ${n} ${plural("en", n, RECORD.en)} from the card (confirm_change, token: ${token})`
-        },
-        merge: {
-          heading: "Merge two records",
-          intro: "Nothing is merged yet. The duplicate joins the record kept: its links move there and it is " +
-            "deleted. Press Merge, or Cancel.",
-          primary: "Merge", busy: "Merging…",
-          done: () => "The two records were merged.",
-          cancelled: "Cancelled: nothing was merged.",
-          gone: "This merge is no longer waiting: it was already made or cancelled, more than 30 minutes have " +
-            "passed, or the server restarted. Nothing was merged now.",
-          sent: "Sent to the chat: the assistant merges the records with confirm_change.",
-          chatDone: () => "Merged the two records from the card.",
-          chatAsk: (n, token) => `Merge the two records from the card (confirm_change, token: ${token})`
-        },
-        undo: {
-          heading: "Undo a change",
-          intro: "Nothing is undone yet. Check what the undo does and press Undo, or Cancel.",
-          primary: "Undo", busy: "Undoing…",
-          done: () => "The change was undone.",
-          running: "Gramps Web is still undoing the change in the background; the assistant can check the " +
-            "recent changes.",
-          cancelled: "Cancelled: nothing was undone.",
-          gone: "This undo is no longer waiting: it was already made or cancelled, more than 30 minutes have " +
-            "passed, or the server restarted. Nothing was undone now.",
-          sent: "Sent to the chat: the assistant undoes the change with confirm_change.",
-          chatDone: () => "Undid the change from the card.",
-          chatAsk: (n, token) => `Undo the change from the card (confirm_change, token: ${token})`
-        }
-      },
-      sections: {
-        keep: "Kept", duplicate: "Merged into it and deleted",
-        undoAdded: "Will be deleted", undoUpdated: "Will get their earlier version back",
-        undoDeleted: "Will be restored"
-      },
-      transaction: "Change to undo",
-      moreRecords: n => `… and ${n} more ${plural("en", n, RECORD.en)}`,
-      conflicts: "Conflicts the undo overrides",
-      conflictsNote: "Overriding overwrites later changes to these records and may leave links to missing records.",
-      undoHistory: "The undo is a change of its own, which can be undone in turn.",
-      unlinked: "Links removed from other records",
-      alsoCitations: n => `Gramps Web also deletes ${n} ${plural("en", n, CITATION.en)} of the deleted sources.`,
-      alsoFamilies: "Gramps Web also deletes a family left without father, mother and children.",
-      deleteHistory: "The change history keeps the deleted records: an undo can bring them back.",
-      mergeKeeps: {
-        person: "The kept person keeps their name, gender, birth and death; the duplicate's name becomes an " +
-          "alternate name, and its events, parents, families, notes, citations and media move to the kept person.",
-        family: "The kept family keeps its relationship type unless it is Unknown; the duplicate's children, " +
-          "events, notes, citations and media move to it.",
-        event: "The kept event keeps its type, date, place and description; the duplicate's notes, citations, " +
-          "media and participants move to it.",
-        place: "The kept place keeps its name, type, coordinates and code; the duplicate's names become " +
-          "alternate names, and its enclosing places, notes, citations, media and events move to it.",
-        source: "The kept source keeps its title, author and publication info; the duplicate's notes, media and " +
-          "repositories move to it, and its citations now cite the kept source.",
-        citation: "The kept citation keeps its page, date and source; the duplicate's notes and media, and the " +
-          "records that cited it, move to it.",
-        note: "The kept note keeps its text and type; the duplicate's text is dropped, and the records that " +
-          "showed it now show the kept note.",
-        media: "The kept media object keeps its file, date and description; the duplicate's file is no longer " +
-          "used, and its notes, citations and the records that showed it move to the kept one.",
-        repository: "The kept repository keeps its name and type; the duplicate's addresses, URLs and notes " +
-          "move to it, and its sources now name the kept repository."
-      },
-      mergeFamiliesOn: "A family the duplicate had with the same partner is merged too.",
-      mergeFamiliesOff: "Families with the same partner stay separate.",
-      mergeParent: (role, kept, merged) =>
-        `The two ${role === "mother" ? "mothers" : "fathers"} become one person: ${kept} stays, and ${merged} ` +
-        "is merged into that person and deleted.",
-      mergeHistory: "The change history keeps the duplicate: an undo can reverse the merge.",
-      include: title => `Save “${title}”`,
-      along: title => `Left out together with “${title}”.`,
-      leftOutLink: "Left out: this link is not saved.",
-      keptOf: (n, total) =>
-        `${n} of ${total} ${plural("en", total, RECORD_OF.en)} will be saved; links to the others are left out.`,
-      noneKept: "Every record is left out: tick at least one, or press Cancel.",
-      fixFields: "A corrected field is not valid: fix it before saving.",
-      edit: {
-        open: "Correct", close: "Done", edited: "corrected",
-        empty: "Give a value, or put back the old one.",
-        tooLong: n => `Up to ${n} characters.`,
-        oneLine: "One line, without control characters.",
-        control: "Of the control characters, only line breaks and tabs are allowed."
-      },
-      editFields: { firstName: "Given name", patronymic: "Patronymic", matronymic: "Matronymic", surname: "Surname",
-        name: "Name", title: "Title", page: "Volume/page", description: "Description", text: "Text" },
-      groups: { Person: "People", Family: "Families", Event: "Events", Citation: "Citations", Source: "Sources",
-        Repository: "Repositories", Place: "Places", Media: "Media", Note: "Notes", Tag: "Tags" },
-      single: { Person: "Person", Family: "Family", Event: "Event", Citation: "Citation", Source: "Source",
-        Repository: "Repository", Place: "Place", Media: "Media", Note: "Note", Tag: "Tag" },
-      fields: { gender: "Gender", parents: "Parents", families: "Families", events: "Events",
-        associations: "Associations", attributes: "Attributes",
-        citations: "Citations", notes: "Notes", media: "Media", relationship: "Relationship", father: "Father",
-        mother: "Mother", children: "Children", date: "Date", place: "Place", description: "Description",
-        source: "Source", page: "Volume/page", confidence: "Confidence", author: "Author", pubinfo: "Publication",
-        abbrev: "Abbreviation", repositories: "Repositories", type: "Type", enclosedBy: "Enclosed by",
-        code: "Code", coordinates: "Coordinates", text: "Text", tags: "Tags", color: "Color",
-        priority: "Priority", file: "File" },
-      values: {}
-    },
-    ru: {
-      heading: "Изменение дерева",
-      preparing: "Готовлю изменение…",
-      cancel: "Отмена", cancelling: "Отменяю…",
-      legendNew: "новая, сохранится вместе", legendOld: "уже есть в дереве",
-      toolCancelled: "Вызов отменён: дерево не изменилось.",
-      noChange: "Подтверждать нечего: сервер ответил без изменения, которое ждёт здесь. Его ответ у ассистента.",
-      noToken: "Сервер не прислал токен для этого изменения, и карточка не может его подтвердить. Дерево не " +
-        "изменилось. Попросите ассистента повторить.",
-      noTools: "Это приложение не даёт карточке ни внести изменение, ни написать в чат. Скажите ассистенту: " +
-        "администратор сервера может поставить GRAMPS_CONFIRMATION=off, тогда карточка не нужна.",
-      refused: "Сервер не внёс изменение; почему — в его ответе.",
-      partially_deleted: "Удалена только часть записей; какие — в ответе сервера.",
-      failed: "Не получилось: ", reply: "Ответ сервера",
-      repeated: " Это сделано раньше, сейчас ничего не изменилось.",
-      more: n => `… и ещё ${n}`,
-      kinds: {
-        create: {
-          heading: "Новые записи для дерева",
-          intro: "В дереве их ещё нет. Проверьте записи и нажмите «Сохранить» или «Отмена», если что-то не так.",
-          primary: "Сохранить", busy: "Сохраняю…",
-          done: n => `Сохранено: ${n} ${plural("ru", n, RECORD.ru)}.`,
-          cancelled: "Отменено: в дерево ничего не записано.",
-          gone: "Эти записи больше не ждут сохранения: их уже сохранили или отменили, прошло больше 30 минут " +
-            "или сервер перезапускался. Сейчас в дерево ничего не записано.",
-          sent: "Отправлено в чат: ассистент сохранит записи через confirm_change.",
-          chatDone: n => `Записи из карточки сохранены: ${n}.`,
-          chatIds: (ids, more) => ` Gramps ID: ${ids.join(", ")}${more > 0 ? ` и ещё ${more}` : ""}.`,
-          chatAsk: (n, token, choices) =>
-            `Сохрани ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token}${choices || ""})`,
-          hintPick: "Снимите галочку, чтобы не сохранять запись.",
-          hintEdit: "«Исправить» правит имя или текст."
-        },
-        delete: {
-          heading: "Удаление из дерева",
-          intro: "Пока ничего не удалено. Проверьте записи и нажмите «Удалить» или «Отмена», чтобы их оставить.",
-          primary: "Удалить", busy: "Удаляю…",
-          done: n => `Удалено: ${n} ${plural("ru", n, RECORD.ru)}.`,
-          cancelled: "Отменено: ничего не удалено.",
-          gone: "Это удаление больше не ждёт: его уже сделали или отменили, прошло больше 30 минут или сервер " +
-            "перезапускался. Сейчас ничего не удалено.",
-          sent: "Отправлено в чат: ассистент удалит записи через confirm_change.",
-          chatDone: n => `Записи из карточки удалены: ${n}.`,
-          chatAsk: (n, token) =>
-            `Удали ${n} ${plural("ru", n, RECORD.ru)} из карточки (confirm_change, token: ${token})`
-        },
-        merge: {
-          heading: "Объединение записей",
-          intro: "Пока ничего не объединено. Дубликат войдёт в остающуюся запись: его связи перейдут к ней, а сам " +
-            "он будет удалён. Нажмите «Объединить» или «Отмена».",
-          primary: "Объединить", busy: "Объединяю…",
-          done: () => "Записи объединены.",
-          cancelled: "Отменено: ничего не объединено.",
-          gone: "Это объединение больше не ждёт: его уже сделали или отменили, прошло больше 30 минут или " +
-            "сервер перезапускался. Сейчас ничего не объединено.",
-          sent: "Отправлено в чат: ассистент объединит записи через confirm_change.",
-          chatDone: () => "Записи из карточки объединены.",
-          chatAsk: (n, token) => `Объедини записи из карточки (confirm_change, token: ${token})`
-        },
-        undo: {
-          heading: "Откат изменения",
-          intro: "Пока ничего не откачено. Проверьте, что сделает откат, и нажмите «Откатить» или «Отмена».",
-          primary: "Откатить", busy: "Откатываю…",
-          done: () => "Изменение откачено.",
-          running: "Gramps Web ещё откатывает изменение в фоне; ассистент может проверить последние изменения.",
-          cancelled: "Отменено: ничего не откачено.",
-          gone: "Этот откат больше не ждёт: его уже сделали или отменили, прошло больше 30 минут или сервер " +
-            "перезапускался. Сейчас ничего не откачено.",
-          sent: "Отправлено в чат: ассистент откатит изменение через confirm_change.",
-          chatDone: () => "Изменение из карточки откачено.",
-          chatAsk: (n, token) => `Откати изменение из карточки (confirm_change, token: ${token})`
-        }
-      },
-      sections: {
-        keep: "Остаётся", duplicate: "Войдёт в неё и будет удалена",
-        undoAdded: "Будут удалены", undoUpdated: "Вернутся к прежней версии", undoDeleted: "Будут восстановлены"
-      },
-      transaction: "Откатываемое изменение",
-      moreRecords: n => `… и ещё ${n} ${plural("ru", n, RECORD.ru)}`,
-      conflicts: "Конфликты, которые откат перезапишет",
-      conflictsNote: "Откат перезапишет более поздние изменения этих записей и может оставить ссылки на " +
-        "отсутствующие записи.",
-      undoHistory: "Откат — тоже изменение, и его можно откатить в свою очередь.",
-      unlinked: "Связи уберутся из других записей",
-      alsoCitations: n => `Gramps Web удалит и цитаты удаляемых источников: ${n}.`,
-      alsoFamilies: "Gramps Web удалит и семью, где не останется ни отца, ни матери, ни детей.",
-      deleteHistory: "Удалённые записи останутся в истории изменений: откат вернёт их.",
-      mergeKeeps: {
-        person: "Остающийся человек сохранит своё имя, пол, рождение и смерть; имя дубликата станет " +
-          "альтернативным, а его события, родители, семьи, заметки, цитаты и медиа перейдут к остающемуся.",
-        family: "Остающаяся семья сохранит тип отношений, если он не «неизвестно»; дети, события, заметки, " +
-          "цитаты и медиа дубликата перейдут к ней.",
-        event: "Остающееся событие сохранит тип, дату, место и описание; заметки, цитаты, медиа и участники " +
-          "дубликата перейдут к нему.",
-        place: "Остающееся место сохранит название, тип, координаты и код; названия дубликата станут " +
-          "альтернативными, а его вышестоящие места, заметки, цитаты, медиа и события перейдут к нему.",
-        source: "Остающийся источник сохранит название, автора и выходные данные; заметки, медиа и хранилища " +
-          "дубликата перейдут к нему, а цитаты дубликата будут ссылаться на остающийся источник.",
-        citation: "Остающаяся цитата сохранит страницу, дату и источник; заметки и медиа дубликата, а также " +
-          "записи, которые на него ссылались, перейдут к ней.",
-        note: "Остающаяся заметка сохранит свой текст и тип; текст дубликата пропадёт, а записи, где он был, " +
-          "покажут остающуюся заметку.",
-        media: "Остающийся медиаобъект сохранит файл, дату и описание; файл дубликата дерево больше не " +
-          "использует, а его заметки, цитаты и записи, где он был, перейдут к остающемуся.",
-        repository: "Остающееся хранилище сохранит название и тип; адреса, ссылки и заметки дубликата перейдут " +
-          "к нему, а его источники будут ссылаться на остающееся хранилище."
-      },
-      mergeFamiliesOn: "Семья дубликата с тем же партнёром тоже объединится.",
-      mergeFamiliesOff: "Семьи с тем же партнёром останутся отдельными.",
-      mergeParent: (role, kept, merged) => role === "mother"
-        ? `Две матери станут одним человеком: остаётся ${kept}, а ${merged} войдёт в неё и будет удалена.`
-        : `Два отца станут одним человеком: остаётся ${kept}, а ${merged} войдёт в него и будет удалён.`,
-      mergeHistory: "Дубликат останется в истории изменений: откат отменит объединение.",
-      include: title => `Сохранить «${title}»`,
-      along: title => `Не сохранится вместе с «${title}».`,
-      leftOutLink: "Не сохранится: эта связь уберётся.",
-      keptOf: (n, total) => `${plural("ru", n, { one: "Сохранится", other: "Сохранятся" })} ${n} из ${total} ` +
-        `${plural("ru", total, RECORD_OF.ru)}; связи с остальными уберутся.`,
-      noneKept: "Все записи сняты: отметьте хотя бы одну или нажмите «Отмена».",
-      fixFields: "Исправленное поле заполнено неверно: поправьте его перед сохранением.",
-      edit: {
-        open: "Исправить", close: "Готово", edited: "исправлено",
-        empty: "Введите значение или верните прежнее.",
-        tooLong: n => `Не больше ${n} символов.`,
-        oneLine: "Одна строка, без управляющих символов.",
-        control: "Из управляющих символов можно только переносы строк и табуляцию."
-      },
-      editFields: { firstName: "Имя", patronymic: "Отчество", matronymic: "Матчество", surname: "Фамилия",
-        name: "Название", title: "Название", page: "Том/страница", description: "Описание", text: "Текст" },
-      groups: { Person: "Люди", Family: "Семьи", Event: "События", Citation: "Цитаты", Source: "Источники",
-        Repository: "Хранилища", Place: "Места", Media: "Медиа", Note: "Заметки", Tag: "Метки" },
-      single: { Person: "Человек", Family: "Семья", Event: "Событие", Citation: "Цитата", Source: "Источник",
-        Repository: "Хранилище", Place: "Место", Media: "Медиа", Note: "Заметка", Tag: "Метка" },
-      fields: { gender: "Пол", parents: "Родители", families: "Семьи", events: "События",
-        associations: "Связи", attributes: "Атрибуты",
-        citations: "Цитаты", notes: "Заметки", media: "Медиа", relationship: "Отношения", father: "Отец",
-        mother: "Мать", children: "Дети", date: "Дата", place: "Место", description: "Описание",
-        source: "Источник", page: "Том/страница", confidence: "Достоверность", author: "Автор",
-        pubinfo: "Публикация", abbrev: "Сокращение", repositories: "Хранилища", type: "Тип",
-        enclosedBy: "Входит в", code: "Код", coordinates: "Координаты", text: "Текст", tags: "Метки",
-        color: "Цвет", priority: "Приоритет", file: "Файл" },
-      values: {
-        gender: { Female: "женский", Male: "мужской", Unknown: "неизвестен" },
-        confidence: { "Very Low": "очень низкая", Low: "низкая", Normal: "обычная", High: "высокая",
-          "Very High": "очень высокая" },
-        relationship: { Married: "в браке", Unmarried: "не в браке", "Civil Union": "гражданский союз",
-          Unknown: "неизвестно" }
-      }
-    }
-  };
+  // A text of a language file with its {placeholders} filled in. A text that depends on a number has one form per
+  // plural category of the language; count picks the form.
+  function say(text, values = {}, count = values.n) {
+    const form = text && typeof text === "object" ? text[pluralCategory(count)] || text.other : text;
+    return String(form).replace(/\{(\w+)\}/g, (match, name) =>
+      Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match);
+  }
 
-  function plural(lang, n, forms) {
+  function pluralCategory(count) {
     try {
-      return forms[new Intl.PluralRules(lang).select(n)] || forms.other;
+      return new Intl.PluralRules(lang).select(count);
     } catch {
-      return forms.other;
+      return "other";
     }
   }
 
@@ -444,7 +147,7 @@
   const app = $("app"), recordsBox = $("records"), statusBox = $("status"), buttons = $("buttons");
   const saveButton = $("save"), cancelButton = $("cancel");
 
-  let lang = pickLanguage(navigator.language);
+  let lang = pickLanguage(FIXED_LANGUAGE || navigator.language);
   let t = STRINGS[lang];
   let hostContext = {};
   let hostCapabilities = null;
@@ -487,8 +190,12 @@
     return kind ? t.kinds[kind] : Object.assign({}, t.kinds.create, { heading: t.heading });
   }
 
+  // The language of the card for a locale such as "de-AT": that language, else another variant of it, else English.
   function pickLanguage(locale) {
-    return typeof locale === "string" && locale.toLowerCase().startsWith("ru") ? "ru" : "en";
+    const wanted = typeof locale === "string" ? locale.replace(/_/g, "-").toLowerCase() : "";
+    const base = code => code.toLowerCase().split("-")[0];
+    const codes = Object.keys(STRINGS);
+    return codes.find(code => code.toLowerCase() === wanted) || codes.find(code => base(code) === base(wanted)) || "en";
   }
 
   function el(tag, className, text) {
@@ -595,7 +302,7 @@
     // A full render only when the text changes: it would drop what the user is typing in a field.
     let rebuild = !contextSeen || Object.prototype.hasOwnProperty.call(changes || {}, "toolInfo");
     contextSeen = true;
-    const next = pickLanguage(hostContext.locale || navigator.language);
+    const next = pickLanguage(FIXED_LANGUAGE || hostContext.locale || navigator.language);
     if (next !== lang) {
       lang = next;
       t = STRINGS[lang];
@@ -767,14 +474,15 @@
       `The user pressed ${pressed} in the card of ${card.tool || "the tool"}; confirm_change replied:\n\n${text}`);
     // The chat already heard of a change made before, unless this card never got the answer to it.
     if (DONE.includes(done) && (!value.repeated || unanswered))
-      await sendMessage(strings.chatDone(outcome.count) + (told ? "" : idsText(strings, outcome.ids)));
+      await sendMessage(say(strings.chatDone, { n: outcome.count }) + (told ? "" : idsText(strings, outcome.ids)));
   }
 
   // The Gramps IDs of the saved records for the chat message, where the assistant did not get the reply itself.
   function idsText(strings, ids) {
     const saved = ids.filter(id => typeof id === "string" && id);
     if (!strings.chatIds || saved.length === 0) return "";
-    return strings.chatIds(saved.slice(0, CHAT_IDS), saved.length - CHAT_IDS);
+    const more = saved.length - CHAT_IDS;
+    return say(more > 0 ? strings.chatIdsMore : strings.chatIds, { ids: saved.slice(0, CHAT_IDS).join(", "), more });
   }
 
   // The host does not let the card call tools, or the card's call found no change waiting. The primary button
@@ -795,7 +503,8 @@
     const count = keptCount();
     busy = true;
     setStatus("busy", "");
-    const sent = await sendMessage(kindStrings().chatAsk(count, token, choicesText(choices)));
+    const sent = await sendMessage(
+      say(kindStrings().chatAsk, { n: count, token, choices: choicesText(choices) }));
     busy = false;
     if (!sent) {
       setStatus("noTools", "error");
@@ -912,7 +621,7 @@
   function problem(field, value) {
     const text = cleaned(field, value);
     if (!/\S/.test(text)) return t.edit.empty;
-    if (typeof field.max === "number" && text.length > field.max) return t.edit.tooLong(field.max);
+    if (typeof field.max === "number" && text.length > field.max) return say(t.edit.tooLong, { n: field.max });
     const control = /[\u0000-\u001f\u007f-\u009f]/;
     if (field.multiline ? control.test(text.replace(/[\n\r\t]/g, "")) : control.test(text))
       return field.multiline ? t.edit.control : t.edit.oneLine;
@@ -1077,8 +786,7 @@
   function statusText() {
     const strings = kindStrings();
     const value = Object.prototype.hasOwnProperty.call(strings, status.key) ? strings[status.key] : t[status.key];
-    if (typeof value === "function")
-      return value(status.extra) + (outcome && outcome.repeated ? t.repeated : "");
+    if (status.key === "done") return say(value, { n: status.extra }) + (outcome && outcome.repeated ? t.repeated : "");
     if (typeof value === "string") return value;
     return String(status.extra || "");
   }
@@ -1221,12 +929,12 @@
       if (view.pick) {
         view.pick.checked = !left;
         view.pick.disabled = busy || !open;
-        view.pick.setAttribute("aria-label", t.include(title));
-        view.pick.title = t.include(title);
+        view.pick.setAttribute("aria-label", say(t.include, { title }));
+        view.pick.title = say(t.include, { title });
       }
       const by = cause.get(index);
       view.along.hidden = !left || !byIndex.has(by);
-      view.along.textContent = view.along.hidden ? "" : t.along(titleOf(byIndex.get(by)));
+      view.along.textContent = view.along.hidden ? "" : say(t.along, { title: titleOf(byIndex.get(by)) });
       view.badge.hidden = !fieldsOf(record).some(f => isChanged(index, f));
       if (view.editButton) {
         view.editButton.hidden = !open;
@@ -1262,7 +970,7 @@
     if (open && !busy && status.key === "" && !status.extra) {
       if (invalidCount() > 0) [text, kind] = [t.fixFields, "error"];
       else if (keptCount() === 0) [text, kind] = [t.noneKept, "error"];
-      else if (skipped.size > 0) [text, kind] = [t.keptOf(keptCount(), card.count), ""];
+      else if (skipped.size > 0) [text, kind] = [say(t.keptOf, { n: keptCount(), total: card.count }, card.count), ""];
     }
     statusBox.className = kind;
     statusBox.replaceChildren(text);
@@ -1346,11 +1054,11 @@
         list.append(chip(`${t.single[link.class] || link.class}: ${link.title || "—"}`, false));
       const article = el("article");
       article.append(list);
-      if (total > unlinked.length) article.append(el("p", "note", t.more(total - unlinked.length)));
+      if (total > unlinked.length) article.append(el("p", "note", say(t.more, { n: total - unlinked.length })));
       section(`${t.unlinked} · ${total}`).append(article);
     }
     notes([
-      card.citations > 0 ? t.alsoCitations(card.citations) : null,
+      card.citations > 0 ? say(t.alsoCitations, { n: card.citations }) : null,
       card.emptyFamilies === true ? t.alsoFamilies : null,
       t.deleteHistory
     ]);
@@ -1361,13 +1069,14 @@
     notes([
       t.mergeKeeps[card.objectType],
       typeof card.mergeFamilies === "boolean" ? (card.mergeFamilies ? t.mergeFamiliesOn : t.mergeFamiliesOff) : null,
-      ...parents.map(parent => t.mergeParent(parent.role, parent.kept || "—", parent.merged || "—")),
+      ...parents.map(parent => say(parent.role === "mother" ? t.mergeMothers : t.mergeFathers,
+        { kept: parent.kept || "—", merged: parent.merged || "—" })),
       t.mergeHistory
     ]);
   }
 
   function renderUndoNotes() {
-    if (card.more > 0) notes([t.moreRecords(card.more)]);
+    if (card.more > 0) notes([say(t.moreRecords, { n: card.more })]);
     const conflicts = Array.isArray(card.conflicts) ? card.conflicts.filter(c => typeof c === "string") : [];
     if (conflicts.length > 0) {
       const list = el("ul", "plain");

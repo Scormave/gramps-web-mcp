@@ -1757,6 +1757,10 @@ duplicates again with the choices applied. Choices that do not fit are an
 error that saves nothing: the card stays open and the token keeps working. The
 reply lists the records left out and the corrections.
 
+The card is in English, German, Spanish, French, Brazilian Portuguese or
+Russian: in the language of the app that shows it, or in the one
+[`GRAMPS_CARD_LANGUAGE`](CONFIGURATION.md#confirming-changes) sets.
+
 The card is a resource with a `ui://gramps/change-card/…` URI, read by the
 client and left out of `resources/list`. Listed to such a client, the four
 tools name the card in their `_meta` and drop

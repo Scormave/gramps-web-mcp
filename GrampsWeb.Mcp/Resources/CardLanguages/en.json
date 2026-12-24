@@ -1,0 +1,237 @@
+{
+  "names": ["English"],
+  "heading": "Change to the tree",
+  "preparing": "Preparing the change…",
+  "cancel": "Cancel",
+  "cancelling": "Cancelling…",
+  "legendNew": "new, saved together",
+  "legendOld": "already in the tree",
+  "toolCancelled": "The call was cancelled: the tree was not changed.",
+  "noChange": "Nothing to confirm: the server replied without a change waiting here. The assistant has its reply.",
+  "noToken": "The server sent no token with this change, so the card cannot confirm it. The tree was not changed. Ask the assistant to try again.",
+  "noTools": "This app lets the card neither make the change nor send a message to the chat. Ask the assistant: the server administrator can set GRAMPS_CONFIRMATION=off to work without a card.",
+  "refused": "The server did not make the change; its reply says why.",
+  "partially_deleted": "Only some of the records were deleted; the server reply says which.",
+  "failed": "Failed: ",
+  "reply": "Server reply",
+  "repeated": " This was done earlier, and nothing was changed now.",
+  "more": "… and {n} more",
+  "kinds": {
+    "create": {
+      "heading": "New records for the tree",
+      "intro": "Nothing is in the tree yet. Check the records and press Save, or Cancel if something is wrong.",
+      "primary": "Save",
+      "busy": "Saving…",
+      "done": {
+        "one": "Saved {n} record.",
+        "other": "Saved {n} records."
+      },
+      "cancelled": "Cancelled: nothing was written to the tree.",
+      "gone": "These records are no longer waiting: they were already saved or cancelled, more than 30 minutes have passed, or the server restarted. Nothing was written to the tree now.",
+      "sent": "Sent to the chat: the assistant saves the records with confirm_change.",
+      "chatDone": {
+        "one": "Saved {n} record from the card.",
+        "other": "Saved {n} records from the card."
+      },
+      "chatIds": " Gramps IDs: {ids}.",
+      "chatIdsMore": " Gramps IDs: {ids} and {more} more.",
+      "chatAsk": {
+        "one": "Save the {n} record from the card (confirm_change, token: {token}{choices})",
+        "other": "Save the {n} records from the card (confirm_change, token: {token}{choices})"
+      },
+      "hintPick": "Untick a record to leave it out.",
+      "hintEdit": "Correct fixes a name or a text."
+    },
+    "delete": {
+      "heading": "Delete from the tree",
+      "intro": "Nothing is deleted yet. Check the records and press Delete, or Cancel to keep them.",
+      "primary": "Delete",
+      "busy": "Deleting…",
+      "done": {
+        "one": "Deleted {n} record.",
+        "other": "Deleted {n} records."
+      },
+      "cancelled": "Cancelled: nothing was deleted.",
+      "gone": "This deletion is no longer waiting: it was already made or cancelled, more than 30 minutes have passed, or the server restarted. Nothing was deleted now.",
+      "sent": "Sent to the chat: the assistant deletes the records with confirm_change.",
+      "chatDone": {
+        "one": "Deleted {n} record from the card.",
+        "other": "Deleted {n} records from the card."
+      },
+      "chatAsk": {
+        "one": "Delete the {n} record from the card (confirm_change, token: {token})",
+        "other": "Delete the {n} records from the card (confirm_change, token: {token})"
+      }
+    },
+    "merge": {
+      "heading": "Merge two records",
+      "intro": "Nothing is merged yet. The duplicate joins the record kept: its links move there and it is deleted. Press Merge, or Cancel.",
+      "primary": "Merge",
+      "busy": "Merging…",
+      "done": "The two records were merged.",
+      "cancelled": "Cancelled: nothing was merged.",
+      "gone": "This merge is no longer waiting: it was already made or cancelled, more than 30 minutes have passed, or the server restarted. Nothing was merged now.",
+      "sent": "Sent to the chat: the assistant merges the records with confirm_change.",
+      "chatDone": "Merged the two records from the card.",
+      "chatAsk": "Merge the two records from the card (confirm_change, token: {token})"
+    },
+    "undo": {
+      "heading": "Undo a change",
+      "intro": "Nothing is undone yet. Check what the undo does and press Undo, or Cancel.",
+      "primary": "Undo",
+      "busy": "Undoing…",
+      "done": "The change was undone.",
+      "running": "Gramps Web is still undoing the change in the background; the assistant can check the recent changes.",
+      "cancelled": "Cancelled: nothing was undone.",
+      "gone": "This undo is no longer waiting: it was already made or cancelled, more than 30 minutes have passed, or the server restarted. Nothing was undone now.",
+      "sent": "Sent to the chat: the assistant undoes the change with confirm_change.",
+      "chatDone": "Undid the change from the card.",
+      "chatAsk": "Undo the change from the card (confirm_change, token: {token})"
+    }
+  },
+  "sections": {
+    "keep": "Kept",
+    "duplicate": "Merged into it and deleted",
+    "undoAdded": "Will be deleted",
+    "undoUpdated": "Will get their earlier version back",
+    "undoDeleted": "Will be restored"
+  },
+  "transaction": "Change to undo",
+  "moreRecords": {
+    "one": "… and {n} more record",
+    "other": "… and {n} more records"
+  },
+  "conflicts": "Conflicts the undo overrides",
+  "conflictsNote": "Overriding overwrites later changes to these records and may leave links to missing records.",
+  "undoHistory": "The undo is a change of its own, which can be undone in turn.",
+  "unlinked": "Links removed from other records",
+  "alsoCitations": {
+    "one": "Gramps Web also deletes {n} citation of the deleted sources.",
+    "other": "Gramps Web also deletes {n} citations of the deleted sources."
+  },
+  "alsoFamilies": "Gramps Web also deletes a family left without father, mother and children.",
+  "deleteHistory": "The change history keeps the deleted records: an undo can bring them back.",
+  "mergeKeeps": {
+    "person": "The kept person keeps their name, gender, birth and death; the duplicate's name becomes an alternate name, and its events, parents, families, notes, citations and media move to the kept person.",
+    "family": "The kept family keeps its relationship type unless it is Unknown; the duplicate's children, events, notes, citations and media move to it.",
+    "event": "The kept event keeps its type, date, place and description; the duplicate's notes, citations, media and participants move to it.",
+    "place": "The kept place keeps its name, type, coordinates and code; the duplicate's names become alternate names, and its enclosing places, notes, citations, media and events move to it.",
+    "source": "The kept source keeps its title, author and publication info; the duplicate's notes, media and repositories move to it, and its citations now cite the kept source.",
+    "citation": "The kept citation keeps its page, date and source; the duplicate's notes and media, and the records that cited it, move to it.",
+    "note": "The kept note keeps its text and type; the duplicate's text is dropped, and the records that showed it now show the kept note.",
+    "media": "The kept media object keeps its file, date and description; the duplicate's file is no longer used, and its notes, citations and the records that showed it move to the kept one.",
+    "repository": "The kept repository keeps its name and type; the duplicate's addresses, URLs and notes move to it, and its sources now name the kept repository."
+  },
+  "mergeFamiliesOn": "A family the duplicate had with the same partner is merged too.",
+  "mergeFamiliesOff": "Families with the same partner stay separate.",
+  "mergeFathers": "The two fathers become one person: {kept} stays, and {merged} is merged into that person and deleted.",
+  "mergeMothers": "The two mothers become one person: {kept} stays, and {merged} is merged into that person and deleted.",
+  "mergeHistory": "The change history keeps the duplicate: an undo can reverse the merge.",
+  "include": "Save “{title}”",
+  "along": "Left out together with “{title}”.",
+  "leftOutLink": "Left out: this link is not saved.",
+  "keptOf": {
+    "one": "{n} of {total} record will be saved; links to the others are left out.",
+    "other": "{n} of {total} records will be saved; links to the others are left out."
+  },
+  "noneKept": "Every record is left out: tick at least one, or press Cancel.",
+  "fixFields": "A corrected field is not valid: fix it before saving.",
+  "edit": {
+    "open": "Correct",
+    "close": "Done",
+    "edited": "corrected",
+    "empty": "Give a value, or put back the old one.",
+    "tooLong": "Up to {n} characters.",
+    "oneLine": "One line, without control characters.",
+    "control": "Of the control characters, only line breaks and tabs are allowed."
+  },
+  "editFields": {
+    "firstName": "Given name",
+    "patronymic": "Patronymic",
+    "matronymic": "Matronymic",
+    "surname": "Surname",
+    "name": "Name",
+    "title": "Title",
+    "page": "Volume/page",
+    "description": "Description",
+    "text": "Text"
+  },
+  "groups": {
+    "Person": "People",
+    "Family": "Families",
+    "Event": "Events",
+    "Citation": "Citations",
+    "Source": "Sources",
+    "Repository": "Repositories",
+    "Place": "Places",
+    "Media": "Media",
+    "Note": "Notes",
+    "Tag": "Tags"
+  },
+  "single": {
+    "Person": "Person",
+    "Family": "Family",
+    "Event": "Event",
+    "Citation": "Citation",
+    "Source": "Source",
+    "Repository": "Repository",
+    "Place": "Place",
+    "Media": "Media",
+    "Note": "Note",
+    "Tag": "Tag"
+  },
+  "fields": {
+    "gender": "Gender",
+    "parents": "Parents",
+    "families": "Families",
+    "events": "Events",
+    "associations": "Associations",
+    "attributes": "Attributes",
+    "citations": "Citations",
+    "notes": "Notes",
+    "media": "Media",
+    "relationship": "Relationship",
+    "father": "Father",
+    "mother": "Mother",
+    "children": "Children",
+    "date": "Date",
+    "place": "Place",
+    "description": "Description",
+    "source": "Source",
+    "page": "Volume/page",
+    "confidence": "Confidence",
+    "author": "Author",
+    "pubinfo": "Publication",
+    "abbrev": "Abbreviation",
+    "repositories": "Repositories",
+    "type": "Type",
+    "enclosedBy": "Enclosed by",
+    "code": "Code",
+    "coordinates": "Coordinates",
+    "text": "Text",
+    "tags": "Tags",
+    "color": "Color",
+    "priority": "Priority",
+    "file": "File"
+  },
+  "values": {
+    "gender": {
+      "Female": "Female",
+      "Male": "Male",
+      "Unknown": "Unknown"
+    },
+    "confidence": {
+      "Very Low": "Very Low",
+      "Low": "Low",
+      "Normal": "Normal",
+      "High": "High",
+      "Very High": "Very High"
+    },
+    "relationship": {
+      "Married": "Married",
+      "Unmarried": "Unmarried",
+      "Civil Union": "Civil Union",
+      "Unknown": "Unknown"
+    }
+  }
+}

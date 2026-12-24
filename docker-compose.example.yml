@@ -71,6 +71,8 @@ services:
       # Change cards show in MCP Apps clients; the confirmation dialogs of delete_records,
       # merge_records and undo_change need MCP_STATELESS=false. off turns both off.
       GRAMPS_CONFIRMATION: ${GRAMPS_CONFIRMATION:-when-supported}
+      # Language of the change cards: auto (the app's language), en, de, es, fr, pt-BR or ru.
+      GRAMPS_CARD_LANGUAGE: ${GRAMPS_CARD_LANGUAGE:-auto}
       # false publishes delete_records, merge_records and undo_change without the
       # anthropic/requiresUserInteraction metadata that makes Claude Code ask on every call.
       GRAMPS_REQUIRE_USER_INTERACTION: ${GRAMPS_REQUIRE_USER_INTERACTION:-true}

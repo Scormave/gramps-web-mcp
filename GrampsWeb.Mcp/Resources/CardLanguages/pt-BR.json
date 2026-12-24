@@ -1,0 +1,237 @@
+{
+  "names": ["Portuguese", "Brazilian Portuguese", "português", "portugues", "português brasileiro", "portugues brasileiro"],
+  "heading": "Alteração na árvore",
+  "preparing": "Preparando a alteração…",
+  "cancel": "Cancelar",
+  "cancelling": "Cancelando…",
+  "legendNew": "novo, salvo junto",
+  "legendOld": "já está na árvore",
+  "toolCancelled": "A chamada foi cancelada: a árvore não foi alterada.",
+  "noChange": "Nada a confirmar: o servidor respondeu sem uma alteração pendente aqui. O assistente tem a resposta.",
+  "noToken": "O servidor não enviou um token com esta alteração, por isso o cartão não pode confirmá-la. A árvore não foi alterada. Peça ao assistente que tente novamente.",
+  "noTools": "Neste aplicativo o cartão não pode fazer a alteração nem enviar uma mensagem ao chat. Diga ao assistente que o administrador do servidor pode definir GRAMPS_CONFIRMATION=off para trabalhar sem cartão.",
+  "refused": "O servidor não fez a alteração; a resposta dele explica o motivo.",
+  "partially_deleted": "Apenas parte dos registros foi excluída; a resposta do servidor informa quais.",
+  "failed": "Falha: ",
+  "reply": "Resposta do servidor",
+  "repeated": " Isso já tinha sido feito antes, e nada foi alterado agora.",
+  "more": "… e mais {n}",
+  "kinds": {
+    "create": {
+      "heading": "Novos registros para a árvore",
+      "intro": "Ainda não há nada na árvore. Confira os registros e clique em “Salvar” ou, se algo estiver errado, em “Cancelar”.",
+      "primary": "Salvar",
+      "busy": "Salvando…",
+      "done": {
+        "one": "{n} registro salvo.",
+        "other": "{n} registros salvos."
+      },
+      "cancelled": "Cancelado: nada foi gravado na árvore.",
+      "gone": "Estes registros não estão mais pendentes: já foram salvos ou cancelados, passaram-se mais de 30 minutos ou o servidor foi reiniciado. Nada foi gravado na árvore agora.",
+      "sent": "Enviado ao chat: o assistente salva os registros com confirm_change.",
+      "chatDone": {
+        "one": "{n} registro do cartão salvo.",
+        "other": "{n} registros do cartão salvos."
+      },
+      "chatIds": " IDs do Gramps: {ids}.",
+      "chatIdsMore": " IDs do Gramps: {ids} e mais {more}.",
+      "chatAsk": {
+        "one": "Salve {n} registro do cartão (confirm_change, token: {token}{choices})",
+        "other": "Salve os {n} registros do cartão (confirm_change, token: {token}{choices})"
+      },
+      "hintPick": "Desmarque um registro para não salvá-lo.",
+      "hintEdit": "“Corrigir” permite ajustar um nome ou um texto."
+    },
+    "delete": {
+      "heading": "Excluir da árvore",
+      "intro": "Nada foi excluído ainda. Confira os registros e clique em “Excluir” ou, para mantê-los, em “Cancelar”.",
+      "primary": "Excluir",
+      "busy": "Excluindo…",
+      "done": {
+        "one": "{n} registro excluído.",
+        "other": "{n} registros excluídos."
+      },
+      "cancelled": "Cancelado: nada foi excluído.",
+      "gone": "Esta exclusão não está mais pendente: já foi feita ou cancelada, passaram-se mais de 30 minutos ou o servidor foi reiniciado. Nada foi excluído agora.",
+      "sent": "Enviado ao chat: o assistente exclui os registros com confirm_change.",
+      "chatDone": {
+        "one": "{n} registro do cartão excluído.",
+        "other": "{n} registros do cartão excluídos."
+      },
+      "chatAsk": {
+        "one": "Exclua {n} registro do cartão (confirm_change, token: {token})",
+        "other": "Exclua os {n} registros do cartão (confirm_change, token: {token})"
+      }
+    },
+    "merge": {
+      "heading": "Mesclar dois registros",
+      "intro": "Nada foi mesclado ainda. A duplicata se junta ao registro mantido: os vínculos dela passam para ele, e ela é excluída. Clique em “Mesclar” ou em “Cancelar”.",
+      "primary": "Mesclar",
+      "busy": "Mesclando…",
+      "done": "Os dois registros foram mesclados.",
+      "cancelled": "Cancelado: nada foi mesclado.",
+      "gone": "Esta mesclagem não está mais pendente: já foi feita ou cancelada, passaram-se mais de 30 minutos ou o servidor foi reiniciado. Nada foi mesclado agora.",
+      "sent": "Enviado ao chat: o assistente mescla os registros com confirm_change.",
+      "chatDone": "Os dois registros do cartão foram mesclados.",
+      "chatAsk": "Mescle os dois registros do cartão (confirm_change, token: {token})"
+    },
+    "undo": {
+      "heading": "Desfazer uma alteração",
+      "intro": "Nada foi desfeito ainda. Confira o que vai acontecer e clique em “Desfazer” ou em “Cancelar”.",
+      "primary": "Desfazer",
+      "busy": "Desfazendo…",
+      "done": "A alteração foi desfeita.",
+      "running": "O Gramps Web ainda está desfazendo a alteração em segundo plano; o assistente pode consultar as alterações recentes.",
+      "cancelled": "Cancelado: nada foi desfeito.",
+      "gone": "Esta operação não está mais pendente: já foi feita ou cancelada, passaram-se mais de 30 minutos ou o servidor foi reiniciado. Nada foi desfeito agora.",
+      "sent": "Enviado ao chat: o assistente desfaz a alteração com confirm_change.",
+      "chatDone": "A alteração do cartão foi desfeita.",
+      "chatAsk": "Desfaça a alteração do cartão (confirm_change, token: {token})"
+    }
+  },
+  "sections": {
+    "keep": "Mantido",
+    "duplicate": "Mesclado a ele e excluído",
+    "undoAdded": "Serão excluídos",
+    "undoUpdated": "Voltarão à versão anterior",
+    "undoDeleted": "Serão restaurados"
+  },
+  "transaction": "Alteração a desfazer",
+  "moreRecords": {
+    "one": "… e mais {n} registro",
+    "other": "… e mais {n} registros"
+  },
+  "conflicts": "Conflitos que serão ignorados",
+  "conflictsNote": "Alterações posteriores destes registros serão sobrescritas, e podem restar vínculos com registros que não existem mais.",
+  "undoHistory": "Desfazer também é uma alteração, que por sua vez pode ser desfeita.",
+  "unlinked": "Vínculos removidos de outros registros",
+  "alsoCitations": {
+    "one": "O Gramps Web também exclui {n} citação das fontes excluídas.",
+    "other": "O Gramps Web também exclui {n} citações das fontes excluídas."
+  },
+  "alsoFamilies": "O Gramps Web também exclui uma família que fique sem pai, mãe e filhos.",
+  "deleteHistory": "O histórico de alterações guarda os registros excluídos: é possível recuperá-los desfazendo a alteração.",
+  "mergeKeeps": {
+    "person": "A pessoa mantida conserva nome, sexo, nascimento e falecimento; o nome da duplicata vira um nome alternativo, e os eventos, pais, famílias, anotações, citações e mídias dela passam para a pessoa mantida.",
+    "family": "A família mantida conserva o tipo de relacionamento, a menos que seja “Desconhecido”; os filhos, eventos, anotações, citações e mídias da duplicata passam para ela.",
+    "event": "O evento mantido conserva tipo, data, lugar e descrição; as anotações, citações, mídias e participantes da duplicata passam para ele.",
+    "place": "O lugar mantido conserva nome, tipo, coordenadas e código; os nomes da duplicata viram nomes alternativos, e os lugares que a englobam, suas anotações, citações, mídias e eventos passam para o lugar mantido.",
+    "source": "A fonte mantida conserva título, autor e informações da publicação; as anotações, mídias e repositórios da duplicata passam para ela, e as citações da duplicata agora se referem à fonte mantida.",
+    "citation": "A citação mantida conserva página, data e fonte; as anotações e mídias da duplicata, e os registros que a citavam, passam para ela.",
+    "note": "A anotação mantida conserva texto e tipo; o texto da duplicata é descartado, e os registros que a mostravam agora mostram a anotação mantida.",
+    "media": "O objeto de mídia mantido conserva arquivo, data e descrição; o arquivo da duplicata deixa de ser usado, e as anotações, citações e registros que a mostravam passam para o objeto mantido.",
+    "repository": "O repositório mantido conserva nome e tipo; os endereços, URLs e anotações da duplicata passam para ele, e as fontes dela agora se referem ao repositório mantido."
+  },
+  "mergeFamiliesOn": "Uma família que a duplicata tinha com o mesmo parceiro também é mesclada.",
+  "mergeFamiliesOff": "Famílias com o mesmo parceiro continuam separadas.",
+  "mergeFathers": "Os dois pais passam a ser uma só pessoa: {kept} permanece, e {merged} é mesclado a essa pessoa e excluído.",
+  "mergeMothers": "As duas mães passam a ser uma só pessoa: {kept} permanece, e {merged} é mesclada a essa pessoa e excluída.",
+  "mergeHistory": "O histórico de alterações guarda a duplicata: é possível desfazer a mesclagem.",
+  "include": "Salvar “{title}”",
+  "along": "Deixado de fora junto com “{title}”.",
+  "leftOutLink": "Deixado de fora: este vínculo não é salvo.",
+  "keptOf": {
+    "one": "Será salvo {n} de {total} registro; os vínculos com os demais ficam de fora.",
+    "other": "Registros a salvar: {n} de {total}; os vínculos com os demais ficam de fora."
+  },
+  "noneKept": "Todos os registros estão desmarcados: marque pelo menos um ou clique em “Cancelar”.",
+  "fixFields": "Um campo corrigido não é válido: ajuste-o antes de salvar.",
+  "edit": {
+    "open": "Corrigir",
+    "close": "Pronto",
+    "edited": "corrigido",
+    "empty": "Informe um valor ou recoloque o anterior.",
+    "tooLong": "Até {n} caracteres.",
+    "oneLine": "Uma única linha, sem caracteres de controle.",
+    "control": "Dos caracteres de controle, só são permitidas quebras de linha e tabulações."
+  },
+  "editFields": {
+    "firstName": "Nome próprio",
+    "patronymic": "Patronímico",
+    "matronymic": "Matronímico",
+    "surname": "Sobrenome",
+    "name": "Nome",
+    "title": "Título",
+    "page": "Volume/página",
+    "description": "Descrição",
+    "text": "Texto"
+  },
+  "groups": {
+    "Person": "Pessoas",
+    "Family": "Famílias",
+    "Event": "Eventos",
+    "Citation": "Citações",
+    "Source": "Fontes",
+    "Repository": "Repositórios",
+    "Place": "Lugares",
+    "Media": "Mídias",
+    "Note": "Anotações",
+    "Tag": "Etiquetas"
+  },
+  "single": {
+    "Person": "Pessoa",
+    "Family": "Família",
+    "Event": "Evento",
+    "Citation": "Citação",
+    "Source": "Fonte",
+    "Repository": "Repositório",
+    "Place": "Lugar",
+    "Media": "Objeto de mídia",
+    "Note": "Anotação",
+    "Tag": "Etiqueta"
+  },
+  "fields": {
+    "gender": "Sexo",
+    "parents": "Pais",
+    "families": "Famílias",
+    "events": "Eventos",
+    "associations": "Associações",
+    "attributes": "Atributos",
+    "citations": "Citações",
+    "notes": "Anotações",
+    "media": "Mídias",
+    "relationship": "Relacionamento",
+    "father": "Pai",
+    "mother": "Mãe",
+    "children": "Filhos",
+    "date": "Data",
+    "place": "Lugar",
+    "description": "Descrição",
+    "source": "Fonte",
+    "page": "Volume/página",
+    "confidence": "Confiança",
+    "author": "Autor",
+    "pubinfo": "Publicação",
+    "abbrev": "Abreviação",
+    "repositories": "Repositórios",
+    "type": "Tipo",
+    "enclosedBy": "Englobado por",
+    "code": "Código",
+    "coordinates": "Coordenadas",
+    "text": "Texto",
+    "tags": "Etiquetas",
+    "color": "Cor",
+    "priority": "Prioridade",
+    "file": "Arquivo"
+  },
+  "values": {
+    "gender": {
+      "Female": "Feminino",
+      "Male": "Masculino",
+      "Unknown": "Desconhecido"
+    },
+    "confidence": {
+      "Very Low": "Muito baixo",
+      "Low": "Baixo",
+      "Normal": "Normal",
+      "High": "Alto",
+      "Very High": "Muito alto"
+    },
+    "relationship": {
+      "Married": "Casados",
+      "Unmarried": "Solteiros",
+      "Civil Union": "União civil",
+      "Unknown": "Desconhecido"
+    }
+  }
+}

@@ -20,7 +20,8 @@ public record GrampsConfig(
     long MediaUploadMaxBytes = GrampsConfig.DefaultMediaUploadMaxBytes,
     ConfirmationMode Confirmation = ConfirmationMode.WhenSupported,
     bool RequireUserInteraction = true,
-    IReadOnlyList<string>? MediaUploadHosts = null)
+    IReadOnlyList<string>? MediaUploadHosts = null,
+    string? CardLanguage = null)
 {
     public const long DefaultMediaMaxBytes = 5 * 1024 * 1024;
 
@@ -95,6 +96,7 @@ public record GrampsConfig(
         var mediaUploadHosts = ParseHostList(ReadEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS"),
             "GRAMPS_MEDIA_UPLOAD_HOSTS", errors);
         var confirmation = ParseConfirmationMode(ReadEnvironmentVariable("GRAMPS_CONFIRMATION"), errors);
+        var cardLanguage = ParseCardLanguage(ReadEnvironmentVariable("GRAMPS_CARD_LANGUAGE"), errors);
         const string interactionVariable = "GRAMPS_REQUIRE_USER_INTERACTION";
         var requireUserInteraction = ParseStrictBool(ReadEnvironmentVariable(interactionVariable),
             interactionVariable, defaultValue: true, errors);
@@ -150,7 +152,8 @@ public record GrampsConfig(
             MediaUploadMaxBytes: mediaUploadMaxBytes,
             Confirmation: confirmation,
             RequireUserInteraction: requireUserInteraction,
-            MediaUploadHosts: mediaUploadHosts);
+            MediaUploadHosts: mediaUploadHosts,
+            CardLanguage: cardLanguage);
     }
 
     /// <summary>
@@ -305,6 +308,22 @@ public record GrampsConfig(
                            "(true and false are also accepted, for when-supported and off)");
                 return ConfirmationMode.WhenSupported;
         }
+    }
+
+    /// <summary>
+    /// The change card's language, one of <see cref="CardLanguages.Codes"/>, or null for <c>auto</c>: the card
+    /// then follows the app that shows it.
+    /// </summary>
+    private static string? ParseCardLanguage(string? value, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (CardLanguages.Match(value) is { } language)
+            return language;
+
+        errors.Add($"GRAMPS_CARD_LANGUAGE must be auto or one of {CardLanguages.Listed}; " +
+                   $"\"{value.Trim()}\" is not");
+        return null;
     }
 
     private static bool ParseStrictBool(string? value, string name, bool defaultValue, List<string> errors)

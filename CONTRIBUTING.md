@@ -54,6 +54,13 @@ npm ci --prefix scripts/tdqs --ignore-scripts
 It runs the checks of Glama's TDQS that need no model, such as parameters
 without a description, and fails on any error or warning.
 
+## Translations of the change card
+
+Corrections to the card's German, Spanish, French, Brazilian Portuguese or
+Russian texts are welcome, and so are new languages: each is one JSON file in
+`GrampsWeb.Mcp/Resources/CardLanguages`. See
+[Change card texts](GrampsWeb.Mcp/docs/DEVELOPER_GUIDE.md#change-card-texts).
+
 ## Development guide
 
 See [GrampsWeb.Mcp/docs/DEVELOPER_GUIDE.md](GrampsWeb.Mcp/docs/DEVELOPER_GUIDE.md) for:

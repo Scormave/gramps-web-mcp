@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GrampsWeb.Mcp.Config;
@@ -46,25 +47,43 @@ internal static class McpApps
         "undo_change"
     };
 
-    /// <summary>The card's HTML, embedded in the assembly.</summary>
-    internal static string ChangeCardHtml => Html.Value;
+    /// <summary>The change card as clients read it.</summary>
+    /// <param name="Uri">
+    /// The card's URI, which ends in a hash of its HTML: hosts may keep a card they read once, so a changed card,
+    /// also one in another language, gets a new URI.
+    /// </param>
+    /// <param name="Html">The card's HTML with the texts of every language.</param>
+    internal sealed record ChangeCardPage(string Uri, string Html);
+
+    private static readonly ConcurrentDictionary<string, ChangeCardPage> Cards = new(StringComparer.Ordinal);
+
+    /// <summary>Serializes the card's texts as they are, not as <c>\u</c> escapes; <c>&lt;</c> is escaped after.</summary>
+    private static readonly JsonSerializerOptions CardJson = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     /// <summary>
-    /// The card's URI, which ends in a hash of its HTML: hosts may keep a card they read once, so a changed
-    /// card gets a new URI.
+    /// The card in <paramref name="language"/>, one of <see cref="CardLanguages.Codes"/>, or, when null, in the
+    /// language of the app that shows it.
     /// </summary>
-    internal static string ChangeCardUri => Uri.Value;
-
-    private static readonly Lazy<string> Html = new(() =>
+    internal static ChangeCardPage ChangeCard(string? language) => Cards.GetOrAdd(language ?? "", _ =>
     {
         using var stream = typeof(McpApps).Assembly.GetManifestResourceStream("GrampsWeb.Mcp.ChangeCard.html")
             ?? throw new InvalidOperationException("The change card is missing from the assembly.");
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        var texts = new JsonObject(CardLanguages.Codes.Select(code =>
+            KeyValuePair.Create<string, JsonNode?>(code, CardLanguages.Read(code))));
+        var html = reader.ReadToEnd()
+            .Replace("__CARD_LANGUAGES__", ScriptJson(texts), StringComparison.Ordinal)
+            .Replace("__CARD_LANGUAGE__", ScriptJson(JsonValue.Create(language)), StringComparison.Ordinal);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(html)))[..12];
+        return new ChangeCardPage("ui://gramps/change-card/" + hash, html);
     });
 
-    private static readonly Lazy<string> Uri = new(() =>
-        "ui://gramps/change-card/" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Html.Value)))[..12]);
+    /// <summary><paramref name="node"/> as JSON that cannot end the script it is written into.</summary>
+    private static string ScriptJson(JsonNode? node) =>
+        (node?.ToJsonString(CardJson) ?? "null").Replace("<", "\\u003c", StringComparison.Ordinal);
 
     /// <summary>Clients whose MCP Apps support was already logged, so each is logged once.</summary>
     private static readonly ConcurrentDictionary<string, byte> LoggedClients = new();
@@ -142,7 +161,7 @@ internal static class McpApps
     /// card in <c>_meta</c> and loses <c>anthropic/requiresUserInteraction</c>, since the user confirms in the card
     /// and the tool itself only prepares. Other tools are returned as they are; the registered tool is not changed.
     /// </summary>
-    public static Tool WithCard(Tool tool, string requiresUserInteractionMeta)
+    public static Tool WithCard(Tool tool, string requiresUserInteractionMeta, string? cardLanguage = null)
     {
         if (!CardTools.Contains(tool.Name))
             return tool;
@@ -151,8 +170,9 @@ internal static class McpApps
         if (node["_meta"] is not JsonObject meta)
             node["_meta"] = meta = new JsonObject();
         meta.Remove(requiresUserInteractionMeta);
-        meta[UiMeta] = new JsonObject { ["resourceUri"] = ChangeCardUri };
-        meta[LegacyResourceUriMeta] = ChangeCardUri;
+        var cardUri = ChangeCard(cardLanguage).Uri;
+        meta[UiMeta] = new JsonObject { ["resourceUri"] = cardUri };
+        meta[LegacyResourceUriMeta] = cardUri;
         return node.Deserialize<Tool>(McpJsonUtilities.DefaultOptions)!;
     }
 }
