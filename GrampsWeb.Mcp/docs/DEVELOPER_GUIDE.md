@@ -437,6 +437,12 @@ Update tools follow this pattern:
    in `If-Match`. HTTP 412 ends the attempt. With a pre-3.26 API or no
    strong ETag, `PutMutationAsync` rereads the object inside the write gate
    and checks its JSON against the original before sending the PUT.
+   It returns the record before and after, taken from Gramps Web's answer
+5. `UpdateReply.SaveAsync` calls step 4 and formats the reply: the header and
+   each changed field before and after. The record is saved by then, so names
+   that cannot be read must leave bare handles, never an error. A tool that
+   saves more than once, such as `update_media`, collects the changes and calls
+   `UpdateReply.FormatAsync`
 
 When a request accepts gzip, which a proxy or CDN in front of Gramps Web may
 add, Gramps Web compresses a response of 500 bytes or more and appends the
@@ -706,6 +712,8 @@ dotnet run --project GrampsWeb.Mcp/GrampsWeb.Mcp.csproj
 | Add shared tool description text | `Tools/ToolDescriptionFragments.cs` |
 | Map tool input to create request DTOs | `Requests/GrampsRequestMapping.cs` |
 | Patch stored JSON in update tools | `Tools/GrampsObjectPatch.cs` |
+| Save an update and show what changed | `Tools/UpdateReply.cs` |
+| Name a field in the update replies | `Formatters/RecordHistoryFormatter.cs` (`PlainFieldNames`) |
 | Configure API connection | `Config/GrampsConfig.cs` (env vars) |
 | Configure media resource safeguards | `Config/GrampsConfig.cs` (`GRAMPS_MEDIA_*`) |
 | Configure transport | `Config/McpTransportConfig.cs` (env vars) |

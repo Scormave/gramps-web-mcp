@@ -87,7 +87,7 @@ public static class CitationTools
         "for one record, create a new citation with create_records; to remove one, delete_records. " +
         "sourceHandle moves the citation to another source, an empty string clears date, and attributes replace the whole " +
         "list whatever linkMode says. " + ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID; a missing citation returns a not-found message. " +
+        ToolDescriptionFragments.UpdateReply + "a missing citation returns a not-found message. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateCitation(
         [Description("The citation to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -146,8 +146,7 @@ public static class CitationTools
             citation.ApplyHandles("tag_list", tagHandles, linkMode);
             citation.Set("private", isPrivate);
 
-            await citation.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Citation", citation.Handle, citation.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Citation", citation);
         }
         catch (Exception ex)
         {

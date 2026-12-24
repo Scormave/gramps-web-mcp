@@ -189,7 +189,7 @@ public static class EventTools
         "or family's eventRefs with update_person or update_family, which also hold each participant's role. " +
         "For a new event use create_records; to remove one, delete_records. An empty string clears date, and attributes " +
         "replace the whole list whatever linkMode says. " + ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID; a missing event returns a not-found message, and an unknown type or unreadable " +
+        ToolDescriptionFragments.UpdateReply + "a missing event returns a not-found message, and an unknown type or unreadable " +
         "date is rejected before anything is saved. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateEvent(
@@ -253,8 +253,7 @@ public static class EventTools
             evt.ApplyHandles("tag_list", tagHandles, linkMode);
             evt.Set("private", isPrivate);
 
-            await evt.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Event", evt.Handle, evt.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Event", evt);
         }
         catch (Exception ex)
         {

@@ -381,7 +381,8 @@ public class GrampsApiClient
     /// </summary>
     public Task PutMutationAsync(string path, object body) => PutMutationAsync(path, body, original: null);
 
-    internal async Task PutMutationAsync(string path, object body, GrampsJsonResponse? original)
+    /// <summary>As <see cref="PutMutationAsync(string, object)"/>; returns the answer, the records the update changed.</summary>
+    internal async Task<string> PutMutationAsync(string path, object body, GrampsJsonResponse? original)
     {
         EnsureWritable();
         var json = JsonSerializer.Serialize(body, GrampsJson.UpdateOptions);
@@ -412,6 +413,7 @@ public class GrampsApiClient
             if (response.StatusCode == HttpStatusCode.PreconditionFailed && original?.ETag is not null)
                 throw new GrampsApiException(response.StatusCode, responseBody, $"HTTP 412. {conflict}");
             ThrowIfMutationFailed(response, responseBody);
+            return responseBody;
         }
         catch (HttpRequestException ex)
         {

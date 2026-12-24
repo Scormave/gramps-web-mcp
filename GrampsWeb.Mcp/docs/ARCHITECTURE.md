@@ -558,6 +558,11 @@ Convert models into human-readable text for MCP tool responses.  Strategy:
   next-step hints after an upload; `update_place` adds the stored type,
   coordinates and enclosing places, so an argument the client dropped shows
   as a value that was not set
+- `RecordHistoryFormatter` compares two stored versions of a record, for the
+  record history and for the replies of the update tools. `UpdateReply` (in
+  `Tools/`) saves the patched record and feeds it the `old` and `new` record
+  of Gramps Web's answer to the `PUT`, so showing the change needs no further
+  read of the record, only of the names it links to
 
 ### 8. Dates (`Dates/`)
 

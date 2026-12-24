@@ -122,8 +122,8 @@ public static class FamilyTools
         "citations or media by date without changing which are linked. " + ToolDescriptionFragments.UpdateSemantics + " " +
         "Gramps Web keeps the people's side in step in the same save: a new father, mother or child gets the family on " +
         "their record, and one replaced or removed loses it; a father, mother or new child that does not exist makes it " +
-        "refuse the change, and nothing is saved. Returns a short header with the type, action updated, handle and " +
-        "Gramps ID, not the changed family: read it back with get_records. A missing family returns a not-found message. " +
+        "refuse the change, and nothing is saved. " + ToolDescriptionFragments.UpdateReply +
+        "a missing family returns a not-found message. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateFamily(
         [Description("The family to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -199,8 +199,7 @@ public static class FamilyTools
             family.Set("private", isPrivate);
             await LinkOrder.SortAsync(client, family.Root, sortedLists);
 
-            await family.SaveAsync(client);
-            return ResponseEnvelope.UpdateSuccess("Family", family.Handle, family.GrampsId);
+            return await UpdateReply.SaveAsync(client, "Family", family);
         }
         catch (Exception ex)
         {

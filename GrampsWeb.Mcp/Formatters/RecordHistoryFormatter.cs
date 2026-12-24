@@ -16,6 +16,9 @@ public static class RecordHistoryFormatter
     /// <summary>Field lines shown per change; the others are counted.</summary>
     internal const int MaxFieldLinesPerChange = 12;
 
+    /// <summary>Field lines shown of an update, which are for checking it; the others are counted.</summary>
+    internal const int MaxUpdateLines = 40;
+
     /// <summary>Characters of a value shown before it is cut.</summary>
     internal const int MaxValueChars = 80;
 
@@ -59,6 +62,53 @@ public static class RecordHistoryFormatter
         ["media_list"] = "media",
         ["reporef_list"] = "repositories",
         ["tag_list"] = "tags",
+        ["birth_event"] = "events",
+        ["death_event"] = "events",
+    };
+
+    /// <summary>What <see cref="FormatUpdate"/> calls the fields whose Gramps name is not a plain word.</summary>
+    private static readonly Dictionary<string, string> PlainFieldNames = new(StringComparer.Ordinal)
+    {
+        ["primary_name"] = "name",
+        ["alternate_names"] = "alternate names",
+        ["alt_names"] = "alternate names",
+        ["first_name"] = "given name",
+        ["surname_list"] = "surname",
+        ["origintype"] = "origin",
+        ["call"] = "call name",
+        ["nick"] = "nickname",
+        ["famnick"] = "family nickname",
+        ["event_ref_list"] = "events",
+        ["birth_event"] = "birth event",
+        ["death_event"] = "death event",
+        ["family_list"] = "families",
+        ["parent_family_list"] = "parent families",
+        ["father_handle"] = "father",
+        ["mother_handle"] = "mother",
+        ["child_ref_list"] = "children",
+        ["frel"] = "relation to father",
+        ["mrel"] = "relation to mother",
+        ["person_ref_list"] = "associations",
+        ["rel"] = "relation",
+        ["placeref_list"] = "enclosed by",
+        ["place_type"] = "type",
+        ["long"] = "lon",
+        ["source_handle"] = "source",
+        ["reporef_list"] = "repositories",
+        ["call_number"] = "call number",
+        ["media_type"] = "media type",
+        ["pubinfo"] = "publication info",
+        ["abbrev"] = "abbreviation",
+        ["citation_list"] = "citations",
+        ["note_list"] = "notes",
+        ["media_list"] = "media",
+        ["rect"] = "region",
+        ["tag_list"] = "tags",
+        ["attribute_list"] = "attributes",
+        ["address_list"] = "addresses",
+        ["desc"] = "description",
+        ["mime"] = "MIME type",
+        ["gramps_id"] = "Gramps ID",
     };
 
     /// <summary>Gramps type classes and the <c>/api/types/default/{category}/map</c> that names their values.</summary>
@@ -91,7 +141,7 @@ public static class RecordHistoryFormatter
     /// missing, null or an empty object, as Gramps Web sends for the side an add or a delete does not have, counts
     /// as no record: the other side's fields that hold a value are then listed as <see cref="DiffKind.Changed"/>
     /// from or to nothing. Lists of handles compare as sets, lists of links by the record they link to, and other
-    /// lists by position.
+    /// lists by position once the items both sides have are left out.
     /// </summary>
     public static IReadOnlyList<FieldDiff> Compare(JsonElement? before, JsonElement? after)
     {
@@ -202,6 +252,26 @@ public static class RecordHistoryFormatter
         return sb.ToString();
     }
 
+    /// <summary>
+    /// What an update changed: "Changed:" and up to <see cref="MaxUpdateLines"/> lines such as
+    /// <c>- surname: "Weber" → "Webber"</c> or <c>- events: added Birth — 1890 [handle: e1] (role: Primary)</c>,
+    /// with the fields in plain words; or that nothing changed.
+    /// </summary>
+    internal static string FormatUpdate(IReadOnlyList<FieldDiff> diffs, RecordDiffNames names)
+    {
+        var plain = new Names(names.Labels, names.TypeLabels, PlainFields: true);
+        var lines = diffs.Select(diff => Line(diff, snapshot: false, plain)).OfType<string>().ToList();
+        if (lines.Count == 0)
+            return "Nothing changed: the record already had the values that arrived. If you passed others, check " +
+                   "their names; clients drop arguments a tool does not have.";
+        var sb = new StringBuilder("Changed:");
+        foreach (var line in lines.Take(MaxUpdateLines))
+            sb.AppendLine().Append("- ").Append(line);
+        if (lines.Count > MaxUpdateLines)
+            sb.AppendLine().Append($"… (+{lines.Count - MaxUpdateLines} more changes)");
+        return sb.ToString();
+    }
+
     private static string KindOf(GrampsTransactionChange change) => change.TransType switch
     {
         0 => "Added",
@@ -212,7 +282,11 @@ public static class RecordHistoryFormatter
 
     private sealed record Names(
         IReadOnlyDictionary<string, string> Records,
-        IReadOnlyDictionary<string, IReadOnlyList<string>?> Types);
+        IReadOnlyDictionary<string, IReadOnlyList<string>?> Types,
+        bool PlainFields = false)
+    {
+        public string Field(string name) => PlainFields ? PlainFieldNames.GetValueOrDefault(name, name) : name;
+    }
 
     // ── Comparing ─────────────────────────────────────────────────────────────
 
@@ -306,24 +380,39 @@ public static class RecordHistoryFormatter
             return;
         }
 
-        for (var i = 0; i < Math.Max(before.Count, after.Count); i++)
+        // Items both sides have are left out first, so removing one does not show every later one as changed.
+        var left = before.ToList();
+        var right = new List<(JsonElement Item, int Position)>();
+        for (var i = 0; i < after.Count; i++)
         {
-            if (i < before.Count && i < after.Count)
+            var same = left.FindIndex(item => JsonElement.DeepEquals(item, after[i]));
+            if (same >= 0)
+                left.RemoveAt(same);
+            else
+                right.Add((after[i], i + 1));
+        }
+
+        for (var i = 0; i < Math.Max(left.Count, right.Count); i++)
+        {
+            if (i < left.Count && i < right.Count)
             {
-                path[^1] = list with { Position = i + 1 };
-                Walk(path, before[i], after[i], diffs);
+                path[^1] = list with { Position = right[i].Position };
+                Walk(path, left[i], right[i].Item, diffs);
                 path[^1] = list;
             }
-            else if (i < before.Count)
+            else if (i < left.Count)
             {
-                if (!IsEmpty(before[i], list.Name))
-                    diffs.Add(new FieldDiff(path.ToArray(), DiffKind.Removed, before[i], null));
+                if (!IsEmpty(left[i], list.Name))
+                    diffs.Add(new FieldDiff(path.ToArray(), DiffKind.Removed, left[i], null));
             }
-            else if (!IsEmpty(after[i], list.Name))
+            else if (!IsEmpty(right[i].Item, list.Name))
             {
-                diffs.Add(new FieldDiff(path.ToArray(), DiffKind.Added, null, after[i]));
+                diffs.Add(new FieldDiff(path.ToArray(), DiffKind.Added, null, right[i].Item));
             }
         }
+
+        if (left.Count == 0 && right.Count == 0 && !SameValue(old, @new))
+            diffs.Add(new FieldDiff(path.ToArray(), DiffKind.Reordered, old, @new));
     }
 
     private static JsonElement? Present(JsonElement? value) =>
@@ -461,14 +550,31 @@ public static class RecordHistoryFormatter
         };
     }
 
-    /// <summary><c>primary_name.surname_list[1].surname</c>, with a link item named by the record it links to.</summary>
+    /// <summary>
+    /// <c>primary_name.surname_list[1].surname</c>, or <c>surname</c> in plain words, with a link item named by the
+    /// record it links to.
+    /// </summary>
     private static string PathText(IReadOnlyList<PathStep> path, Names names) =>
-        string.Join(".", path.Select(step => step switch
+        string.Join(".", path.Where((_, i) => !names.PlainFields || !IsImplied(path, i)).Select(step => step switch
         {
-            { Position: { } position } => $"{step.Name}[{position}]",
-            { Ref: { } handle } => $"{step.Name}[{(names.Records.TryGetValue(handle, out var label) ? Cut(label, 40) : handle)}]",
-            _ => step.Name
+            { Name: "surname_list", Position: 1 } when names.PlainFields => names.Field(step.Name),
+            { Position: { } position } => $"{names.Field(step.Name)}[{position}]",
+            { Ref: { } handle } =>
+                $"{names.Field(step.Name)}[{(names.Records.TryGetValue(handle, out var label) ? Cut(label, 40) : handle)}]",
+            _ => names.Field(step.Name)
         }));
+
+    /// <summary>
+    /// A step that says nothing in plain words: the primary name before its given name or surname, the surname text
+    /// of an entry of the surname list, and the text of a place's name.
+    /// </summary>
+    private static bool IsImplied(IReadOnlyList<PathStep> path, int index) => path[index].Name switch
+    {
+        "primary_name" => index + 1 < path.Count && path[index + 1].Name is "first_name" or "surname_list",
+        "surname" => index > 0 && path[index - 1].Name == "surname_list",
+        "value" => index > 0 && path[index - 1].Name is "name" or "alt_names",
+        _ => false
+    };
 
     private static string Value(JsonElement? value, string field, Names names)
     {
@@ -516,7 +622,7 @@ public static class RecordHistoryFormatter
             .Where(p => !SkippedFields.Contains(p.Name) && p.Name != except && !IsEmpty(p.Value, p.Name))
             .Select(p => (p.Name, Text: Value(p.Value, p.Name, names)))
             .Where(p => p.Text != None)
-            .Select(p => $"{p.Name}: {p.Text}")), MaxValueChars * 2);
+            .Select(p => $"{names.Field(p.Name)}: {p.Text}")), MaxValueChars * 2);
 
     private static string Link(string handle, Names names) =>
         names.Records.TryGetValue(handle, out var label) ? $"{label} [handle: {handle}]" : $"[handle: {handle}]";

@@ -278,7 +278,7 @@ public static class MediaTools
         "to take it off a record, use that record's update tool with mediaHandles and linkMode remove. " +
         "For a new media record use upload_media; to remove one, delete_records. " +
         ToolDescriptionFragments.UpdateSemantics + " " +
-        "Returns the handle and Gramps ID; a missing media object returns a not-found message, and an unreadable date or file is rejected before anything is saved. " +
+        ToolDescriptionFragments.UpdateReply + "a missing media object returns a not-found message, and an unreadable date or file is rejected before anything is saved. " +
         ToolDescriptionFragments.WriteAccess + " " + ToolDescriptionFragments.InputGuide)]
     public static async Task<string> UpdateMedia(
         [Description("The media object to change. " + ToolDescriptionFragments.HandleDiscovery)]
@@ -334,6 +334,8 @@ public static class MediaTools
                 || citationHandles != null || attributes != null;
 
             List<KeyValuePair<string, string>> stored = [];
+            List<RecordChange?> saves = [];
+            var fileReplaced = false;
             GrampsMedia? current = null;
             if (upload is not null || (!editFields && isPrivate == null))
             {
@@ -344,7 +346,6 @@ public static class MediaTools
 
             if (upload is not null && current is not null)
             {
-                var replaced = false;
                 var identical = string.Equals(current.Checksum, upload.Checksum, StringComparison.OrdinalIgnoreCase);
                 var privateFile = isPrivate ?? current.Private;
                 if (!identical || privateFile)
@@ -365,16 +366,16 @@ public static class MediaTools
                             if (media is null)
                                 return NotFoundHelper.NotFoundMessage("Media", identifier);
                             media.Set("private", true);
-                            await media.SaveAsync(client);
+                            saves.Add(await media.SaveAsync(client));
                         }
                         await ConfirmPrivateMediaAsync(resolvedHandle, current.Checksum, client);
                         // Privacy is already saved. A failed file transfer leaves the old file private.
                         isPrivate = null;
                     }
-                    replaced = await UploadAsync(() => client.PutMediaFileAsync(resolvedHandle, upload.Bytes, upload.MimeType,
+                    fileReplaced = await UploadAsync(() => client.PutMediaFileAsync(resolvedHandle, upload.Bytes, upload.MimeType,
                         expectedChecksum: current.Checksum), upload);
                 }
-                stored.Add(new("file", replaced ? "replaced" : "unchanged (identical)"));
+                stored.Add(new("file", fileReplaced ? "replaced" : "unchanged (identical)"));
                 stored.Add(new("mime", ResponseEnvelope.HeaderValue(upload.MimeType)));
             }
 
@@ -395,7 +396,7 @@ public static class MediaTools
                 media.ApplyHandles("tag_list", tagHandles, linkMode);
                 media.Set("private", isPrivate);
 
-                await media.SaveAsync(client);
+                saves.Add(await media.SaveAsync(client));
                 (savedHandle, savedId) = (media.Handle ?? savedHandle, media.GrampsId ?? savedId);
             }
 
@@ -406,7 +407,8 @@ public static class MediaTools
                 stored.Add(new("attached_to", ResponseEnvelope.HeaderValue(attached)));
             }
 
-            return ResponseEnvelope.UpdateSuccess("Media", savedHandle, savedId, stored.Count > 0 ? stored : null);
+            return await UpdateReply.FormatAsync(client, "Media", savedHandle, savedId, saves, stored,
+                otherChanges: fileReplaced || owners.Count > 0);
         }
         catch (Exception ex)
         {

@@ -84,18 +84,8 @@ public static class SystemTools
         var diffs = changes
             .Select(change => RecordHistoryFormatter.Compare(change.OldData, change.NewData))
             .ToList();
-        var linked = RecordHistoryFormatter.LinkedRecords(diffs.SelectMany(d => d))
-            .GroupBy(link => link.Collection, StringComparer.Ordinal)
-            .Select(group => (group.Key, (IEnumerable<string>?)group.Select(link => link.Handle).ToList()))
-            .Append((collection, [handle]));
-        var categories = RecordHistoryFormatter.TypeCategoriesOf(diffs.SelectMany(d => d)).ToList();
-
-        var labelsTask = LinkedObjectLabels.LoadAsync(client, linked);
-        var typeLabelsTask = Task.WhenAll(categories.Select(async category =>
-            (Category: category, Labels: await GrampsDefaultTypeLabels.FetchLabelsAsync(client, category))));
-        await Task.WhenAll(labelsTask, typeLabelsTask);
-        var labels = await labelsTask;
-        var typeLabels = (await typeLabelsTask).ToDictionary(t => t.Category, t => t.Labels, StringComparer.Ordinal);
+        var (labels, typeLabels) = await RecordDiffNames.LoadAsync(client, diffs.SelectMany(d => d).ToList(),
+            (collection, handle));
 
         var record = await RecordLineAsync(identifier, className, collection, handle, changes, labels, client);
         return RecordHistoryFormatter.FormatHistory(record, changes, diffs, history.Total, labels, typeLabels);
