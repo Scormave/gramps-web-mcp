@@ -40,7 +40,8 @@
         "other": "Salve os {n} registros do cartão (confirm_change, token: {token}{choices})"
       },
       "hintPick": "Desmarque um registro para não salvá-lo.",
-      "hintEdit": "“Corrigir” permite ajustar um nome ou um texto."
+      "hintEdit": "“Corrigir” permite ajustar um nome ou um texto.",
+      "hintTag": "Cada registro salvo recebe a etiqueta “{tag}”."
     },
     "delete": {
       "heading": "Excluir da árvore",

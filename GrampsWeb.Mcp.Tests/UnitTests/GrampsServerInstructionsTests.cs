@@ -94,6 +94,16 @@ public class GrampsServerInstructionsTests
     private static string ToSnakeCase(string name) =>
         string.Concat(name.Select((c, i) => char.IsUpper(c) && i > 0 ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 
+    [Fact]
+    public void For_NamesTheTagForNewRecords_OnlyWhenItIsSetAndTheServerWrites()
+    {
+        var config = Config(readOnly: false, mediaResourcesEnabled: false);
+
+        Assert.DoesNotContain("puts the tag", GrampsServerInstructions.For(config));
+        Assert.Contains("The server puts the tag \"MCP\" on every record", GrampsServerInstructions.For(config with { CreatedTag = "MCP" }));
+        Assert.DoesNotContain("puts the tag", GrampsServerInstructions.For(config with { CreatedTag = "MCP", ReadOnly = true }));
+    }
+
     private static GrampsConfig Config(bool readOnly, bool mediaResourcesEnabled, bool uploadFolders = false, bool uploadHosts = false) => new(
         ApiUrl: "https://gramps-web.test",
         Username: "user",

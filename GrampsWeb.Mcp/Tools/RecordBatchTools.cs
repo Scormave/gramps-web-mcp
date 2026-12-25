@@ -197,8 +197,12 @@ public static class RecordBatchTools
                     Choose = (c, choices) => ChooseAsync(c, batch, choices),
                     Fingerprint = Fingerprint(batch)
                 },
-                FormatPending(batch),
-                new JsonObject { ["records"] = await RecordCard.BuildAsync(client, entries) });
+                FormatPending(batch, TagNameFor(client, batch)),
+                new JsonObject
+                {
+                    ["records"] = await RecordCard.BuildAsync(client, entries),
+                    ["createdTag"] = TagNameFor(client, batch)
+                });
         }
         catch (Exception ex)
         {
@@ -266,12 +270,13 @@ public static class RecordBatchTools
     /// <summary>Saves <paramref name="batch"/> in one transaction; returns the reply and the Gramps ID per entry.</summary>
     private static async Task<(string Text, JsonArray GrampsIds)> SaveAsync(GrampsApiClient client, Batch batch)
     {
+        var tag = await CreatedTagAsync(client, batch);
         string body;
         try
         {
             // Copies, so the batch stays as it was if the call fails.
             body = await client.PostObjectsAsync(
-                new JsonArray(batch.Entries.Select(e => e.Json.DeepClone()).ToArray()));
+                new JsonArray(batch.Entries.Select(e => (JsonNode)WithTag(e, tag)).ToArray()));
         }
         catch (GrampsApiException ex) when ((int)ex.StatusCode is >= 400 and < 500)
         {
@@ -284,7 +289,37 @@ public static class RecordBatchTools
             .Select(e => (JsonNode?)(changes.TryGetValue(e.Handle, out var change)
                 ? StringValue(change.New?["gramps_id"]) : null))
             .ToArray());
-        return (FormatResult(batch, changes), ids);
+        return (FormatResult(batch, changes, tag), ids);
+    }
+
+    /// <summary>The name of the tag the new records of <paramref name="batch"/> get, or null: a tag carries none.</summary>
+    private static string? TagNameFor(GrampsApiClient client, Batch batch) =>
+        batch.Entries.Any(e => e.Request is not CreateTagRequest) ? client.CreatedTagName : null;
+
+    /// <summary>
+    /// The tag <c>GRAMPS_CREATED_TAG</c> puts on the new records. When the call itself creates the tag of that name,
+    /// it is that one, since the tree must not get two.
+    /// </summary>
+    private static async Task<CreatedTag?> CreatedTagAsync(GrampsApiClient client, Batch batch)
+    {
+        if (TagNameFor(client, batch) is not { } name)
+            return null;
+        var own = batch.Entries.FirstOrDefault(e =>
+            e.Request is CreateTagRequest && CreatedTag.IsNamed(StringValue(e.Json["name"]), name));
+        return own is null ? await CreatedTag.GetAsync(client) : new CreatedTag(StringValue(own.Json["name"])!, own.Handle);
+    }
+
+    /// <summary>A copy of what is sent for <paramref name="entry"/>, with <paramref name="tag"/> among its tags.</summary>
+    private static JsonObject WithTag(Entry entry, CreatedTag? tag)
+    {
+        var json = entry.Json.DeepClone().AsObject();
+        if (tag is null || entry.Request is CreateTagRequest)
+            return json;
+        if (json["tag_list"] is not JsonArray tags)
+            json["tag_list"] = tags = [];
+        if (!tags.Any(t => StringValue(t) == tag.Handle))
+            tags.Add(tag.Handle);
+        return json;
     }
 
     /// <summary>
@@ -455,7 +490,7 @@ public static class RecordBatchTools
         return checks;
     }
 
-    private static string FormatPending(Batch batch)
+    private static string FormatPending(Batch batch, string? createdTag)
     {
         var entries = batch.Entries;
         var sb = new StringBuilder();
@@ -485,6 +520,8 @@ public static class RecordBatchTools
                       $"{them} again: if the user asks for other changes, call create_records again with the whole " +
                       "corrected set for a new card. If no card appears, tell the user; the server " +
                       "administrator can set GRAMPS_CONFIRMATION=off to save without a card.");
+        if (createdTag != null)
+            sb.AppendLine($"Saving also puts the tag \"{createdTag}\" on {them}, as the server does with every new record.");
         sb.AppendLine();
         foreach (var entry in entries)
         {
@@ -739,7 +776,7 @@ public static class RecordBatchTools
     private static string? StringValue(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    private static string FormatResult(Batch batch, Dictionary<string, Change> changes)
+    private static string FormatResult(Batch batch, Dictionary<string, Change> changes, CreatedTag? tag)
     {
         var (entries, used, checks) = batch;
         var sb = new StringBuilder();
@@ -747,10 +784,14 @@ public static class RecordBatchTools
         sb.AppendLine("type: Transaction");
         sb.AppendLine("action: created");
         sb.AppendLine($"records: {entries.Count}");
+        if (tag != null)
+            sb.AppendLine($"{tag.HeaderLine.Key}: {tag.HeaderLine.Value}");
         sb.AppendLine("---");
         sb.AppendLine();
         sb.AppendLine($"Created {Records(entries.Count)} in one transaction: get_recent_changes lists it as " +
                       $"\"Add multiple objects\", and undo_change on it removes {(entries.Count == 1 ? "it" : "them all")}.");
+        if (tag != null)
+            sb.AppendLine(tag.Describe(entries.Count == 1 ? "It carries" : "The new records carry"));
         sb.AppendLine();
 
         foreach (var entry in entries)
@@ -785,7 +826,8 @@ public static class RecordBatchTools
         }
 
         var unlinked = entries.Where(e => e.Record is EventRecord or CitationRecord or NoteRecord or TagRecord
-                                          && (e.Key == null || !used.Contains(e.Key))).ToList();
+                                          && (e.Key == null || !used.Contains(e.Key)) && e.Handle != tag?.Handle)
+            .ToList();
         if (unlinked.Count > 0)
         {
             sb.AppendLine();

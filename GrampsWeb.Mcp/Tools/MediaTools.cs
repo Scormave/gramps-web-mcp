@@ -210,6 +210,8 @@ public static class MediaTools
                     [new("mime", ResponseEnvelope.HeaderValue(existing.Mime)), new("attached_to", ResponseEnvelope.HeaderValue(linked))]);
             }
 
+            var createdTag = await CreatedTag.GetAsync(client);
+            tagHandles = createdTag?.AddTo(tagHandles) ?? tagHandles;
             var mediaDescription = string.IsNullOrWhiteSpace(description) ? upload.DefaultDescription : description;
             string? handle, grampsId;
             if (isPrivate)
@@ -257,9 +259,15 @@ public static class MediaTools
             }
 
             var attached = await AttachAsync(owners, handle, grampsId, client, CreateRetry);
-            return ResponseEnvelope.CreateSuccess("Media", handle, grampsId, mediaDescription,
-                owners.Count == 0 ? ResponseEnvelope.MediaCreateNextSteps(handle) : null,
-                [new("mime", ResponseEnvelope.HeaderValue(upload.MimeType)), new("attached_to", ResponseEnvelope.HeaderValue(attached))]);
+            List<KeyValuePair<string, string>> stored =
+                [new("mime", ResponseEnvelope.HeaderValue(upload.MimeType)), new("attached_to", ResponseEnvelope.HeaderValue(attached))];
+            if (createdTag is not null)
+                stored.Add(createdTag.HeaderLine);
+            var reply = ResponseEnvelope.CreateSuccess("Media", handle, grampsId, mediaDescription,
+                owners.Count == 0 ? ResponseEnvelope.MediaCreateNextSteps(handle) : null, stored);
+            return createdTag is null
+                ? reply
+                : reply.TrimEnd() + Environment.NewLine + Environment.NewLine + createdTag.Describe("It carries") + Environment.NewLine;
         }
         catch (Exception ex)
         {

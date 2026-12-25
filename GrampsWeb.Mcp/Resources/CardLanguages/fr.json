@@ -40,7 +40,8 @@
         "other": "Enregistre les {n} fiches de la carte (confirm_change, token: {token}{choices})"
       },
       "hintPick": "Décochez une fiche pour ne pas l’enregistrer.",
-      "hintEdit": "« Corriger » permet de rectifier un nom ou un texte."
+      "hintEdit": "« Corriger » permet de rectifier un nom ou un texte.",
+      "hintTag": "Chaque fiche enregistrée reçoit l’étiquette « {tag} »."
     },
     "delete": {
       "heading": "Suppression dans l’arbre",

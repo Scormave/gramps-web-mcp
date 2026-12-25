@@ -21,7 +21,8 @@ public record GrampsConfig(
     ConfirmationMode Confirmation = ConfirmationMode.WhenSupported,
     bool RequireUserInteraction = true,
     IReadOnlyList<string>? MediaUploadHosts = null,
-    string? CardLanguage = null)
+    string? CardLanguage = null,
+    string? CreatedTag = null)
 {
     public const long DefaultMediaMaxBytes = 5 * 1024 * 1024;
 
@@ -97,6 +98,7 @@ public record GrampsConfig(
             "GRAMPS_MEDIA_UPLOAD_HOSTS", errors);
         var confirmation = ParseConfirmationMode(ReadEnvironmentVariable("GRAMPS_CONFIRMATION"), errors);
         var cardLanguage = ParseCardLanguage(ReadEnvironmentVariable("GRAMPS_CARD_LANGUAGE"), errors);
+        var createdTag = ReadEnvironmentVariable("GRAMPS_CREATED_TAG")?.Trim();
         const string interactionVariable = "GRAMPS_REQUIRE_USER_INTERACTION";
         var requireUserInteraction = ParseStrictBool(ReadEnvironmentVariable(interactionVariable),
             interactionVariable, defaultValue: true, errors);
@@ -153,7 +155,8 @@ public record GrampsConfig(
             Confirmation: confirmation,
             RequireUserInteraction: requireUserInteraction,
             MediaUploadHosts: mediaUploadHosts,
-            CardLanguage: cardLanguage);
+            CardLanguage: cardLanguage,
+            CreatedTag: string.IsNullOrEmpty(createdTag) ? null : createdTag);
     }
 
     /// <summary>

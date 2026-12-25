@@ -427,6 +427,19 @@ public class GrampsConfigTests
         Assert.Equal(expected, config.CardLanguage);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("  ", null)]
+    [InlineData("${user_config.gramps_created_tag}", null)]
+    [InlineData(" Entered by MCP ", "Entered by MCP")]
+    public void FromEnvironment_Reads_The_Tag_For_New_Records(string? value, string? expected)
+    {
+        var config = LoadConfig(readOnlyEnv: null, createdTag: value);
+
+        Assert.Equal(expected, config.CreatedTag);
+    }
+
     [Fact]
     public void FromEnvironment_Rejects_A_Language_The_Card_Lacks()
     {
@@ -504,6 +517,7 @@ public class GrampsConfigTests
         string? requireUserInteraction = null,
         string? mediaUploadHosts = null,
         string? cardLanguage = null,
+        string? createdTag = null,
         string? apiUrl = "https://gramps-web.test/",
         string? treeId = "tree") =>
         WithEnvironment(
@@ -524,6 +538,7 @@ public class GrampsConfigTests
             requireUserInteraction,
             mediaUploadHosts,
             cardLanguage,
+            createdTag,
             apiUrl,
             treeId);
 
@@ -545,6 +560,7 @@ public class GrampsConfigTests
         string? requireUserInteraction = null,
         string? mediaUploadHosts = null,
         string? cardLanguage = null,
+        string? createdTag = null,
         string? apiUrl = "https://gramps-web.test/",
         string? treeId = "tree")
     {
@@ -571,6 +587,7 @@ public class GrampsConfigTests
                 Environment.SetEnvironmentVariable("GRAMPS_REQUIRE_USER_INTERACTION", requireUserInteraction);
                 Environment.SetEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS", mediaUploadHosts);
                 Environment.SetEnvironmentVariable("GRAMPS_CARD_LANGUAGE", cardLanguage);
+                Environment.SetEnvironmentVariable("GRAMPS_CREATED_TAG", createdTag);
 
                 return action();
             }
@@ -602,7 +619,8 @@ public class GrampsConfigTests
             ["GRAMPS_CONFIRMATION"] = Environment.GetEnvironmentVariable("GRAMPS_CONFIRMATION"),
             ["GRAMPS_REQUIRE_USER_INTERACTION"] = Environment.GetEnvironmentVariable("GRAMPS_REQUIRE_USER_INTERACTION"),
             ["GRAMPS_MEDIA_UPLOAD_HOSTS"] = Environment.GetEnvironmentVariable("GRAMPS_MEDIA_UPLOAD_HOSTS"),
-            ["GRAMPS_CARD_LANGUAGE"] = Environment.GetEnvironmentVariable("GRAMPS_CARD_LANGUAGE")
+            ["GRAMPS_CARD_LANGUAGE"] = Environment.GetEnvironmentVariable("GRAMPS_CARD_LANGUAGE"),
+            ["GRAMPS_CREATED_TAG"] = Environment.GetEnvironmentVariable("GRAMPS_CREATED_TAG")
         };
     }
 
