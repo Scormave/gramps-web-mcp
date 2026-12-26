@@ -52,6 +52,10 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
   model, presses Save, Delete, Merge or Undo; new records can be
   unticked or corrected there first. Other clients that support MCP
   elicitation ask in a dialog before deletes, merges and undos
+- **Edits easy to check** — every update answers with the changed fields
+  before and after, and an
+  [optional tag](GrampsWeb.Mcp/docs/CONFIGURATION.md#tagging-new-records)
+  marks each record created through the server
 - **Scans and photos** — opt-in previews that vision-capable agents can read,
   with EXIF/GPS metadata stripped, and uploads from a folder you choose
 - **8 MCP resources and guided prompts** — type vocabularies, tree metadata,

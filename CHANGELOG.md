@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-26
+
 ### Added
 
 - The change cards also speak German, Spanish, French and Brazilian
@@ -1989,7 +1991,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/Scormave/gramps-web-mcp/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...v3.0.0
 [2.12.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.11.6...v2.12.0
