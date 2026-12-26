@@ -49,6 +49,12 @@ internal static class GrampsServerInstructions
             : config.MediaUploadFromFoldersEnabled ? "from the server's upload folder" : "attached in the chat (file)")
         + " and shows it on records through attachTo; a file the tree already stores is reused, not uploaded twice.";
 
+    /// <summary>The line about the tag <c>GRAMPS_CREATED_TAG</c> puts on new records.</summary>
+    private static string NewRecordTag(GrampsConfig config) => config.CreatedTag is { } tag
+        ? $"\n- The server puts the tag \"{tag}\" on every record create_records and upload_media create, so the user can check " +
+          "them: do not add it yourself, and remove it only when the user asks."
+        : "";
+
     private const string ReadOnlyNote =
         """
 
@@ -60,5 +66,5 @@ internal static class GrampsServerInstructions
     public static string For(GrampsConfig config) =>
         Reading
         + (config.MediaResourcesEnabled ? Media : "")
-        + (config.ReadOnly ? ReadOnlyNote : Writing + (config.MediaUploadEnabled ? MediaUpload(config) : ""));
+        + (config.ReadOnly ? ReadOnlyNote : Writing + (config.MediaUploadEnabled ? MediaUpload(config) : "") + NewRecordTag(config));
 }

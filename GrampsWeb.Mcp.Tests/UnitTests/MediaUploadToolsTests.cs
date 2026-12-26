@@ -78,6 +78,33 @@ public class MediaUploadToolsTests : IDisposable
         Assert.DoesNotContain("Next steps", result);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UploadMedia_Puts_The_Tag_For_New_Records_On_A_New_Media_Record(bool isPrivate)
+    {
+        var server = new FakeGramps { Lists = { ["/api/tags/"] = """[{"handle":"h-mcp","name":"MCP"}]""" } };
+
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", tagHandles: Handles("h-todo-000000001"),
+            isPrivate: isPrivate, client: server.Client(createdTag: "MCP"), config: Config());
+
+        var record = Assert.Single(server.Saved).Value;
+        Assert.Equal(["h-todo-000000001", "h-mcp"], record["tag_list"]!.AsArray().Select(t => t!.GetValue<string>()));
+        Assert.Contains("created_tag: \"MCP\"", result);
+        Assert.Contains("It carries the tag \"MCP\" [handle: h-mcp]", result);
+    }
+
+    [Fact]
+    public async Task UploadMedia_Leaves_The_Tags_Of_A_Stored_Identical_File()
+    {
+        var server = new FakeGramps { StoredByChecksum = """[{"handle":"h-old","gramps_id":"O0007","checksum":"x","mime":"image/jpeg","desc":"Old scan"}]""" };
+
+        var result = await MediaTools.UploadMedia("metric book 1890.jpg", client: server.Client(createdTag: "MCP"), config: Config());
+
+        Assert.Equal(ChecksumLookup, server.Requests);
+        Assert.DoesNotContain("created_tag", result);
+    }
+
     [Fact]
     public async Task UploadMedia_Reuses_A_Stored_Identical_File_And_Only_Adds_Missing_Links()
     {
@@ -533,10 +560,10 @@ public class MediaUploadToolsTests : IDisposable
 
         public string? UploadContentType { get; private set; }
 
-        public GrampsApiClient Client(bool readOnly = false)
+        public GrampsApiClient Client(bool readOnly = false, string? createdTag = null)
         {
             // A distinct URL per server keeps the Gramps ID cache of one test out of the next.
-            var config = new GrampsConfig($"https://{Guid.NewGuid():N}.test", "user", "pass", "tree", ReadOnly: readOnly);
+            var config = new GrampsConfig($"https://{Guid.NewGuid():N}.test", "user", "pass", "tree", ReadOnly: readOnly, CreatedTag: createdTag);
             var http = new HttpClient(this);
             var tokens = new GrampsAuthTokenProvider(http, config, NullLogger<GrampsAuthTokenProvider>.Instance);
             return new GrampsApiClient(http, config, NullLogger<GrampsApiClient>.Instance, tokens);

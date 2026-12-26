@@ -40,6 +40,7 @@
         "GRAMPS_READ_ONLY": "${user_config.gramps_read_only}",
         "GRAMPS_CONFIRMATION": "${user_config.gramps_confirmation}",
         "GRAMPS_CARD_LANGUAGE": "${user_config.gramps_card_language}",
+        "GRAMPS_CREATED_TAG": "${user_config.gramps_created_tag}",
         "GRAMPS_MUTATION_SERIALIZE": "${user_config.gramps_mutation_serialize}",
         "GRAMPS_MUTATION_MIN_INTERVAL_MS": "${user_config.gramps_mutation_min_interval_ms}",
         "GRAMPS_MEDIA_RESOURCES_ENABLED": "${user_config.gramps_media_resources_enabled}",
@@ -102,6 +103,12 @@
       "title": "Card language",
       "description": "Language of the change cards: auto (the language of Claude), English, German, Spanish, French, Portuguese or Russian",
       "default": "auto",
+      "required": false
+    },
+    "gramps_created_tag": {
+      "type": "string",
+      "title": "Tag for new records",
+      "description": "Name of a tag to put on every record created through Claude, e.g. MCP, so you can find and check them in Gramps; empty for none",
       "required": false
     },
     "gramps_mutation_serialize": {

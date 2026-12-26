@@ -945,7 +945,9 @@ TIFF, BMP or PDF. Gramps Web does not check uploads for duplicates, so the tool
 first looks for a media record with the same MD5 checksum. When it can reuse
 the file, it keeps the stored fields, applies `attachTo` and returns
 `action: existing`. With `isPrivate: true`, a public record with that checksum
-causes a conflict before any attachment. For a new private file the tool saves
+causes a conflict before any attachment. A new media record also gets the tag
+of [`GRAMPS_CREATED_TAG`](CONFIGURATION.md#tagging-new-records) when that is
+set. For a new private file the tool saves
 the private record and confirms its privacy before sending the bytes. If the
 transfer is interrupted, repeat the private upload to fill the missing file on
 the same record.
@@ -1115,7 +1117,9 @@ The reply header carries `type: Transaction`, `action: created` and
 `records`. The body lists each record in saving order with its handle, Gramps
 ID and key, then the existing people that now link back to a new family, the
 tags, events, citations and notes no record of the call links to, and the
-people in no new family:
+people in no new family. When
+[`GRAMPS_CREATED_TAG`](CONFIGURATION.md#tagging-new-records) is set, the new
+records also get that tag, and the header shows it as `created_tag`:
 
 ```text
 Person: Ivan Petrov — handle: 19a3c5e0f1d2b4a6c8e0 | gramps_id: I0412 | key: ivan

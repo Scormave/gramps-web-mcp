@@ -743,6 +743,36 @@ public class McpAppsCardTests
         Assert.Equal(0, Assert.Single(source.GetProperty("links").EnumerateArray()).GetProperty("index").GetInt32());
     }
 
+    /// <summary>The card names the tag for new records, and the tree gets it only with the records.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CardClient_CreatesTheTagForNewRecords_OnlyWhenTheUserSaves(bool leaveOut)
+    {
+        await using var session = await Session.StartAsync(ConfirmationMode.WhenSupported, cards: true, createdTag: "MCP");
+        session.Gramps.Route("GET /api/tags/", "[]");
+        session.Gramps.Route("POST /api/tags/",
+            """[{"_class":"Tag","handle":"h-mcp","type":"add","old":null,"new":{"_class":"Tag","handle":"h-mcp","name":"MCP"}}]""",
+            HttpStatusCode.Created);
+
+        var created = await session.CallAsync("create_records", JsonNode.Parse(ChoiceRecords)!.AsObject());
+
+        Assert.Empty(session.Gramps.Posts);
+        Assert.Equal("MCP", created.Structured!.Value.GetProperty("createdTag").GetString());
+        Assert.Contains("Saving also puts the tag \"MCP\" on them", created.Text);
+
+        var choices = new JsonObject { ["token"] = created.Token };
+        if (leaveOut)
+            choices["skip"] = new JsonArray(1);
+        var saved = await session.CallAsync("confirm_change", choices);
+
+        Assert.Equal(["/api/tags/", "/api/objects/"], session.Gramps.Posts);
+        var body = Assert.Single(session.Gramps.Saved);
+        Assert.Equal(leaveOut ? 3 : 4, body.Count);
+        Assert.All(body, record => Assert.Equal("h-mcp", Assert.Single(record!["tag_list"]!.AsArray())!.GetValue<string>()));
+        Assert.Contains("created_tag: \"MCP\"", saved.Text);
+    }
+
     [Fact]
     public async Task CardClient_SavesTheRecordsAsTheUserChose()
     {
@@ -1011,11 +1041,11 @@ public class McpAppsCardTests
         /// <param name="share">The directory of the changes this copy of the server shares with others, if any.</param>
         public static async Task<Session> StartAsync(
             ConfirmationMode mode, bool cards, bool readOnly = false, string? protocolVersion = null,
-            string? share = null, string? cardLanguage = null)
+            string? share = null, string? cardLanguage = null, string? createdTag = null)
         {
             var session = new Session();
             var config = new GrampsConfig("https://gramps.test", "user", "pass", "tree", ReadOnly: readOnly,
-                Confirmation: mode, CardLanguage: cardLanguage);
+                Confirmation: mode, CardLanguage: cardLanguage, CreatedTag: createdTag);
             var builder = Host.CreateEmptyApplicationBuilder(settings: null);
             builder.Services.AddGrampsMcpCore(config);
             if (share != null)

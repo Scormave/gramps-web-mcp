@@ -143,6 +143,11 @@ it). Read-only mode is set only through `GRAMPS_READ_ONLY`.
   whose reply names `MCP_STATELESS`.
 - `GRAMPS_CARD_LANGUAGE`: the language of the change card, one of
   `CardLanguages.Codes`; `auto`, the default, leaves it to the card.
+- `GRAMPS_CREATED_TAG`: the name of the tag new records get. `CreatedTag` finds
+  or creates it when the records are saved, not when the call is prepared, so a
+  change card the user cancels leaves no tag behind. It is created in a
+  transaction of its own, since undoing a transaction that created both a
+  record and the tag would be refused once other records carry the tag.
 - `GRAMPS_REQUIRE_USER_INTERACTION`: whether the same three tools are
   published with the `anthropic/requiresUserInteraction` tool metadata, which
   an attribute on each tool sets. With `false`, `WithGrampsToolProfile`

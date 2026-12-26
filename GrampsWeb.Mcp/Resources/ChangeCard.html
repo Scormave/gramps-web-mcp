@@ -988,6 +988,7 @@
     if (changeKind() === "create") {
       if (tickable()) hints.push(strings.hintPick);
       if ([...byIndex.values()].some(r => fieldsOf(r).length > 0)) hints.push(strings.hintEdit);
+      if (card.createdTag) hints.push(say(strings.hintTag, { tag: card.createdTag }));
     }
     return [strings.intro || ""].concat(hints).join(" ").trim();
   }

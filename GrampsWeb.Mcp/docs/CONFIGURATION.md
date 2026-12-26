@@ -79,6 +79,28 @@ the user or rotating the Gramps Web secret key invalidates it.
 - Set `GRAMPS_MUTATION_SERIALIZE=false` when Gramps Web uses PostgreSQL and you
   want parallel writes.
 
+## Tagging new records
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `GRAMPS_CREATED_TAG` | Name of a tag to put on every record created through the server, such as `MCP` | empty: no tag |
+
+With the tag you can list in Gramps what was entered through the server, check
+it, and take the tag off the records you have checked.
+
+- `create_records` puts it on every new record except tags, next to the tags
+  the call gives, and `upload_media` on every new media record. The `update_*`
+  tools never add it, and a file the tree already stores keeps its tags.
+- A tag of that name is used in any letter case. When the tree has none, the
+  server creates it with the first record, in a transaction of its own:
+  undoing the record leaves the tag in the tree and on other records.
+- In a change card nothing is written before the user presses Save, the tag
+  included; the card says that the records will get it.
+- After renaming the tag in Gramps, change the setting too, or the server
+  creates a tag under the old name with the next record.
+- Merging a tagged record into an older one puts the tag on the record kept,
+  as with every other tag.
+
 ## Confirming changes
 
 In a client that shows

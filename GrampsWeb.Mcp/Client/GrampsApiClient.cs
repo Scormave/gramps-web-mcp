@@ -67,6 +67,9 @@ public class GrampsApiClient
     /// </summary>
     public string CacheScopeKey => HandleCache.BuildScopeKey(_config.ApiUrl, _config.TreeId);
 
+    /// <summary>The name of the tag every new record gets, <c>GRAMPS_CREATED_TAG</c>; null for none.</summary>
+    internal string? CreatedTagName => _config.CreatedTag;
+
     public Task<IDisposable> BeginUpdateAsync() => _mutationGate.BeginUpdateAsync();
 
     /// <summary>

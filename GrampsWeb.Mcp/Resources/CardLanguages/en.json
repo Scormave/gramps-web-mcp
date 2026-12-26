@@ -40,7 +40,8 @@
         "other": "Save the {n} records from the card (confirm_change, token: {token}{choices})"
       },
       "hintPick": "Untick a record to leave it out.",
-      "hintEdit": "Correct fixes a name or a text."
+      "hintEdit": "Correct fixes a name or a text.",
+      "hintTag": "Each saved record gets the tag “{tag}”."
     },
     "delete": {
       "heading": "Delete from the tree",

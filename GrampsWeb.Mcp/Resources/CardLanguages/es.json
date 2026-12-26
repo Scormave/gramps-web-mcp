@@ -40,7 +40,8 @@
         "other": "Guarda los {n} registros de la tarjeta (confirm_change, token: {token}{choices})"
       },
       "hintPick": "Desmarque un registro para no guardarlo.",
-      "hintEdit": "«Corregir» permite arreglar un nombre o un texto."
+      "hintEdit": "«Corregir» permite arreglar un nombre o un texto.",
+      "hintTag": "Cada registro guardado recibe la etiqueta «{tag}»."
     },
     "delete": {
       "heading": "Eliminar del árbol",

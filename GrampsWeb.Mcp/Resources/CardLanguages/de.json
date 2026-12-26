@@ -40,7 +40,8 @@
         "other": "Speichere die {n} Datensätze aus der Karte (confirm_change, token: {token}{choices})"
       },
       "hintPick": "Entfernen Sie das Häkchen, um einen Datensatz wegzulassen.",
-      "hintEdit": "Mit „Korrigieren“ berichtigen Sie einen Namen oder einen Text."
+      "hintEdit": "Mit „Korrigieren“ berichtigen Sie einen Namen oder einen Text.",
+      "hintTag": "Jeder gespeicherte Datensatz erhält das Etikett „{tag}“."
     },
     "delete": {
       "heading": "Aus dem Stammbaum löschen",

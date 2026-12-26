@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Web stored; before, most answered only with the handle and Gramps ID.
   An update that changes nothing says so, which also shows an argument
   the client dropped
+- `GRAMPS_CREATED_TAG`, or **Tag for new records** in the Claude Desktop
+  extension, names a tag that `create_records` and `upload_media` put on
+  every new record, so you can list in Gramps what was entered through the
+  server, check it and take the tag off. The server creates the tag when
+  the tree has none. Empty, the default, tags nothing
+  ([details](GrampsWeb.Mcp/docs/CONFIGURATION.md#tagging-new-records))
 
 ### Changed
 
