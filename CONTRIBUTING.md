@@ -54,6 +54,13 @@ npm ci --prefix scripts/tdqs --ignore-scripts
 It runs the checks of Glama's TDQS that need no model, such as parameters
 without a description, and fails on any error or warning.
 
+Test of the change card's script, after a change to
+`GrampsWeb.Mcp/Resources/ChangeCard.html` or its texts (Node.js only):
+
+```bash
+node --test scripts/test-change-card.mjs
+```
+
 ## Translations of the change card
 
 Corrections to the card's German, Spanish, French, Brazilian Portuguese or

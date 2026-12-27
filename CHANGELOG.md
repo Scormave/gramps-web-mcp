@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The card of `create_records` stayed empty in apps that tell the card
+  which tool it belongs to, the Claude desktop app among them, so the new
+  records could not be saved from it. This came with 3.1.0; the cards of
+  the other tools were not affected
+
 ## [3.1.0] - 2026-12-26
 
 ### Added

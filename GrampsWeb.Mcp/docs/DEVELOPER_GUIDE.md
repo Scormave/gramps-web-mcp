@@ -611,7 +611,9 @@ and exits with 0.
   `scripts/lint-tools.sh`: Glama's TDQS lint (`mcp-tdqs`, pinned with its
   dependencies in `scripts/tdqs/package-lock.json`) of every tool as a client
   lists it, which fails on any error or warning, such as a parameter without a
-  description. CI also runs every Monday, so an advisory for a package already
+  description. It also runs `scripts/test-change-card.mjs`, which opens the
+  change card the way an app does, in every language, with a stand-in for the
+  browser's page. CI also runs every Monday, so an advisory for a package already
   in use shows up without a commit.
 - **Dependabot** (`.github/dependabot.yml`): weekly pull requests that update
   NuGet packages, GitHub Actions, the Gramps Web image of the integration
