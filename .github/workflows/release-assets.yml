@@ -106,8 +106,69 @@ jobs:
             dist/*.zip
           if-no-files-found: error
 
-  # A manual run on a branch packs and smoke-tests the bundles and archives, and
-  # stops here.
+  # Packs the npm packages from the archives above and keeps them with the run.
+  # Nothing is published to npm here.
+  npm-packages:
+    name: Pack npm packages
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # A cache other workflows can write to must not reach release files.
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Pack npm packages
+        run: python3 scripts/pack-npm.py dist
+
+      - name: Smoke-test the packages
+        run: python3 scripts/smoke-test.py npm dist/npm
+
+      - name: Upload npm packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+
+  # npm starts a command differently on Windows, through a .cmd file.
+  npm-windows:
+    name: Smoke-test npm packages (Windows)
+    needs: npm-packages
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: dist/npm
+
+      - name: Smoke-test the packages
+        run: python scripts/smoke-test.py npm dist/npm
+
+  # A manual run on a branch packs and smoke-tests the bundles, the archives and
+  # the npm packages, and stops here.
   publish-release:
     name: Publish GitHub Release assets
     needs: build

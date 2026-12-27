@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke-test a built gramps-web-mcp: the Docker image, a Claude Desktop bundle or a binary archive.
+"""Smoke-test a built gramps-web-mcp: the Docker image, a Claude Desktop bundle, a binary archive or the npm packages.
 
 The release workflows run it on what they are about to publish, so an image, a
 bundle or an archive that does not start, does not answer MCP, or loses a
@@ -8,6 +8,7 @@ setting on the way fails before anyone downloads it:
     python3 scripts/smoke-test.py image IMAGE [--version X.Y.Z]
     python3 scripts/smoke-test.py mcpb BUNDLE.mcpb [--version X.Y.Z]
     python3 scripts/smoke-test.py archive ARCHIVE.tar.gz|ARCHIVE.zip [--version X.Y.Z]
+    python3 scripts/smoke-test.py npm FOLDER [--version X.Y.Z]
 
 Both start a stand-in for Gramps Web on 127.0.0.1 that answers the token and
 metadata routes and accepts only the user name and password the test sets.
@@ -47,7 +48,12 @@ a client configured with it would: no arguments, the Gramps settings in the
 environment and no MCP_TRANSPORT, so stdio must be the default. Then the MCP
 checks over stdio.
 
-Needs Python 3.9 or later and nothing else. Exit code: 0 when every check
+npm installs gramps-web-mcp and the package of this computer's platform from
+the folder scripts/pack-npm.py writes, without the registry and without install
+scripts, and starts the server with npx as a client does. Then the MCP checks
+over stdio.
+
+Needs Python 3.9 or later and nothing else; npm needs Node.js too. Exit code: 0 when every check
 passes, 1 when one fails, 2 on a usage error.
 """
 
@@ -208,10 +214,10 @@ def answer(message: dict, what: str) -> dict:
 class StdioSession:
     """An MCP client on a server process's stdin and stdout, one JSON message per line."""
 
-    def __init__(self, command: list[str], env: dict[str, str]) -> None:
+    def __init__(self, command: list[str], env: dict[str, str], cwd: Path | None = None) -> None:
         self.stderr = tempfile.TemporaryFile()
         self.process = subprocess.Popen(
-            command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
+            command, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
         self.lines: queue.Queue[bytes | None] = queue.Queue()
         self.next_id = 0
         threading.Thread(target=self._read, daemon=True).start()
@@ -410,8 +416,10 @@ def clean_environment() -> dict[str, str]:
             if not key.startswith(("GRAMPS_", "MCP_", "ASPNETCORE_", "DOTNET_URLS", "DOTNET_HTTP_PORTS"))}
 
 
-def run_stdio(command: list[str], env: dict[str, str], label: str, version: str, read_only: bool) -> None:
-    session = StdioSession(command, env)
+def run_stdio(
+    command: list[str], env: dict[str, str], label: str, version: str, read_only: bool, cwd: Path | None = None
+) -> None:
+    session = StdioSession(command, env, cwd)
     try:
         check_mcp(session, label, version, read_only)
     except CheckFailed:
@@ -660,10 +668,43 @@ def smoke_archive(archive: Path, version: str) -> None:
             raise
 
 
+def smoke_npm(folder: Path, version: str) -> None:
+    npm, npx, node = (shutil.which(name) for name in ("npm", "npx", "node"))
+    check(None not in (npm, npx, node), "npm, npx and node must be on PATH")
+    platform = subprocess.run([node, "-p", "`${process.platform}-${process.arch}`"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    packages = [folder / f"gramps-web-mcp-{version}.tgz",
+                folder / f"scormave-gramps-web-mcp-{platform}-{version}.tgz"]
+    for package in packages:
+        check(package.is_file(), f"{package} does not exist")
+
+    with tempfile.TemporaryDirectory(prefix="npm-smoke-") as tmp, \
+            FakeGramps(USERNAME, secrets.token_urlsafe(16)) as gramps:
+        heading(f"{packages[0].name} on {platform} over stdio, as a client starts it with npx")
+        target = Path(tmp)
+        (target / "package.json").write_text('{"private": true}', encoding="utf-8")
+        # Its own cache, so an earlier version of the packages cannot stand in for these. Offline, npm
+        # leaves out the other platforms' packages, which are optional and not in the registry yet.
+        installed = subprocess.run(
+            [npm, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+             "--cache", str(target / "cache"), *(str(package.resolve()) for package in packages)],
+            cwd=target, capture_output=True, text=True, encoding="utf-8")
+        check(installed.returncode == 0, f"npm install failed: {tail(installed.stderr)}")
+        ok(f"npm install: {', '.join(package.name for package in packages)}")
+
+        try:
+            run_stdio([npx, "--no-install", "gramps-web-mcp"], {**clean_environment(), **gramps_env(gramps)},
+                      "stdio", version, read_only=False, cwd=target)
+        except CheckFailed:
+            print(f"--- stand-in Gramps Web requests ---\n" + "\n".join(gramps.log), flush=True)
+            raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("kind", choices=("image", "mcpb", "archive"), help="what to test")
-    parser.add_argument("target", help="the image reference, or the path of the .mcpb file or the archive")
+    parser.add_argument("kind", choices=("image", "mcpb", "archive", "npm"), help="what to test")
+    parser.add_argument("target",
+                        help="the image reference, or the path of the .mcpb file, the archive or the npm folder")
     parser.add_argument("--version", help="the version the server must report (default: the csproj <Version>)")
     args = parser.parse_args()
 
@@ -673,8 +714,10 @@ def main() -> int:
             smoke_image(args.target, version)
         elif args.kind == "mcpb":
             smoke_mcpb(Path(args.target), version)
-        else:
+        elif args.kind == "archive":
             smoke_archive(Path(args.target), version)
+        else:
+            smoke_npm(Path(args.target), version)
     except CheckFailed as ex:
         print(f"\nFAILED: {ex}", flush=True)
         if os.environ.get("GITHUB_ACTIONS") == "true":

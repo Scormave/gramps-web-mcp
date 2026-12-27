@@ -596,6 +596,31 @@ address of `ASPNETCORE_URLS`, with wildcard hosts replaced by `localhost`, and
 exits with 0 on success and 1 otherwise. In stdio mode it reports `skipped`
 and exits with 0.
 
+### npm package
+
+`npm/` holds the source of the `gramps-web-mcp` package, which starts the server
+with `npx`, without Docker. It is not published yet, so the user documentation
+does not mention it.
+
+- `npm/launcher.js` finds the binary in the package of the platform, such as
+  `@scormave/gramps-web-mcp-darwin-arm64`, and starts it with the client's own
+  stdin and stdout. npm installs only the platform package that fits, because
+  they are optional dependencies with `os` and `cpu` set; no install script
+  runs.
+- `scripts/pack-npm.py` makes all six packages in `dist/npm` from the binary
+  archives of a release, checks them against `SHA256SUMS` when it is there, and
+  sets the version, which `npm/package.json` keeps at `0.0.0`.
+- The license is the server's own, AGPL-3.0-or-later. Each package with the
+  binary carries `LICENSE` and `THIRD-PARTY-NOTICES.txt`.
+
+To try it on one computer:
+
+```bash
+./scripts/pack-release.sh osx-arm64
+python3 scripts/pack-npm.py dist --only osx-arm64
+python3 scripts/smoke-test.py npm dist/npm
+```
+
 ### CI
 
 - **GitHub Actions** (`.github/workflows/ci.yml`): build and test on pushes
@@ -613,7 +638,8 @@ and exits with 0.
   lists it, which fails on any error or warning, such as a parameter without a
   description. It also runs `scripts/test-change-card.mjs`, which opens the
   change card the way an app does, in every language, with a stand-in for the
-  browser's page. CI also runs every Monday, so an advisory for a package already
+  browser's page, and `scripts/test-npm-package.mjs`, which tries the launcher
+  of the [npm package](#npm-package) with a stand-in for the server. CI also runs every Monday, so an advisory for a package already
   in use shows up without a commit.
 - **Dependabot** (`.github/dependabot.yml`): weekly pull requests that update
   NuGet packages, GitHub Actions, the Gramps Web image of the integration
@@ -626,8 +652,10 @@ and exits with 0.
 - **GitHub Actions** (`.github/workflows/release-assets.yml`): on `v*` tags,
   pack MCPB bundles and plain binary archives for five platforms, smoke-test
   the `linux-x64` and `osx-arm64` ones, attest them and `SHA256SUMS`, and
-  attach all of them to the GitHub Release. A manual dispatch on a branch
-  packs and smoke-tests without a release or attestation.
+  attach all of them to the GitHub Release. It also packs the
+  [npm packages](#npm-package), smoke-tests them on Linux and Windows and keeps
+  them with the run as `npm-packages`. A manual dispatch on a branch packs and
+  smoke-tests without a release or attestation.
 - **GitHub Actions** (`.github/workflows/pages.yml`): deploy `site/` to GitHub
   Pages when it changes on `main`.
 - **GitHub Actions** (`.github/workflows/license-key.yml`): every Monday, open

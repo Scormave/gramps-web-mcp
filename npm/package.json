@@ -1,0 +1,40 @@
+{
+  "name": "gramps-web-mcp",
+  "version": "0.0.0",
+  "description": "MCP server for structured access to Gramps Web genealogy data",
+  "mcpName": "io.github.Scormave/gramps-web-mcp",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "gramps",
+    "gramps-web",
+    "genealogy",
+    "family-tree"
+  ],
+  "homepage": "https://scormave.github.io/gramps-web-mcp/",
+  "bugs": "https://github.com/Scormave/gramps-web-mcp/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Scormave/gramps-web-mcp.git",
+    "directory": "npm"
+  },
+  "license": "AGPL-3.0-or-later",
+  "bin": {
+    "gramps-web-mcp": "launcher.js"
+  },
+  "files": [
+    "launcher.js",
+    "THIRD-PARTY-NOTICES.txt"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@scormave/gramps-web-mcp-darwin-arm64": "0.0.0",
+    "@scormave/gramps-web-mcp-darwin-x64": "0.0.0",
+    "@scormave/gramps-web-mcp-linux-arm64": "0.0.0",
+    "@scormave/gramps-web-mcp-linux-x64": "0.0.0",
+    "@scormave/gramps-web-mcp-win32-x64": "0.0.0"
+  }
+}

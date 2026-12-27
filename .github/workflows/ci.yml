@@ -166,6 +166,9 @@ jobs:
       - name: Test the change card
         run: node --test scripts/test-change-card.mjs
 
+      - name: Test the npm launcher
+        run: node --test scripts/test-npm-package.mjs
+
   # actionlint checks the workflows' syntax and expressions, and their run:
   # scripts with shellcheck; zizmor checks them for security problems, such as
   # actions not pinned to a commit, a token left in .git/config, template
