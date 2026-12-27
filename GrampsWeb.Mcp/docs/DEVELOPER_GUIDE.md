@@ -599,8 +599,7 @@ and exits with 0.
 ### npm package
 
 `npm/` holds the source of the `gramps-web-mcp` package, which starts the server
-with `npx`, without Docker. It is not published yet, so the user documentation
-does not mention it.
+with `npx`, without Docker.
 
 - `npm/launcher.js` finds the binary in the package of the platform, such as
   `@scormave/gramps-web-mcp-darwin-arm64`, and starts it with the client's own
@@ -610,6 +609,8 @@ does not mention it.
 - `scripts/pack-npm.py` makes all six packages in `dist/npm` from the binary
   archives of a release, checks them against `SHA256SUMS` when it is there, and
   sets the version, which `npm/package.json` keeps at `0.0.0`.
+- `scripts/publish-npm.sh` publishes them from the release assets workflow: the
+  packages with the binaries first, and `gramps-web-mcp` once npm serves those.
 - The license is the server's own, AGPL-3.0-or-later. Each package with the
   binary carries `LICENSE` and `THIRD-PARTY-NOTICES.txt`.
 
@@ -647,14 +648,15 @@ python3 scripts/smoke-test.py npm dist/npm
 - **GitHub Actions** (`.github/workflows/docker.yml`): test, smoke-test the
   amd64 image, then publish the Docker image to
   `ghcr.io/scormave/gramps-web-mcp` on pushes to `main`/`master` (`:latest`),
-  `v*` tags (`:x.y.z`, plus the MCP Registry entry), or manual dispatch, and
-  attest it with `actions/attest` (build provenance, kept by GitHub only).
+  `v*` tags (`:x.y.z`), or manual dispatch, and attest it with
+  `actions/attest` (build provenance, kept by GitHub only).
 - **GitHub Actions** (`.github/workflows/release-assets.yml`): on `v*` tags,
   pack MCPB bundles and plain binary archives for five platforms, smoke-test
   the `linux-x64` and `osx-arm64` ones, attest them and `SHA256SUMS`, and
   attach all of them to the GitHub Release. It also packs the
-  [npm packages](#npm-package), smoke-tests them on Linux and Windows and keeps
-  them with the run as `npm-packages`. A manual dispatch on a branch packs and
+  [npm packages](#npm-package), smoke-tests them on Linux and Windows, publishes
+  them to npm and then publishes `server.json` to the MCP Registry, which names
+  both the image and the npm version. A manual dispatch on a branch packs and
   smoke-tests without a release or attestation.
 - **GitHub Actions** (`.github/workflows/pages.yml`): deploy `site/` to GitHub
   Pages when it changes on `main`.

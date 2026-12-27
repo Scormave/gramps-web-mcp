@@ -117,6 +117,112 @@
           "default": "52428800"
         }
       ]
+    },
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "gramps-web-mcp",
+      "version": "3.1.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "GRAMPS_API_URL",
+          "description": "Base URL of your Gramps Web instance",
+          "isRequired": true
+        },
+        {
+          "name": "GRAMPS_USERNAME",
+          "description": "Gramps Web API username; required with GRAMPS_PASSWORD unless GRAMPS_REFRESH_TOKEN is set",
+          "isRequired": false
+        },
+        {
+          "name": "GRAMPS_PASSWORD",
+          "description": "Gramps Web API password; required with GRAMPS_USERNAME unless GRAMPS_REFRESH_TOKEN is set",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "GRAMPS_REFRESH_TOKEN",
+          "description": "Refresh token for instances with password login disabled; replaces GRAMPS_USERNAME and GRAMPS_PASSWORD",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "GRAMPS_TREE_ID",
+          "description": "Gramps Web tree ID: Settings → System Information, or database.id from /api/metadata/",
+          "isRequired": true
+        },
+        {
+          "name": "GRAMPS_READ_ONLY",
+          "description": "Set to true to block create, update, and delete tools",
+          "default": "false"
+        },
+        {
+          "name": "GRAMPS_MUTATION_SERIALIZE",
+          "description": "Serialize create/update/delete HTTP calls in-process (set false to allow parallel writes)",
+          "default": "true"
+        },
+        {
+          "name": "GRAMPS_MUTATION_MIN_INTERVAL_MS",
+          "description": "Minimum milliseconds between mutation HTTP calls. Use 250 or 500 on SQLite if you see database is locked",
+          "default": "0"
+        },
+        {
+          "name": "GRAMPS_CONFIRMATION",
+          "description": "How the user confirms changes: a change card for create_records, delete_records, merge_records and undo_change in clients that show MCP Apps cards, otherwise an MCP elicitation dialog for the last three. when-supported, required (refuse deletes, merges and undos with neither), or off (no card and no dialog)",
+          "default": "when-supported"
+        },
+        {
+          "name": "GRAMPS_CARD_LANGUAGE",
+          "description": "Language of the change cards: auto (the language of the app that shows the card), en, de, es, fr, pt-BR or ru",
+          "default": "auto"
+        },
+        {
+          "name": "GRAMPS_CREATED_TAG",
+          "description": "Name of a tag to put on every record created through the server, such as MCP, created in the tree when it is missing; empty for none"
+        },
+        {
+          "name": "GRAMPS_REQUIRE_USER_INTERACTION",
+          "description": "Set to false to publish delete_records, merge_records and undo_change without the anthropic/requiresUserInteraction tool metadata, so the client's own permission settings decide whether to ask",
+          "default": "true"
+        },
+        {
+          "name": "GRAMPS_LOG_LEVEL",
+          "description": "Server log level: Trace, Debug, Information, Warning, Error, Critical, or None. Debug and Trace also log request and response bodies, which contain genealogy data",
+          "default": "Information"
+        },
+        {
+          "name": "GRAMPS_MEDIA_RESOURCES_ENABLED",
+          "description": "Set to true to expose get_media_image and the media resources for thumbnails and full files, and to allow uploads from GRAMPS_MEDIA_UPLOAD_DIRS and GRAMPS_MEDIA_UPLOAD_HOSTS",
+          "default": "false"
+        },
+        {
+          "name": "GRAMPS_MEDIA_MAX_BYTES",
+          "description": "Maximum bytes returned by get_media_image or a media resource",
+          "default": "5242880"
+        },
+        {
+          "name": "GRAMPS_MEDIA_ALLOW_PRIVATE",
+          "description": "Set to true to return bytes for media records marked private",
+          "default": "false"
+        },
+        {
+          "name": "GRAMPS_MEDIA_UPLOAD_DIRS",
+          "description": "Absolute folders, separated by : (; on Windows), that upload_media and update_media may upload photos, scans and PDFs from while GRAMPS_MEDIA_RESOURCES_ENABLED is true. With this and GRAMPS_MEDIA_UPLOAD_HOSTS unset, uploading is off and upload_media is hidden"
+        },
+        {
+          "name": "GRAMPS_MEDIA_UPLOAD_HOSTS",
+          "description": "Host names, separated by commas, that files attached in the chat (ChatGPT file parameters) may be downloaded from over HTTPS by upload_media and update_media while GRAMPS_MEDIA_RESOURCES_ENABLED is true; each also allows its subdomains, and the first label may hold one * matched within that label (ChatGPT: oaiusercontent.com,oaisdmntpr*.blob.core.windows.net). Unset turns uploading attached files off"
+        },
+        {
+          "name": "GRAMPS_MEDIA_UPLOAD_MAX_BYTES",
+          "description": "Largest file upload_media or update_media uploads",
+          "default": "52428800"
+        }
+      ]
     }
   ]
 }

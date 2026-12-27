@@ -1,8 +1,8 @@
 # Releasing
 
 Use this checklist when publishing a new `gramps-web-mcp` release. The release
-tag drives the Docker image, GitHub Release assets, MCPB bundles, and MCP
-Registry publishing, so keep the version metadata aligned before tagging.
+tag drives the Docker image, GitHub Release assets, MCPB bundles, npm packages,
+and MCP Registry publishing, so keep the version metadata aligned before tagging.
 
 ## Before You Tag
 
@@ -18,7 +18,9 @@ Registry publishing, so keep the version metadata aligned before tagging.
   - Set `"version": "x.y.z"`.
   - Set the OCI package identifier to
     `"ghcr.io/scormave/gramps-web-mcp:x.y.z"`.
-  - The package intentionally declares `stdio` with `MCP_TRANSPORT=stdio`: the
+  - Set `"version": "x.y.z"` of the npm package. `npm/package.json` keeps
+    `0.0.0`.
+  - The OCI package intentionally declares `stdio` with `MCP_TRANSPORT=stdio`: the
     registry describes containers that a client spawns itself. The image's own
     default of `MCP_TRANSPORT=http` on port 8080 is documented in
     `GrampsWeb.Mcp/docs/INSTALLATION.md` instead, because a package transport
@@ -50,6 +52,10 @@ Registry publishing, so keep the version metadata aligned before tagging.
   - Confirm `server.json` still matches the current schema and package layout.
   - Confirm the Docker image name in `server.json` matches the tag that will be
     pushed by `.github/workflows/docker.yml`.
+  - A setting added for one package in `server.json` goes into the other too;
+    `ReleaseVersionTests` compares them.
+- Check that npm still accepts the release workflow as publisher (see
+  [npm Trusted Publisher](#npm-trusted-publisher)).
 
 ## Local Verification
 
@@ -132,8 +138,7 @@ After the tag push, verify these GitHub Actions complete successfully:
   - The tag run first checks the tag with `scripts/check-release-version.sh`.
   - Runs tests.
   - Builds the amd64 image and smoke-tests it before it pushes anything.
-  - The tag run builds and pushes `ghcr.io/scormave/gramps-web-mcp:x.y.z` and
-    publishes `server.json` to the MCP Registry.
+  - The tag run builds and pushes `ghcr.io/scormave/gramps-web-mcp:x.y.z`.
   - The `main` run builds and pushes `ghcr.io/scormave/gramps-web-mcp:latest`;
     tag runs never move `latest`.
   - Both runs attest the pushed image; the run summary links the attestation.
@@ -146,6 +151,12 @@ After the tag push, verify these GitHub Actions complete successfully:
     start the binary.
   - Attests the bundles, the archives and `SHA256SUMS`, then attaches them to
     the GitHub Release for the tag.
+  - Packs the npm packages from the archives, starts the server from them with
+    `npx` on Linux and Windows, and publishes them to npm: the five with the
+    binaries first, then `gramps-web-mcp`. npm processes each new version for
+    some minutes, which the job waits out.
+  - Publishes `server.json` to the MCP Registry once npm and GHCR have the
+    version.
 
 If the Gitea mirror is in use, also verify `.gitea/workflows/docker.yml` pushes
 the equivalent tagged image to the configured container registry.
@@ -166,10 +177,14 @@ the equivalent tagged image to the configured container registry.
   - Confirm
     `gh attestation verify oci://ghcr.io/scormave/gramps-web-mcp:x.y.z --repo Scormave/gramps-web-mcp`
     passes.
+- Check npm:
+  - Confirm `npm view gramps-web-mcp version` prints `x.y.z`.
+  - Confirm `npx -y gramps-web-mcp@x.y.z --health-check` ends with a line that
+    starts with `skipped`.
 - Check the MCP Registry:
   - Confirm the published version is `x.y.z`.
-  - Confirm the package identifier points to
-    `ghcr.io/scormave/gramps-web-mcp:x.y.z`.
+  - Confirm the packages point to `ghcr.io/scormave/gramps-web-mcp:x.y.z` and
+    to `gramps-web-mcp` `x.y.z` on npm.
 - Optionally install a released MCPB bundle in Claude Desktop and verify the
   settings form, stdio launch, and basic read-only tools work.
 - Optionally run the released Docker image against a Gramps Web instance and
@@ -209,10 +224,31 @@ The alerts close on their own once a scan no longer finds them.
 - If an attestation step fails, for example while Sigstore is down, re-run the
   failed jobs. The release files are attached only after their attestation;
   the image is already pushed, and the re-run pushes it again before it
-  attests, while the MCP Registry entry waits for the image job.
+  attests.
+- If publishing to npm fails, fix the cause and re-run the failed jobs: versions
+  that npm already has are skipped, and the MCP Registry entry follows. npm
+  never takes the same version twice, not even after it was unpublished, so a
+  broken package needs a new patch release.
 - If a workflow failed before publishing public artifacts, fix the branch and
   re-run the failed workflow or push a replacement tag only after confirming the
   failed tag was not used externally.
+
+## npm Trusted Publisher
+
+npm accepts the packages from `.github/workflows/release-assets.yml` without a
+token, because each of the six names this repository and this workflow file as
+its trusted publisher. A new entry must publish within two days, or it expires,
+so add it on the day of a release. As the owner of the npm account, with npm
+11.10 or newer:
+
+```bash
+for p in gramps-web-mcp @scormave/gramps-web-mcp-{darwin-arm64,darwin-x64,linux-arm64,linux-x64,win32-x64}; do npm trust github "$p" --repo Scormave/gramps-web-mcp --file release-assets.yml --allow-publish --yes; done
+```
+
+`npm trust list <package>` shows the entry. Renaming the workflow file or the
+repository needs new entries. A package for another platform must be published
+once by hand before it can have one:
+`npm publish dist/npm/<file>.tgz --access public` after `npm login`.
 
 ## Six Labors License Key
 

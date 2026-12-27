@@ -1,13 +1,16 @@
 # Connecting MCP clients
 
 MCP clients such as Claude Code, VS Code, Cursor, Codex, Antigravity CLI
-and Open WebUI connect in one of three ways:
+and Open WebUI connect in one of four ways:
 
 - **Over HTTP** to a server that already runs in [Docker](INSTALLATION.md#docker), on
   [Unraid](INSTALLATION.md#unraid) or with
   [Docker Compose](INSTALLATION.md#gramps-web--mcp-docker-compose). Each client needs only the
   server's address and API key, nothing is installed on the client's machine,
   and all clients share the one server.
+- **Over stdio with npx**: the client starts the server from the npm package.
+  Each machine needs Node.js and the Gramps Web credentials, but neither Docker
+  nor .NET.
 - **Over stdio in Docker**: the client starts the server's image for itself.
   Each machine needs Docker and the Gramps Web credentials. VS Code and Cursor
   add this setup with one click.
@@ -126,6 +129,48 @@ curl -X POST http://192.168.1.10:8080/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"curl","version":"1.0"}},"id":1}'
 ```
+
+## Over stdio with npx
+
+The [npm package](https://www.npmjs.com/package/gramps-web-mcp) runs on macOS,
+Windows (x64) and Linux (x64 and arm64) and needs Node.js 18 or newer:
+
+```json
+{
+  "mcpServers": {
+    "gramps-web": {
+      "command": "npx",
+      "args": ["-y", "gramps-web-mcp@latest"],
+      "env": {
+        "GRAMPS_API_URL": "https://your-gramps.example.com",
+        "GRAMPS_USERNAME": "your-user",
+        "GRAMPS_PASSWORD": "your-password",
+        "GRAMPS_TREE_ID": "your-tree-id"
+      }
+    }
+  }
+}
+```
+
+Each client takes this entry the way it takes the
+[Docker entry](#over-stdio-in-docker) below. For Claude Code there is a command
+in the [README](../../README.md#npx).
+
+- The first start downloads the server for your platform, about 45 MB. Some
+  clients give a server only a few seconds to start; run
+  `npx -y gramps-web-mcp@latest --health-check` once before. It downloads the
+  server and ends with a line that starts with `skipped`.
+- `@latest` follows new releases: npx looks for one at each start. To stay on
+  one, name it, such as `gramps-web-mcp@x.y.z`.
+- On Windows, a client that cannot start `npx` itself needs `"command": "cmd"`
+  and `"args": ["/c", "npx", "-y", "gramps-web-mcp@latest"]`.
+- Every [setting](CONFIGURATION.md) is an environment variable in `env`.
+  `localhost` in `GRAMPS_API_URL` and the [upload](CONFIGURATION.md#media-upload)
+  folders are those of your own computer.
+- npm installs only the binary of your platform, the same file as in the
+  [release](#over-stdio-with-the-release-binary), with the same needs on Linux.
+  No install script runs, so npm's `--ignore-scripts` is fine; with
+  `--omit=optional` the binary is missing.
 
 ## Over stdio in Docker
 

@@ -665,11 +665,11 @@ shows how to run the image, with a refresh token or in read-only mode.
   `main`/`master`, `v*` tags, or manual dispatch, test, then build and publish
   the Docker image to `ghcr.io/scormave/gramps-web-mcp` (`:latest` from the
   default branch, `:x.y.z` from a tag) with a build provenance attestation.
-  Tag runs also publish `server.json` to the MCP Registry.
 - **GitHub Actions** (`.github/workflows/release-assets.yml`): on `v*` tags,
   pack the Claude Desktop MCPB bundles and the plain server binaries for five
   platforms and attach them to the GitHub Release with their checksums, all
-  with a build provenance attestation.
+  with a build provenance attestation. The same binaries go to npm, and then
+  `server.json` to the MCP Registry.
 - **GitHub Actions** (`.github/workflows/pages.yml`): deploy `site/` to GitHub
   Pages when it changes on `main`.
 - **Gitea Actions** (`.gitea/workflows/docker.yml`): builds and publishes the
