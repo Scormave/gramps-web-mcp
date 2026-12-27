@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- An npm package, [gramps-web-mcp](https://www.npmjs.com/package/gramps-web-mcp):
+  MCP clients can start the server with `npx -y gramps-web-mcp@latest`, without
+  Docker or .NET. It holds the same binaries as the release, on macOS, Windows
+  (x64) and Linux. The MCP Registry lists it next to the Docker image
+
 ## [3.1.1] - 2026-12-27
 
 ### Fixed

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using GrampsWeb.Mcp.Client;
@@ -39,6 +40,27 @@ public partial class ReleaseVersionTests
         Assert.True(images.Length == 1, $"server.json: expected one oci package, found {images.Length}.");
         Assert.True(images[0] == $"{ImageName}:{ProjectVersion}",
             $"server.json: the oci package identifier is \"{images[0]}\"; set it to \"{ImageName}:{ProjectVersion}\".");
+
+        var npm = Assert.Single(server.RootElement.GetProperty("packages").EnumerateArray(),
+            package => package.GetProperty("registryType").GetString() == "npm");
+        var npmVersion = npm.GetProperty("version").GetString();
+        Assert.True(npmVersion == ProjectVersion,
+            $"server.json: the npm package has version \"{npmVersion}\"; set it to \"{ProjectVersion}\".");
+    }
+
+    /// <summary>The image and the npm package take the same settings; only the image needs its transport set.</summary>
+    [Fact]
+    public void Server_Json_Lists_The_Same_Settings_For_Each_Package()
+    {
+        var packages = JsonNode.Parse(ReadText("server.json"))!["packages"]!.AsArray();
+        var settings = packages.ToDictionary(
+            package => package!["registryType"]!.GetValue<string>(),
+            package => new JsonArray([.. package!["environmentVariables"]!.AsArray()
+                .Where(variable => variable!["name"]!.GetValue<string>() != "MCP_TRANSPORT")
+                .Select(variable => variable!.DeepClone())]));
+
+        Assert.True(JsonNode.DeepEquals(settings["oci"], settings["npm"]),
+            "server.json: the oci and npm packages must list the same environmentVariables, apart from MCP_TRANSPORT.");
     }
 
     [Fact]

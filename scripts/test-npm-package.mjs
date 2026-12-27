@@ -1,4 +1,5 @@
-// Checks the npm launcher with a stand-in for the server, and that every list of platforms agrees.
+// Checks the npm launcher with a stand-in for the server, the order in which the packages are
+// published, and that every list of platforms agrees.
 // scripts/smoke-test.py npm tries the packed packages with the real server.
 // Usage: node --test scripts/test-npm-package.mjs
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -80,6 +81,34 @@ test("a platform without a build is sent to Docker", async () => {
   const { code, stdout, stderr } = await start(install("freebsd"), { preload }).closed;
   assert.deepEqual([code, stdout], [1, ""]);
   assert.match(stderr, /no build for freebsd-\w+\. Use the Docker image/);
+});
+
+// npm and curl are stand-ins: npm records what is published, curl finds only that on the registry.
+test("the package users install is published last, and a repeated run skips what is there", posix, async () => {
+  const bin = join(folder, "publish");
+  mkdirSync(bin);
+  const log = join(bin, "log");
+  writeFileSync(log, "");
+  const scripts = {
+    npm: `basename "$2" -1.2.3.tgz | sed s/^scormave-// >> "${log}"`,
+    curl: `for url; do :; done; name=\${url%/1.2.3}; name=\${name##*/}; name=\${name#*%2f}
+grep -qx "$name" "${log}" && printf 200 || printf 404`
+  };
+  for (const [name, script] of Object.entries(scripts)) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  }
+  const names = Object.keys(manifest.optionalDependencies).map(name => name.replace("@scormave/", ""));
+  names.forEach(name => writeFileSync(join(bin, `scormave-${name}-1.2.3.tgz`), ""));
+  const publish = async () => {
+    const child = spawn(new URL("scripts/publish-npm.sh", root).pathname, [bin, "1.2.3"],
+      { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdio: "inherit" });
+    assert.equal((await once(child, "close"))[0], 0);
+    return readFileSync(log, "utf8").trim().split("\n");
+  };
+  const published = await publish();
+  assert.deepEqual(published.slice(0, 5).sort(), names.sort());
+  assert.deepEqual(published.slice(5), ["gramps-web-mcp"]);
+  assert.deepEqual(await publish(), published);
 });
 
 const systems = { osx: "darwin", linux: "linux", win: "win32" };

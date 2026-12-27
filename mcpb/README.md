@@ -99,7 +99,8 @@ which builds five platform bundles (`osx-arm64`, `osx-x64`, `win-x64`, `linux-x6
 `gh attestation verify <file> --repo Scormave/gramps-web-mcp`) and attaches them
 to the GitHub Release for that tag.
 
-This workflow is independent of the Docker / MCP Registry pipeline in `docker.yml`.
+The same workflow then publishes the binaries to npm and `server.json` to the MCP
+Registry. The Docker image comes from `docker.yml`.
 
 ## Connectors Directory
 

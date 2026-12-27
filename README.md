@@ -27,8 +27,8 @@ permissions stay.
 
 The buttons add the server to VS Code or Cursor, which start it from the
 Docker image, so Docker must be installed. For Claude Desktop, install the
-[MCPB extension](#claude-desktop); other clients are listed under
-[Install](#install).
+[MCPB extension](#claude-desktop); without Docker, start the server
+[with npx](#npx). Other clients are listed under [Install](#install).
 
 ## Features
 
@@ -63,7 +63,8 @@ Docker image, so Docker must be installed. For Claude Desktop, install the
   tree audits
 - **Read-only mode** — publish only read tools and block direct mutation calls
 - **Any MCP client** — stdio, Streamable HTTP, and legacy SSE, from a Claude
-  Desktop extension, a Docker image, or a single-file release binary
+  Desktop extension, an npm package, a Docker image, or a single-file release
+  binary
 
 The [tool catalog](GrampsWeb.Mcp/docs/TOOL_CATALOG.md) describes every tool,
 resource and prompt. Upgrading from 2.x? Follow the
@@ -98,7 +99,7 @@ API 3.23 or newer), and an account on it. Choose the setup by client:
 |--------|-------|
 | Claude Desktop | The [MCPB extension](#claude-desktop), installed from one file; no Docker |
 | VS Code, Cursor | The install buttons above; the client starts the Docker image |
-| Claude Code, Codex, Gemini CLI, Antigravity CLI, Open WebUI and others | [Connecting MCP clients](GrampsWeb.Mcp/docs/CLIENTS.md): over HTTP to a shared server, or started by the client from the Docker image or the release binary |
+| Claude Code, Codex, Gemini CLI, Antigravity CLI, Open WebUI and others | [Connecting MCP clients](GrampsWeb.Mcp/docs/CLIENTS.md): over HTTP to a shared server, or started by the client [with `npx`](#npx), from the Docker image or from the release binary |
 | Several clients or machines | One server in [Docker](#docker), [Docker Compose](GrampsWeb.Mcp/docs/INSTALLATION.md#gramps-web--mcp-docker-compose) or on [Unraid](GrampsWeb.Mcp/docs/INSTALLATION.md#unraid), reached over HTTP |
 
 ### Claude Desktop
@@ -119,6 +120,24 @@ Claude Desktop connects to servers added by URL from Anthropic's cloud, not
 from your computer, so it cannot reach a server on your home network; use the
 extension there. [Installation](GrampsWeb.Mcp/docs/INSTALLATION.md#claude-desktop-mcpb-extension)
 lists the bundle for each platform.
+
+### npx
+
+For a client on your own computer, with [Node.js](https://nodejs.org) 18 or
+newer and without Docker. In Claude Code:
+
+```bash
+claude mcp add --scope user gramps-web \
+  -e GRAMPS_API_URL=https://your-gramps.example.com \
+  -e GRAMPS_USERNAME=your-user \
+  -e GRAMPS_PASSWORD=your-password \
+  -e GRAMPS_TREE_ID=your-tree-id \
+  -- npx -y gramps-web-mcp@latest
+```
+
+Other clients start the same command, `npx -y gramps-web-mcp@latest`, with the
+settings as environment variables; see
+[Over stdio with npx](GrampsWeb.Mcp/docs/CLIENTS.md#over-stdio-with-npx).
 
 ### Docker
 

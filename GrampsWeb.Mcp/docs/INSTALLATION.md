@@ -10,7 +10,8 @@ instance and works on its tree through the Gramps Web API. You need:
 - Docker for the [image](#docker), [Docker Compose](#gramps-web--mcp-docker-compose)
   and [Unraid](#unraid). The [Claude Desktop extension](#claude-desktop-mcpb-extension)
   and the [release binary](CLIENTS.md#over-stdio-with-the-release-binary) need
-  neither Docker nor .NET.
+  neither Docker nor .NET, and the [npm package](CLIENTS.md#over-stdio-with-npx)
+  only Node.js.
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) only to
   run the server from source; see the [developer guide](DEVELOPER_GUIDE.md#quick-start)
 
@@ -179,6 +180,7 @@ endpoint for clients is `http://<unraid-host>:<mapped-port>/mcp`; see
 To upgrade, pull the new image and recreate the container, install the bundle
 of the new release in Claude Desktop, or
 [download the release binary again](CLIENTS.md#over-stdio-with-the-release-binary).
+With `npx` and `gramps-web-mcp@latest`, restarting the client is enough.
 The [changelog](../../CHANGELOG.md) lists what each release changed. Upgrading
 from 2.x? Follow the [3.0 migration guide](MIGRATING_TO_3.md) to update saved
 tool calls and client settings; from 1.x, follow the
