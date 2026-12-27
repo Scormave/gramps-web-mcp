@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-27
+
 ### Fixed
 
 - The card of `create_records` stayed empty in apps that tell the card
@@ -1998,7 +2000,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Docker image published to `ghcr.io/scormave/gramps-web-mcp`
 - Contract tests against vendored Gramps Web OpenAPI spec
 
-[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/Scormave/gramps-web-mcp/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/Scormave/gramps-web-mcp/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/Scormave/gramps-web-mcp/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.1...v3.0.0
 [2.12.1]: https://github.com/Scormave/gramps-web-mcp/compare/v2.12.0...v2.12.1
