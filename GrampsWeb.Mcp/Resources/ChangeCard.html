@@ -988,7 +988,7 @@
     if (changeKind() === "create") {
       if (tickable()) hints.push(strings.hintPick);
       if ([...byIndex.values()].some(r => fieldsOf(r).length > 0)) hints.push(strings.hintEdit);
-      if (card.createdTag) hints.push(say(strings.hintTag, { tag: card.createdTag }));
+      if (card && card.createdTag) hints.push(say(strings.hintTag, { tag: card.createdTag }));
     }
     return [strings.intro || ""].concat(hints).join(" ").trim();
   }
@@ -1149,8 +1149,13 @@
     hostCapabilities = (result && result.hostCapabilities) || {};
     applyHostContext((result && result.hostContext) || {});
     notify("ui/notifications/initialized", {});
-  }, error => {
-    setStatus("", "error", t.failed + error.message);
+  }).catch(error => {
+    // The error may come from render, which setStatus calls again: then only the text is shown.
+    try {
+      setStatus("", "error", t.failed + error.message);
+    } catch {
+      statusBox.textContent = t.failed + error.message;
+    }
   });
 })();
 </script>

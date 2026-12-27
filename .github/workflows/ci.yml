@@ -162,6 +162,10 @@ jobs:
           set -o pipefail
           scripts/lint-tools.sh --format markdown | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Runs the change card's script, which the .NET tests only read.
+      - name: Test the change card
+        run: node --test scripts/test-change-card.mjs
+
   # actionlint checks the workflows' syntax and expressions, and their run:
   # scripts with shellcheck; zizmor checks them for security problems, such as
   # actions not pinned to a commit, a token left in .git/config, template
