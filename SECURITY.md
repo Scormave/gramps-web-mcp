@@ -48,6 +48,15 @@ on a fix and coordinated disclosure timeline.
 This policy covers the gramps-web-mcp server code and its default configuration.
 Issues in Gramps Web itself should be reported to the [Gramps Web project](https://github.com/gramps-project/gramps-web).
 
+## What an agent can reach
+
+The server works with the rights of one Gramps Web account, and every agent
+connected to it shares them. It has no tools that manage users, passwords or
+settings, or that import, export or back up the tree.
+[Using AI safely with your family tree](GrampsWeb.Mcp/docs/AI_SAFETY.md)
+explains which role to give that account, how to keep private records from an
+agent, and why instructions hidden in a text are a risk.
+
 ## Media file access
 
 Binary media tools and resources are disabled by default. Operators must set

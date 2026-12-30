@@ -101,6 +101,32 @@ public sealed class GrampsWebFixture : IAsyncLifetime
     public Task<McpSession> StartSessionAsync(GrampsConfig config, Func<DelegatingHandler>? tokenHandler = null) =>
         McpSession.StartAsync(config, tokenHandler);
 
+    /// <summary>
+    /// Creates a Gramps Web account with <paramref name="role"/>, such as 0 for a Guest, and returns the
+    /// configuration of a server that works as it.
+    /// </summary>
+    public async Task<GrampsConfig> CreateAccountAsync(int role)
+    {
+        var name = TestNames.Unique("account");
+        var password = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        using var owner = await SignInAsync(OwnerName, OwnerPassword);
+        using var created = await owner.PostAsJsonAsync($"/api/users/{name}/",
+            new { password, email = $"{name}@example.com", full_name = "Test account", role, tree = TreeId });
+        created.EnsureSuccessStatusCode();
+        return Config with { Username = name, Password = password };
+    }
+
+    /// <summary>A client of Gramps Web's own API, signed in as <paramref name="username"/>.</summary>
+    public async Task<HttpClient> SignInAsync(string username, string password)
+    {
+        var http = new HttpClient(new TokenRoutePacer(new TokenRequestLog(), new HttpClientHandler())) { BaseAddress = new Uri(ApiUrl) };
+        using var response = await http.PostAsJsonAsync("/api/token/", new { username, password });
+        response.EnsureSuccessStatusCode();
+        var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.GetProperty("access_token").GetString());
+        return http;
+    }
+
     /// <summary>Writes <paramref name="bytes"/> to a new file in the upload folder and returns its name.</summary>
     public string WriteUpload(string extension, byte[] bytes)
     {

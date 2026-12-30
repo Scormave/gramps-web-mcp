@@ -113,6 +113,8 @@ Keep in mind:
   a project's repository.
 - Every client works as the Gramps Web account the server is configured with,
   and Gramps Web records all their edits under that account.
+  [Choose the account](AI_SAFETY.md#choose-the-account) explains which role to
+  give it.
 - Over stateless HTTP, the default, `delete_records`, `merge_records` and
   `undo_change` cannot show their confirmation dialog, and only clients that
   declare their capabilities with every request (MCP protocol 2026-07-28) get

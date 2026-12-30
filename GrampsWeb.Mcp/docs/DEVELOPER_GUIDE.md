@@ -379,8 +379,9 @@ GRAMPS_INTEGRATION_TESTS=true dotnet test GrampsWeb.Mcp.IntegrationTests
   error, and `CallErrorAsync` expects one.
 - To test another configuration, start a server of its own with
   `gramps.StartSessionAsync(gramps.Config with { … })` and dispose it with
-  `await using`. `upload_media` and `update_media` read files that
-  `gramps.WriteUpload` puts in the upload folder.
+  `await using`. `gramps.CreateAccountAsync(role)` returns the configuration of
+  a new account with that role, such as 0 for a Guest. `upload_media` and
+  `update_media` read files that `gramps.WriteUpload` puts in the upload folder.
 - Gramps Web lets a client call its token routes once a second.
   `TokenRoutePacer` spaces those calls across all servers in the run and
   records them, so a test can check how a server signed in.

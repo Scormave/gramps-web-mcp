@@ -3,10 +3,12 @@
 `gramps-web-mcp` runs next to an existing [Gramps Web](https://www.grampsweb.org/)
 instance and works on its tree through the Gramps Web API. You need:
 
-- A running Gramps Web instance with API access, and an account on it. It must
-  be Gramps Web 26.10.0 or newer (Gramps Web API 3.23 or newer); with an older
-  server every tool call returns an error that names both versions. Keep Gramps
-  Web MCP 2.x until you can update Gramps Web
+- A running Gramps Web instance with API access. It must be Gramps Web 26.10.0
+  or newer (Gramps Web API 3.23 or newer); with an older server every tool call
+  returns an error that names both versions. Keep Gramps Web MCP 2.x until you
+  can update Gramps Web
+- An account on it, best one made for the agent:
+  [Choose the account](AI_SAFETY.md#choose-the-account) explains the roles
 - Docker for the [image](#docker), [Docker Compose](#gramps-web--mcp-docker-compose)
   and [Unraid](#unraid). The [Claude Desktop extension](#claude-desktop-mcpb-extension)
   and the [release binary](CLIENTS.md#over-stdio-with-the-release-binary) need

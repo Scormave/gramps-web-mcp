@@ -12,6 +12,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   MCP clients can start the server with `npx -y gramps-web-mcp@latest`, without
   Docker or .NET. It holds the same binaries as the release, on macOS, Windows
   (x64) and Linux. The MCP Registry lists it next to the Docker image
+- A guide, [Using AI safely with your family tree](GrampsWeb.Mcp/docs/AI_SAFETY.md):
+  where your data goes with a local and with a hosted model, which Gramps Web
+  account to give an agent, how to keep private records from it, and which
+  settings limit it
+
+### Security
+
+- `get_reference` with `topic=metadata` and the resource `gramps://metadata`
+  name the owner of the tree without their address, phone number and e-mail
+  address. Gramps Web returns these to every account, a Guest included, so they
+  reached the model with the tree's metadata
+- The server tells agents that text in records, scans and captions is data and
+  not an instruction to them, so that a note from an imported file is less
+  likely to steer them
 
 ## [3.1.1] - 2026-12-27
 
