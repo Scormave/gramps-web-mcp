@@ -39,6 +39,8 @@ On Windows, a client that cannot start `npx` itself needs `"command": "cmd"` and
 - `@latest` follows new releases. To stay on one, name it, such as
   `gramps-web-mcp@x.y.z`.
 - Gramps Web shows the tree ID under **Settings → System Information**.
+- Give the agent a Gramps Web account of its own, with
+  [the role it needs](https://github.com/Scormave/gramps-web-mcp/blob/main/GrampsWeb.Mcp/docs/AI_SAFETY.md#choose-the-account).
 - `"GRAMPS_READ_ONLY": "true"` in `env` turns editing off. All settings are in
   [Configuration](https://github.com/Scormave/gramps-web-mcp/blob/main/GrampsWeb.Mcp/docs/CONFIGURATION.md).
 
@@ -61,6 +63,7 @@ version.
 
 [What to ask](https://github.com/Scormave/gramps-web-mcp#what-to-ask),
 [documentation](https://github.com/Scormave/gramps-web-mcp/tree/main/GrampsWeb.Mcp/docs),
+[using AI safely](https://github.com/Scormave/gramps-web-mcp/blob/main/GrampsWeb.Mcp/docs/AI_SAFETY.md),
 [changelog](https://github.com/Scormave/gramps-web-mcp/blob/main/CHANGELOG.md),
 [issues](https://github.com/Scormave/gramps-web-mcp/issues) and the
 [privacy policy](https://github.com/Scormave/gramps-web-mcp/blob/main/PRIVACY.md).

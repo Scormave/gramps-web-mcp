@@ -13,8 +13,8 @@ one the extension's setup form starts with where that differs.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `GRAMPS_API_URL` | Base URL of your Gramps Web instance, starting with `http://` or `https://` (no trailing slash) | — |
-| `GRAMPS_USERNAME` | API user name | — |
-| `GRAMPS_PASSWORD` | API password | — |
+| `GRAMPS_USERNAME` | Gramps Web user the server works as; [its role](AI_SAFETY.md#choose-the-account) decides what agents can see and change | — |
+| `GRAMPS_PASSWORD` | Password of that user | — |
 | `GRAMPS_REFRESH_TOKEN` | Used instead of the user name and password; see [Refresh token instead of a password](#refresh-token-instead-of-a-password) | — |
 | `GRAMPS_TREE_ID` | Tree ID of the intended tree: **Settings → System Information** in Gramps Web, or the exact `database.id` from `GET /api/metadata/` | — |
 

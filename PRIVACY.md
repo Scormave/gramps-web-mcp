@@ -1,6 +1,6 @@
 # Privacy Policy — Gramps Web MCP (Claude Desktop Extension)
 
-**Last updated:** 2026-10-01
+**Last updated:** 2026-12-30
 
 ## Summary
 
@@ -27,6 +27,7 @@ The extension does **not** phone home, run analytics, or log conversations to ex
 - Private media records remain blocked unless you explicitly enable `Allow private media`.
 - Thumbnails are rendered by the extension from the original file with EXIF (including GPS location) and other embedded metadata removed. Mode `file` sends the original file unchanged, metadata included.
 - Genealogy data may include names, dates, places, and family relationships of living or deceased persons. You are responsible for compliance with applicable privacy laws when exposing this data to AI tools.
+- Claude can read, and with read-only mode off change, whatever the Gramps Web account of the extension may. [Using AI safely with your family tree](GrampsWeb.Mcp/docs/AI_SAFETY.md) explains how to choose that account, how to hide private records from the model, and what AI companies do with chats.
 
 ## Data retention
 

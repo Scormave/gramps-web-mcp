@@ -39,6 +39,12 @@ public static class SystemFormatter
                     continue;
                 }
 
+                if (property.Name == "researcher")
+                {
+                    AppendResearcher(sb, property.Value);
+                    continue;
+                }
+
                 var label = ToDisplayLabel(property.Name);
                 AppendMetadataProperty(sb, label, property.Value);
             }
@@ -46,6 +52,22 @@ public static class SystemFormatter
         catch { }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The tree owner by name only: Gramps keeps their address, phone number and e-mail next to it, and an
+    /// agent needs none of them.
+    /// </summary>
+    private static void AppendResearcher(StringBuilder sb, JsonElement researcher)
+    {
+        if (researcher.ValueKind != JsonValueKind.Object
+            || !researcher.TryGetProperty("name", out var name)
+            || name.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(name.GetString()))
+            return;
+
+        sb.AppendLine(ToDisplayLabel("researcher"));
+        AppendIndentedValue(sb, 1, ToDisplayLabel("name"), name);
     }
 
     private static string ToDisplayLabel(string key) => TextInfo.ToTitleCase(key.Replace('_', ' '));

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using GrampsWeb.Mcp.Client;
 using GrampsWeb.Mcp.Config;
+using GrampsWeb.Mcp.Formatters;
 using GrampsWeb.Mcp.Resources;
 using GrampsWeb.Mcp.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -54,6 +56,42 @@ public class ReferenceToolsTests
 
         Assert.Equal("section is not supported for topic metadata.", ex.Message);
     }
+
+    [Fact]
+    public void Metadata_NamesTheTreeOwner_WithoutContactDetails()
+    {
+        var text = FormatMetadataWithResearcher(
+            """
+            {
+              "name": "Ivan Petrov", "addr": "1 Example Street", "street": "1 Example Street", "locality": "Old Town",
+              "city": "Exampletown", "county": "Exampleshire", "state": "Example State", "country": "Exampleland",
+              "postal": "00000", "phone": "+0 000 000", "email": "ivan@example.org"
+            }
+            """);
+
+        Assert.Matches(@"Researcher\r?\n  Name +Ivan Petrov\r?\n", text);
+        Assert.Contains("tree-1", text);
+        Assert.DoesNotContain("Example", text);
+        Assert.DoesNotContain("Old Town", text);
+        Assert.DoesNotContain("00", text);
+        Assert.DoesNotContain("@", text);
+    }
+
+    [Theory]
+    [InlineData("""{"name": "", "email": "ivan@example.org"}""")]
+    [InlineData("""{"email": "ivan@example.org"}""")]
+    [InlineData("null")]
+    public void Metadata_LeavesOutATreeOwnerWithoutAName(string researcher)
+    {
+        var text = FormatMetadataWithResearcher(researcher);
+
+        Assert.Contains("tree-1", text);
+        Assert.DoesNotContain("Researcher", text);
+        Assert.DoesNotContain("@", text);
+    }
+
+    private static string FormatMetadataWithResearcher(string researcher) => SystemFormatter.FormatMetadata(
+        JsonDocument.Parse($$"""{"database": {"id": "tree-1"}, "researcher": {{researcher}}}""").RootElement);
 
     [Fact]
     public async Task GetReference_RejectsUnknownNameSettingsSection()

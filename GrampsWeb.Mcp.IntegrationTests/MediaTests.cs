@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
@@ -70,7 +69,7 @@ public sealed class MediaTests(GrampsWebFixture gramps)
         Assert.Equal(original, (await ReadImageAsync(new { identifier = target.Handle, mode = "file" })).DecodedData.ToArray());
 
         // Imported trees can also have a private alias that sorts before the public record.
-        using var http = await SignInAsync(GrampsWebFixture.OwnerName, gramps.OwnerPassword);
+        using var http = await gramps.SignInAsync(GrampsWebFixture.OwnerName, gramps.OwnerPassword);
         var record = await http.GetFromJsonAsync<JsonElement>($"/api/media/{existing.Handle}");
         var alias = new
         {
@@ -92,13 +91,9 @@ public sealed class MediaTests(GrampsWebFixture gramps)
 
     private async Task CheckPrivateTransferAsync(bool replace)
     {
-        using var owner = await SignInAsync(GrampsWebFixture.OwnerName, gramps.OwnerPassword);
-        var guestName = TestNames.Unique("guest");
-        var password = Guid.NewGuid().ToString();
-        using var created = await owner.PostAsJsonAsync($"/api/users/{guestName}/",
-            new { password, email = $"{guestName}@example.com", full_name = "Test guest", role = 0, tree = gramps.TreeId });
-        created.EnsureSuccessStatusCode();
-        using var guest = await SignInAsync(guestName, password);
+        using var owner = await gramps.SignInAsync(GrampsWebFixture.OwnerName, gramps.OwnerPassword);
+        var guestAccount = await gramps.CreateAccountAsync(role: 0);
+        using var guest = await gramps.SignInAsync(guestAccount.Username!, guestAccount.Password!);
         var oldFile = TestImages.Png();
         var original = await Session.UploadAsync(new { filePath = gramps.WriteUpload(".png", oldFile) });
         Assert.Equal(oldFile, await guest.GetByteArrayAsync($"/api/media/{original.Handle}/file"));
@@ -161,16 +156,6 @@ public sealed class MediaTests(GrampsWebFixture gramps)
         Assert.NotEqual("image/png", response.Content.Headers.ContentType?.MediaType);
         var body = await response.Content.ReadAsByteArrayAsync();
         Assert.Equal(-1, body.AsSpan().IndexOf("PNG\r\n\u001a\n"u8));
-    }
-
-    private async Task<HttpClient> SignInAsync(string username, string password)
-    {
-        var http = new HttpClient(new TokenRoutePacer(new TokenRequestLog(), new HttpClientHandler())) { BaseAddress = new Uri(gramps.ApiUrl) };
-        using var response = await http.PostAsJsonAsync("/api/token/", new { username, password });
-        response.EnsureSuccessStatusCode();
-        var tokens = await response.Content.ReadFromJsonAsync<JsonElement>();
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.GetProperty("access_token").GetString());
-        return http;
     }
 
     private sealed class InterruptFileUpload : DelegatingHandler

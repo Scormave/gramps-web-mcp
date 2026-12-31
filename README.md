@@ -8,12 +8,13 @@
 [![Gramps Web MCP MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Scormave/gramps-web-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Scormave/gramps-web-mcp)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Scormave)
 
-> [!WARNING]
-> **Update to 2.3.1 or later.** Before 2.3.1 the `update_*` tools could drop
-> stored data that the call did not mention
-> ([#5](https://github.com/Scormave/gramps-web-mcp/issues/5)). If you edited a
-> tree with an earlier version,
-> [check it for dropped data](GrampsWeb.Mcp/docs/INSTALLATION.md#data-dropped-by-updates-before-231).
+> [!IMPORTANT]
+> **Know the risks before you connect an AI agent.** It can read everything its
+> Gramps Web account can see, living relatives included, and unless the model
+> runs on your own computer, what it reads goes to a company that may store it
+> and train on it. A model can also misread a record or make up a fact.
+> [Using AI safely with your family tree](GrampsWeb.Mcp/docs/AI_SAFETY.md)
+> shows how to limit an agent and check its work.
 
 Companion MCP server for the [Gramps Web](https://www.grampsweb.org/)
 open-source genealogy platform. It lets AI agents read and edit your family
@@ -93,7 +94,9 @@ requests and the tools each one uses.
 ## Install
 
 You need a running Gramps Web instance, version 26.10.0 or newer (Gramps Web
-API 3.23 or newer), and an account on it. Choose the setup by client:
+API 3.23 or newer), and an account on it, best
+[one made for the agent](GrampsWeb.Mcp/docs/AI_SAFETY.md#choose-the-account).
+Choose the setup by client:
 
 | Client | Setup |
 |--------|-------|
@@ -167,7 +170,7 @@ Every setting is an environment variable. The main ones:
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `GRAMPS_API_URL` | Base URL of your Gramps Web instance (no trailing slash) | — |
-| `GRAMPS_USERNAME`, `GRAMPS_PASSWORD` | The Gramps Web account the server works as | — |
+| `GRAMPS_USERNAME`, `GRAMPS_PASSWORD` | The Gramps Web account the server works as; [its role](GrampsWeb.Mcp/docs/AI_SAFETY.md#choose-the-account) decides what agents can see and change | — |
 | `GRAMPS_REFRESH_TOKEN` | Used instead of the user name and password when Gramps Web has password login turned off | — |
 | `GRAMPS_TREE_ID` | Tree ID on that server: **Settings → System Information** in Gramps Web, or `database.id` from `GET /api/metadata/` | — |
 | `GRAMPS_READ_ONLY` | `true` publishes only read tools and blocks writes | `false` (the Claude Desktop extension: `true`) |
@@ -188,6 +191,7 @@ media limits, transports, browser origins and logging.
 | [Installation](GrampsWeb.Mcp/docs/INSTALLATION.md) | Claude Desktop, Docker, Docker Compose, Unraid, health checks, and upgrades |
 | [Connecting MCP clients](GrampsWeb.Mcp/docs/CLIENTS.md) | Claude Code, VS Code, Cursor, Codex, Gemini and Antigravity CLI, and Open WebUI, over HTTP or stdio |
 | [Configuration](GrampsWeb.Mcp/docs/CONFIGURATION.md) | Every environment variable |
+| [Using AI safely](GrampsWeb.Mcp/docs/AI_SAFETY.md) | Where your data goes, which account to give an agent, private records, and settings that limit it |
 | [Tool catalog](GrampsWeb.Mcp/docs/TOOL_CATALOG.md) | Every tool, resource and prompt, and more example requests |
 | [System prompt](GrampsWeb.Mcp/docs/SYSTEM_PROMPT.md) | Suggested prompt for MCP clients |
 | [Migrating to 3.0](GrampsWeb.Mcp/docs/MIGRATING_TO_3.md) | Renamed tools, create_records and the new linkMode default for 2.x users |
@@ -221,6 +225,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 The Claude Desktop extension is a **local** MCP server. It sends data only to the
 Gramps Web instance you configure and does not collect analytics or conversation
 data. See [PRIVACY.md](PRIVACY.md) for full details.
+
+What happens to the data in the AI app and its model depends on their terms.
+[Using AI safely with your family tree](GrampsWeb.Mcp/docs/AI_SAFETY.md)
+explains the risks and how to limit what an agent sees.
 
 ## License
 

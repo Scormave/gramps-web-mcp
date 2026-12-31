@@ -71,7 +71,10 @@ Claude Desktop shows a settings form generated from `user_config` in the manifes
 
 Authenticate with either a username and password, or a refresh token. The
 refresh-token option supports Gramps Web instances with local password login
-disabled; leave the username and password fields blank when using it.
+disabled; leave the username and password fields blank when using it. Give the
+extension a Gramps Web account of its own;
+[Choose the account](../GrampsWeb.Mcp/docs/AI_SAFETY.md#choose-the-account)
+explains which role fits.
 
 **Read-only mode defaults to enabled** in the extension for safer first use.
 **Confirm changes defaults to enabled**: new records, deletions, merges and
