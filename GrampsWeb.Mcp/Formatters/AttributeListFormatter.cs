@@ -17,7 +17,7 @@ public static class AttributeListFormatter
         {
             var type = string.IsNullOrWhiteSpace(a.Type) ? "—" : a.Type.Trim();
             var val = string.IsNullOrWhiteSpace(a.Value) ? "—" : a.Value.Trim();
-            var priv = a.Private ? " ⚠ private" : "";
+            var priv = GrampsValueFormatter.PrivateMark(a.Private);
             sb.AppendLine($"  • {type}: {val}{priv}");
             AppendIndentedHandleListLine(sb, "    citations", a.CitationList);
             AppendIndentedHandleListLine(sb, "    notes", a.NoteList);
@@ -36,7 +36,7 @@ public static class AttributeListFormatter
         {
             var type = string.IsNullOrWhiteSpace(a.Type) ? "—" : a.Type.Trim();
             var val = string.IsNullOrWhiteSpace(a.Value) ? "—" : a.Value.Trim();
-            var priv = a.Private ? " ⚠ private" : "";
+            var priv = GrampsValueFormatter.PrivateMark(a.Private);
             return $"{type}: {val}{priv}{InlineHandles("citations", a.CitationList)}{InlineHandles("notes", a.NoteList)}";
         }));
     }

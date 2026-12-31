@@ -54,6 +54,9 @@ public static class SourceFormatter
         HandleListFormatter.AppendHandleBulletSection(sb, "Tags", source.TagList, labels);
 
         BacklinkFormatter.AppendReferencedBySections(sb, backlinks, labels);
+        if (source.Private)
+            sb.AppendLine("⚠ Private record");
+
         return sb.ToString();
     }
 }

@@ -39,8 +39,7 @@ public sealed class AccountAccessTests(GrampsWebFixture gramps)
             },
             families = new[] { new { key = "family", motherHandle = "#mother", childRefs = new[] { "#son" } } }
         });
-        var records = Regex.Matches(created, @"— handle: (\S+) \| gramps_id: (\S+) \| key: (\w+)")
-            .ToDictionary(match => match.Groups[3].Value, match => (Handle: match.Groups[1].Value, Id: match.Groups[2].Value));
+        var records = ByKey(created);
         // A public namesake of the private son gives find_duplicates a pair to report.
         await Session.CreateAsync("people", new
         {
@@ -81,6 +80,68 @@ public sealed class AccountAccessTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task PrivateRecords_ReachAnAgentWhoSeesThemWithAMark()
+    {
+        // One word in every record, so that one search finds them.
+        var word = TestNames.Surname();
+        var media = await Session.UploadAsync(new
+        {
+            filePath = gramps.WriteUpload(".png", TestImages.Png()), description = $"Photo {word}", isPrivate = true
+        });
+        var records = ByKey(await Session.CallAsync("create_records", new
+        {
+            repositories = new[] { new { key = "repository", name = $"Archive {word}", isPrivate = true } },
+            places = new[] { new { key = "place", name = $"Village {word}", isPrivate = true } },
+            sources = new[] { new { key = "source", title = $"Register {word}", repositoryHandles = new[] { "#repository" }, isPrivate = true } },
+            notes = new[] { new { key = "note", text = $"Note {word}", isPrivate = true } },
+            citations = new[] { new { key = "citation", sourceHandle = "#source", page = $"Page {word}", isPrivate = true } },
+            events = new[] { new { key = "event", eventType = "Birth", date = "1890", description = $"Event {word}", placeHandle = "#place", isPrivate = true } },
+            people = new object[]
+            {
+                new
+                {
+                    key = "person", primaryName = new { first = "Ivan", surname = word }, gender = "male", eventRefs = new[] { "#event" },
+                    noteHandles = new[] { "#note" }, citationHandles = new[] { "#citation" }, mediaHandles = new[] { media.Handle }, isPrivate = true
+                },
+                new { key = "son", primaryName = new { first = "Petr", surname = word }, gender = "male", isPrivate = true }
+            },
+            families = new[] { new { key = "family", fatherHandle = "#person", childRefs = new[] { "#son" }, isPrivate = true } }
+        }));
+        records["media"] = (media.Handle, media.GrampsId);
+        (string Type, string List)[] types =
+        [
+            ("repository", "repositories"), ("place", "places"), ("source", "sources"), ("note", "notes"), ("citation", "citations"),
+            ("event", "events"), ("person", "people"), ("family", "families"), ("media", "media")
+        ];
+
+        var found = await Session.CallAsync("search", new { query = word, pagesize = 50 });
+        foreach (var (type, list) in types)
+        {
+            var (handle, id) = records[type];
+            Assert.EndsWith("⚠ Private record", (await Session.CallAsync("get_records", new { identifiers = new[] { id } })).TrimEnd());
+            Assert.Contains($" ⚠ private — handle: {handle}", await Session.CallAsync("list_records", new { objectType = list, grampsId = id }));
+            Assert.Contains($" ⚠ private — handle: {handle}", found);
+        }
+
+        var card = await Session.CallAsync("get_records", new { identifiers = new[] { records["person"].Id } });
+        var extended = await Session.CallAsync("get_records",
+            new { identifiers = new[] { records["person"].Id, records["family"].Id }, extended = true });
+        foreach (var linked in new[] { "note", "citation", "media", "family" })
+        {
+            Assert.Contains($" ⚠ private [handle: {records[linked].Handle}]", card);
+            Assert.Contains($" ⚠ private [handle: {records[linked].Handle}]", extended);
+        }
+        Assert.Contains($" ⚠ private [handle: {records["event"].Handle}]", card);
+        Assert.Contains($" ⚠ private [place: {records["place"].Handle} ⚠ private] [handle: {records["event"].Handle}]", extended);
+        Assert.Contains($" source ⚠ private [handle: {records["source"].Handle}]", extended);
+        Assert.Contains($"[{records["person"].Id}] ⚠ private [handle: {records["person"].Handle}]", extended);
+
+        var tree = await Session.CallAsync("get_person_tree", new { person = records["person"].Id, direction = "descendants" });
+        Assert.Contains($"[{records["person"].Id}] ⚠ private", tree);
+        Assert.Contains($"[{records["son"].Id}] ⚠ private", tree);
+    }
+
+    [IntegrationFact]
     public async Task Metadata_NamesTheTreeOwner_WithoutContactDetails()
     {
         var name = $"Ivan {TestNames.Surname()}";
@@ -96,4 +157,9 @@ public sealed class AccountAccessTests(GrampsWebFixture gramps)
         foreach (var detail in new[] { street, city, "555", email })
             Assert.DoesNotContain(detail, metadata);
     }
+
+    /// <summary>The handle and Gramps ID of each record a create_records reply names, by its key.</summary>
+    private static Dictionary<string, (string Handle, string Id)> ByKey(string created) =>
+        Regex.Matches(created, @"— handle: (\S+) \| gramps_id: (\S+) \| key: (\w+)")
+            .ToDictionary(match => match.Groups[3].Value, match => (Handle: match.Groups[1].Value, Id: match.Groups[2].Value));
 }

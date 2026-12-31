@@ -28,6 +28,9 @@ public static class NoteFormatter
         var labels = await labelsTask;
         HandleListFormatter.AppendHandleBulletSection(sb, "Tags", note.TagList, labels);
         BacklinkFormatter.AppendReferencedBySections(sb, backlinks, labels);
+        if (note.Private)
+            sb.AppendLine("⚠ Private record");
+
         return sb.ToString();
     }
 }

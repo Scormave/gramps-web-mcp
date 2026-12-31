@@ -140,7 +140,9 @@ on older servers.
 ### Step 4: Add formatter
 
 Create a `*Formatter.cs` in `Formatters/` with static methods that take model
-objects and return formatted strings.
+objects and return formatted strings. End the card of a private record with the
+line `⚠ Private record`, and add the type to `SearchFormatter.IsPrivate`, which
+marks the lines that name the record.
 
 ### Step 5: Implement the tool
 

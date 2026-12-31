@@ -16,14 +16,16 @@ public static class CitationFormatter
     public static string FormatEmbeddedCitationExtendedLine(GrampsCitationExtended c)
     {
         var ch = string.IsNullOrWhiteSpace(c.Handle) ? "—" : c.Handle.Trim();
-        var sh = string.IsNullOrWhiteSpace(c.Source) ? "" : $" source [handle: {c.Source.Trim()}]";
+        var sh = string.IsNullOrWhiteSpace(c.Source)
+            ? ""
+            : $" source{GrampsValueFormatter.PrivateMark(c.Extended?.Source?.Private == true)} [handle: {c.Source.Trim()}]";
         var parts = new List<string>();
         if (c.Extended?.Source is { Title: { } t } && !string.IsNullOrWhiteSpace(t))
             parts.Add(t.Trim());
         if (!string.IsNullOrWhiteSpace(c.Page))
             parts.Add($"p. {c.Page.Trim()}");
         var label = parts.Count > 0 ? string.Join(" — ", parts) : "—";
-        return $"  • {label} [handle: {ch}]{sh}";
+        return $"  • {label}{GrampsValueFormatter.PrivateMark(c.Private)} [handle: {ch}]{sh}";
     }
 
     public static async Task<string> FormatCitationFull(
@@ -50,7 +52,7 @@ public static class CitationFormatter
             {
                 var source = await client.GetAsync<GrampsSource>($"/api/sources/{citation.Source}");
                 if (source?.Title != null)
-                    sb.AppendLine($"Source: {source.Title} [handle: {citation.Source}]");
+                    sb.AppendLine($"Source: {source.Title}{GrampsValueFormatter.PrivateMark(source.Private)} [handle: {citation.Source}]");
             }
             catch { }
         }
@@ -70,6 +72,9 @@ public static class CitationFormatter
         HandleListFormatter.AppendHandleBulletSection(sb, "Tags", citation.TagList, labels);
 
         BacklinkFormatter.AppendReferencedBySections(sb, backlinks, labels);
+        if (citation.Private)
+            sb.AppendLine("⚠ Private record");
+
         return sb.ToString();
     }
 }

@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   where your data goes with a local and with a hosted model, which Gramps Web
   account to give an agent, how to keep private records from it, and which
   settings limit it
+- Private records are marked, so an agent can tell them apart. The cards of
+  notes, sources, citations, places and repositories end with
+  `⚠ Private record`, as those of people, families, events and media already
+  did, and `⚠ private` follows a private record in search results, lists, person
+  trees and the links of other records. Private names and event attributes are
+  marked too
 
 ### Security
 

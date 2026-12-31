@@ -296,14 +296,14 @@ public static class SearchFormatter
         // the profile is there only when the server applied ProfileQuery.
         (Type Model, string[] Fields) schema = collection switch
         {
-            "events" => (typeof(GrampsEvent), ["profile", "type", "date"]),
-            "places" => (typeof(GrampsPlace), ["name", "place_type"]),
-            "sources" => (typeof(GrampsSource), ["title"]),
-            "citations" => (typeof(GrampsCitation), ["profile", "page", "confidence"]),
-            "notes" => (typeof(GrampsNote), ["text", "type"]),
-            "media" => (typeof(GrampsMedia), ["path", "mime", "desc"]),
+            "events" => (typeof(GrampsEvent), ["profile", "type", "date", "private"]),
+            "places" => (typeof(GrampsPlace), ["name", "place_type", "private"]),
+            "sources" => (typeof(GrampsSource), ["title", "private"]),
+            "citations" => (typeof(GrampsCitation), ["profile", "page", "confidence", "private"]),
+            "notes" => (typeof(GrampsNote), ["text", "type", "private"]),
+            "media" => (typeof(GrampsMedia), ["path", "mime", "desc", "private"]),
             "tags" => (typeof(GrampsTag), ["name"]),
-            _ => (typeof(GrampsRepository), ["name", "type"])
+            _ => (typeof(GrampsRepository), ["name", "type", "private"])
         };
         var (model, fields) = schema;
         foreach (var field in fields)
@@ -342,14 +342,40 @@ public static class SearchFormatter
         };
         if (kind == null)
             return null;
-        return FormatSummary(item, tables) is { } summary ? $"{kind}: {summary}" : kind;
+        var line = BuildSummary(item, tables) is { } summary ? $"{kind}: {summary}" : kind;
+        return line + GrampsValueFormatter.PrivateMark(IsPrivate(item));
     }
 
     /// <summary>
-    /// The summary line without its kind, such as "[General] Born at home"; null for an event with no type,
-    /// date or place. Reads nothing from the server.
+    /// The summary line without its kind, such as "[General] Born at home", with the mark of a private record;
+    /// null for an event with no type, date or place. Reads nothing from the server.
     /// </summary>
     internal static string? FormatSummary(object item, GrampsTypeLabelTables tables)
+    {
+        var summary = BuildSummary(item, tables);
+        // Without a summary a record is named by its ID or handle, so the mark does not stand in for a name.
+        return string.IsNullOrWhiteSpace(summary) ? summary : summary + GrampsValueFormatter.PrivateMark(IsPrivate(item));
+    }
+
+    /// <summary>Whether the record is marked private in Gramps, which tags cannot be.</summary>
+    private static bool IsPrivate(object item)
+    {
+        return item switch
+        {
+            GrampsPerson p => p.Private,
+            GrampsFamily f => f.Private,
+            GrampsEvent e => e.Private,
+            GrampsPlace pl => pl.Private,
+            GrampsSource s => s.Private,
+            GrampsCitation c => c.Private,
+            GrampsRepository r => r.Private,
+            GrampsNote n => n.Private,
+            GrampsMedia m => m.Private,
+            _ => false
+        };
+    }
+
+    private static string? BuildSummary(object item, GrampsTypeLabelTables tables)
     {
         return item switch
         {

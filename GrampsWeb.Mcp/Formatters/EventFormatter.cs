@@ -39,7 +39,7 @@ public static class EventFormatter
             {
                 var place = await client.GetAsync<GrampsPlace>($"/api/places/{evt.Place}");
                 if (place != null)
-                    sb.AppendLine($"Place: {GrampsValueFormatter.FormatPlace(place)} [handle: {evt.Place}]");
+                    sb.AppendLine($"Place: {GrampsValueFormatter.FormatPlace(place)}{GrampsValueFormatter.PrivateMark(place.Private)} [handle: {evt.Place}]");
             }
             catch { }
         }
@@ -52,7 +52,7 @@ public static class EventFormatter
             sb.AppendLine();
             sb.AppendLine("Attributes:");
             foreach (var attr in evt.AttributeList)
-                sb.AppendLine($"  • {attr.Type}: {attr.Value}");
+                sb.AppendLine($"  • {attr.Type}: {attr.Value}{GrampsValueFormatter.PrivateMark(attr.Private)}");
         }
 
         var labels = await labelsTask;

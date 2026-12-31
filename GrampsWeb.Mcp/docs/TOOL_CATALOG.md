@@ -527,6 +527,14 @@ and for objects that cannot be read, the handle stays bare. A person card is
 headed by the name as lists and `search` show it (`Anna Ivanovna Petrova`),
 and spells out the primary name as stored below.
 
+The card of a private record ends with `⚠ Private record`. A private record it
+links to is marked on its line (`• [General] Born at home ⚠ private [handle: …]`),
+and so are private names, attributes, addresses, web links and associations.
+Names taken from the profile Gramps Web sends with a record carry no mark: the
+parents and children of a family without `extended`, the participants of an
+event, the enclosing places of a place, and the place in the summary line of an
+event.
+
 Validation errors name the problem and nothing is read: no identifiers, an
 empty one, more than 20, a handle or an ID in a custom format without
 `objectType`, an unknown `objectType`, or `extended=true` when none of the
@@ -771,7 +779,8 @@ descendants follow children on families where the person is a parent.
 The header names the root person: `Root: Ivan Petrov, b. 1880 in Dublin
 [I0012] [handle: …]`. Each row starts with `Gen N`, followed by the kinship
 label when enabled (such as `Gen 2 — Father's mother`), then the person summary
-ending in the Gramps ID and, on the next line, the handle. Vitals read
+ending in the Gramps ID (`[I0012] ⚠ private` for a private person) and, on the
+next line, the handle. Vitals read
 `b. 1880 in Dublin` and `d. 1950`; when Gramps Web falls back to another event
 because birth or death is missing, the event type is named instead, such as
 `baptism 1880` or `burial 1950`.
@@ -1358,7 +1367,8 @@ also finds `Smithson`. Hits of all types come ranked by relevance; there is no
 type filter, so use `ListRecords` for one type. The header
 reads `Search Results (Page 1 of 3, Total: 47):`; each row is a one-line
 summary such as `Person: …` or `Place: … (City)` followed by
-`— handle: … | gramps_id: …`. A page past the last one says so and gives the
+`— handle: … | gramps_id: …`. The summary of a private record ends with
+`⚠ private`. A page past the last one says so and gives the
 total instead of returning nothing.
 
 | Parameter | Type | Required | Default | Description |

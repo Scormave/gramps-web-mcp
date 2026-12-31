@@ -555,6 +555,8 @@ Gramps Web replaces the whole object on `PUT`.
 Convert models into human-readable text for MCP tool responses.  Strategy:
 - structured sections with headers (e.g., `PERSON`, `EVENTS`, `FAMILIES`)
 - one-line summaries for list/search results
+- a mark on private records: the card ends with `⚠ Private record`, and a line
+  that names the record carries `⚠ private` (`GrampsValueFormatter.PrivateMark`)
 - resolved type labels via `GrampsDefaultTypeLabels`
 - kinship labels for ancestor/descendant trees
 - indented JSON fallback for dynamic payloads (`JsonResponseFormatter`)

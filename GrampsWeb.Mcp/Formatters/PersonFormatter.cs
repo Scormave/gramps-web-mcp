@@ -37,7 +37,7 @@ public static class PersonFormatter
         if (!string.IsNullOrEmpty(person.GrampsId))
             summary += $" [{person.GrampsId}]";
 
-        return summary;
+        return summary + GrampsValueFormatter.PrivateMark(person.Private);
     }
 
     /// <summary>
@@ -264,8 +264,10 @@ public static class PersonFormatter
             {
                 var dateStr = evt.Date != null ? GrampsValueFormatter.FormatDate(evt.Date) : "—";
                 var placeStr = "";
+                var placeMark = "";
                 if (evt is GrampsEventExtended { Extended.Place: { } embedded })
                 {
+                    placeMark = GrampsValueFormatter.PrivateMark(embedded.Private);
                     var pl = GrampsValueFormatter.FormatPlace(embedded);
                     if (!string.IsNullOrEmpty(pl) && pl != "Unknown place")
                         placeStr = $" — {pl}";
@@ -275,7 +277,11 @@ public static class PersonFormatter
                     try
                     {
                         var place = await client.GetAsync<GrampsPlace>($"/api/places/{evt.Place}");
-                        if (place != null) placeStr = $" — {GrampsValueFormatter.FormatPlace(place)}";
+                        if (place != null)
+                        {
+                            placeStr = $" — {GrampsValueFormatter.FormatPlace(place)}";
+                            placeMark = GrampsValueFormatter.PrivateMark(place.Private);
+                        }
                     }
                     catch { }
                 }
@@ -286,8 +292,8 @@ public static class PersonFormatter
                     : $" [handle: {evt.Handle.Trim()}]";
                 var placeHandleSuffix = string.IsNullOrWhiteSpace(evt.Place)
                     ? ""
-                    : $" [place: {evt.Place.Trim()}]";
-                sb.AppendLine($"  • {evtTypeLabel}: {dateStr}{placeStr} [{role}]{placeHandleSuffix}{evtHandleSuffix}");
+                    : $" [place: {evt.Place.Trim()}{placeMark}]";
+                sb.AppendLine($"  • {evtTypeLabel}: {dateStr}{placeStr} [{role}]{GrampsValueFormatter.PrivateMark(evt.Private)}{placeHandleSuffix}{evtHandleSuffix}");
                 if (AttributeListFormatter.FormatInline(LinkOf(evt)?.AttributeList) is { } linkAttributes)
                     sb.AppendLine($"    Link attributes: {linkAttributes}");
                 HandleListFormatter.AppendLinkLists(sb, LinkOf(evt)?.CitationList, LinkOf(evt)?.NoteList);
@@ -325,7 +331,7 @@ public static class PersonFormatter
                     ? "General"
                     : GrampsDefaultTypeLabels.ResolveStored(note.Type.Trim(), tables.NoteTypes);
                 var nh = string.IsNullOrWhiteSpace(note.Handle) ? "—" : note.Handle.Trim();
-                sb.AppendLine($"  • [{noteTypeLabel}] {snippet} [handle: {nh}]");
+                sb.AppendLine($"  • [{noteTypeLabel}] {snippet}{GrampsValueFormatter.PrivateMark(note.Private)} [handle: {nh}]");
             }
         }
 
@@ -395,7 +401,7 @@ public static class PersonFormatter
     /// <summary>"Pyotr Ivanov, b. 1950 in Tver [I0002]" from the profile, or from the person's events without one.</summary>
     private static async Task<string> FormatTreePersonAsync(GrampsPerson person, GrampsApiClient client) =>
         person.Profile is { } profile
-            ? FormatProfileSummary(profile, person.GrampsId)
+            ? FormatProfileSummary(profile, person.GrampsId) + GrampsValueFormatter.PrivateMark(person.Private)
             : await FormatPersonSummary(person, client);
 
     private readonly record struct BirthDeathHeaderParts(string? DatePlaceSummary, string? EventHandle);
@@ -608,7 +614,7 @@ public static class PersonFormatter
         {
             var rh = string.IsNullOrWhiteSpace(p.Ref) ? "—" : p.Ref.Trim();
             var rel = string.IsNullOrWhiteSpace(p.Relationship) ? "—" : p.Relationship.Trim();
-            var priv = p.Private ? " ⚠ private" : "";
+            var priv = GrampsValueFormatter.PrivateMark(p.Private);
             var who = labels?.GetValueOrDefault(rh) ?? "related person";
             sb.AppendLine($"  • {who} [handle: {rh}] — {rel}{priv}");
             AppendIndentedHandleListLine(sb, "    citations", p.CitationList);
@@ -714,8 +720,8 @@ public static class PersonFormatter
     /// <summary>"F0001 [handle: h]", or the handle alone without a Gramps ID.</summary>
     private static string FormatFamilyId(GrampsFamily family) =>
         string.IsNullOrWhiteSpace(family.GrampsId)
-            ? $"[handle: {family.Handle}]"
-            : $"{family.GrampsId.Trim()} [handle: {family.Handle}]";
+            ? $"[handle: {family.Handle}]{GrampsValueFormatter.PrivateMark(family.Private)}"
+            : $"{family.GrampsId.Trim()}{GrampsValueFormatter.PrivateMark(family.Private)} [handle: {family.Handle}]";
 
     /// <summary>A parent or spouse of a family; "—" when the family has none.</summary>
     private static string FormatFamilyMember(GrampsPersonProfile? profile, string? handle) =>

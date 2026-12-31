@@ -80,6 +80,9 @@ public static class PlaceFormatter
         MediaFormatter.AppendMediaLinkSection(sb, "Media", place.MediaList, labels);
         HandleListFormatter.AppendHandleBulletSection(sb, "Tags", place.TagList, labels);
 
+        if (place.Private)
+            sb.AppendLine("⚠ Private record");
+
         return sb.ToString();
     }
 

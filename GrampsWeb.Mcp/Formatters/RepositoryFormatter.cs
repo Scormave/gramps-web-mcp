@@ -30,6 +30,9 @@ public static class RepositoryFormatter
         HandleListFormatter.AppendHandleBulletSection(sb, "Tags", repo.TagList, labels);
 
         BacklinkFormatter.AppendReferencedBySections(sb, backlinks, labels);
+        if (repo.Private)
+            sb.AppendLine("⚠ Private record");
+
         return sb.ToString();
     }
 }
