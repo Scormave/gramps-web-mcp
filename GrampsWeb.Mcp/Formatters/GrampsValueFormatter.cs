@@ -193,7 +193,7 @@ public static class GrampsValueFormatter
 
     /// <summary>
     /// Returns a multi-line indented breakdown of a name showing each component with its label, then the name's
-    /// citations and notes, named by <paramref name="labels"/> where it has them.
+    /// privacy, citations and notes, the latter two named by <paramref name="labels"/> where it has them.
     /// Each line starts with <paramref name="indent"/>.
     /// </summary>
     public static string FormatNameDetailed(
@@ -259,6 +259,8 @@ public static class GrampsValueFormatter
             lines.Add($"{indent}suffix:  {name.Suffix}");
 
         var nameLines = lines.Count;
+        if (name.Private)
+            lines.Add($"{indent}⚠ private");
         if (HandleListFormatter.FormatInline(name.CitationList, labels) is { } citations)
             lines.Add($"{indent}citations: {citations}");
         if (HandleListFormatter.FormatInline(name.NoteList, labels) is { } notes)
@@ -279,6 +281,12 @@ public static class GrampsValueFormatter
 
         return place.Name;
     }
+
+    /// <summary>
+    /// " ⚠ private" to follow a private record, attribute or link on its line, empty for a public one. The card of a
+    /// private record ends with the line "⚠ Private record" instead.
+    /// </summary>
+    internal static string PrivateMark(bool isPrivate) => isPrivate ? " ⚠ private" : "";
 
     /// <summary>Used by timeline decade grouping and legacy dateval parsing.</summary>
     internal static int ToInt(object? val) => val switch

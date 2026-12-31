@@ -175,8 +175,13 @@ the filter **People probably alive**, select all, and choose **Privacy**. The
   families. Mark those as well.
 - Names also turn up in public notes, captions and transcriptions.
 - Only a Guest account hides private records. With any other role the agent reads
-  them like the rest; the server blocks only the files of private photos and
-  scans, unless you set `GRAMPS_MEDIA_ALLOW_PRIVATE=true`.
+  them too, marked `⚠ private`. You can ask it to leave those out of a text for
+  others, but it may slip. The server itself blocks only the files of private
+  photos and scans, unless you set `GRAMPS_MEDIA_ALLOW_PRIVATE=true`.
+- The mark is on the card of a record and wherever search results, lists, trees
+  and links name it. Timelines, relationships and possible duplicates come
+  without it, and so do names that only describe another record, such as the
+  parents on the card of a family or the place of a birth.
 - To test it, ask the agent on the Guest account about someone you marked. It
   should find nothing.
 

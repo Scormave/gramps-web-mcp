@@ -24,7 +24,7 @@ public class SearchEmbeddedObjectTests
     [InlineData("repository", "repositories", "\"name\":\"Archive\",\"type\":\"Library\"")]
     public async Task EmbeddedAndFetchedSummariesMatch_ForSingularAndPluralTypes(string type, string collection, string fields)
     {
-        var body = "{\"handle\":\"h\"," + fields + "}";
+        var body = "{\"handle\":\"h\",\"private\":false," + fields + "}";
         using var handler = new Handler(body);
         var client = Client(handler);
         var hit = new GrampsSearchHit { Handle = "h", ObjectType = type, GrampsId = "ID" };
@@ -76,7 +76,8 @@ public class SearchEmbeddedObjectTests
     [InlineData("{}")]
     [InlineData("{\"handle\":\"h\"}")]
     [InlineData("{\"handle\":\"other\",\"title\":\"Wrong\"}")]
-    [InlineData("{\"handle\":\"h\",\"title\":[]}")]
+    [InlineData("{\"handle\":\"h\",\"title\":\"Wrong\"}")]
+    [InlineData("{\"handle\":\"h\",\"title\":[],\"private\":false}")]
     public async Task UnusableEmbeddedObjectFallsBackToDetailRead(string embedded)
     {
         using var handler = new Handler("""{"handle":"h","title":"Correct"}""");
@@ -94,7 +95,7 @@ public class SearchEmbeddedObjectTests
     [InlineData(true)]
     public async Task SearchToolPreservesOrderAndHandlesMixedEmbeddedAndLegacyHits(bool paged)
     {
-        const string hits = """[{"handle":"a","object_type":"source","object":{"handle":"a","title":"First"}},{"handle":"h","object_type":"source"}]""";
+        const string hits = """[{"handle":"a","object_type":"source","object":{"handle":"a","title":"First","private":false}},{"handle":"h","object_type":"source"}]""";
         using var handler = new Handler("""{"handle":"h","title":"Second"}""")
         {
             SearchBody = paged ? "{\"objects\":" + hits + "}" : hits
@@ -131,7 +132,7 @@ public class SearchEmbeddedObjectTests
             new GrampsSearchHit
             {
                 Handle = "a", ObjectType = "source",
-                Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"a","gramps_id":"S0001","title":"First"}""")
+                Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"a","gramps_id":"S0001","title":"First","private":false}""")
             },
             new GrampsSearchHit { Handle = "b", ObjectType = "source" },
         ], Client(handler))).Replace("\r\n", "\n");
@@ -166,7 +167,7 @@ public class SearchEmbeddedObjectTests
         GrampsSearchHit[] hits =
         [
             Hit("person", "p1"), Hit("event", "e1"), Hit("person", "p2"), Hit("event", "e2"), Hit("person", "gone"),
-            new() { ObjectType = "source", Handle = "s1", Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"s1","title":"Register"}""") },
+            new() { ObjectType = "source", Handle = "s1", Object = JsonSerializer.Deserialize<JsonElement>("""{"handle":"s1","title":"Register","private":false}""") },
         ];
 
         var result = (await SearchFormatter.FormatSearchResults(hits, Client(handler))).Replace("\r\n", "\n");
@@ -189,10 +190,10 @@ public class SearchEmbeddedObjectTests
     }
 
     [Theory]
-    [InlineData("""{"handle":"h","type":"Birth","date":null,"profile":{}}""", "Event: Birth")]
-    [InlineData("""{"handle":"h","type":"","date":null,"profile":{"place_name":""}}""", "Event")]
-    [InlineData("""{"handle":"h","type":"Death","date":{"dateval":[0,0,1950,false]},"profile":{}}""", "Event: Death — 1950")]
-    [InlineData("""{"handle":"h","type":"Death","date":null,"profile":{"place_name":"London"}}""", "Event: Death — London")]
+    [InlineData("""{"handle":"h","type":"Birth","date":null,"private":false,"profile":{}}""", "Event: Birth")]
+    [InlineData("""{"handle":"h","type":"","date":null,"private":false,"profile":{"place_name":""}}""", "Event")]
+    [InlineData("""{"handle":"h","type":"Death","date":{"dateval":[0,0,1950,false]},"private":false,"profile":{}}""", "Event: Death — 1950")]
+    [InlineData("""{"handle":"h","type":"Death","date":null,"private":false,"profile":{"place_name":"London"}}""", "Event: Death — London")]
     public async Task EventLineLeavesOutMissingParts(string evt, string expectedLine)
     {
         using var handler = new Handler("{}");
@@ -254,7 +255,7 @@ public class SearchEmbeddedObjectTests
     [InlineData(true)]
     public async Task CitationSourceComesFromTheProfile(bool embeddedProfile)
     {
-        var body = "{\"handle\":\"h\",\"source_handle\":\"source\",\"page\":\"42\",\"confidence\":2"
+        var body = "{\"handle\":\"h\",\"source_handle\":\"source\",\"page\":\"42\",\"confidence\":2,\"private\":false"
             + (embeddedProfile ? ",\"profile\":{\"source\":{\"title\":\"Register\"}}" : "") + "}";
         using var handler = new Handler("""{"handle":"h","page":"42","confidence":2,"profile":{"source":{"title":"Register"}}}""");
         var result = await SearchFormatter.FormatSearchResults([new GrampsSearchHit

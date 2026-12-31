@@ -38,7 +38,7 @@ public static class MediaFormatter
                     : (!string.IsNullOrEmpty(fn) ? fn : "(media)");
                 var mh = string.IsNullOrWhiteSpace(m.Handle) ? "—" : m.Handle.Trim();
                 var link = links is not null && i < links.Length && links[i].ResolvedRef == mh ? links[i] : null;
-                sb.AppendLine($"  • {label} [handle: {mh}]{RegionSuffix(link?.Rect)}{AttributesSuffix(link)}");
+                sb.AppendLine($"  • {label}{GrampsValueFormatter.PrivateMark(m.Private)} [handle: {mh}]{RegionSuffix(link?.Rect)}{AttributesSuffix(link)}");
                 AppendLinkHandles(sb, link, labels: null);
             }
             return;

@@ -60,7 +60,7 @@ public static class AddressListFormatter
             var typ = string.IsNullOrWhiteSpace(u.Type) ? "URL" : u.Type.Trim();
             var path = string.IsNullOrWhiteSpace(u.Path) ? "—" : u.Path.Trim();
             var desc = string.IsNullOrWhiteSpace(u.Description) ? "" : $" — {u.Description.Trim()}";
-            var priv = u.Private ? " ⚠ private" : "";
+            var priv = GrampsValueFormatter.PrivateMark(u.Private);
             sb.AppendLine($"  • [{typ}] {path}{desc}{priv}");
         }
     }
