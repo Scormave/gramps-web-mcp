@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   trees and the links of other records. Private names and event attributes are
   marked too
 
+### Fixed
+
+- The extended card of a family with one parent showed the other one as
+  `Unknown [handle: ]`. It now leaves the line out, as the short card does
+
 ### Security
 
 - `get_reference` with `topic=metadata` and the resource `gramps://metadata`

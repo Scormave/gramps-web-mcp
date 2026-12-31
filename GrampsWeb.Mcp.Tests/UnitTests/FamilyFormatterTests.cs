@@ -99,6 +99,42 @@ public class FamilyFormatterTests
         Assert.Contains("  • [handle: marr-h] role: Primary", result);
     }
 
+    [Theory]
+    [InlineData("father", "Father", "mother", "Mother")]
+    [InlineData("mother", "Mother", "father", "Father")]
+    public async Task ReadFamily_Extended_Skips_Missing_Parent(string parent, string label, string missing, string missingLabel)
+    {
+        // Gramps Web sends an empty object for a parent the family does not have.
+        var json = $$"""
+            {
+              "handle": "fam-h", "gramps_id": "F0001", "{{parent}}_handle": "parent-h", "{{missing}}_handle": "",
+              "extended": {
+                "{{parent}}": { "handle": "parent-h", "gramps_id": "I0001", "primary_name": { "first_name": "Sasha" } },
+                "{{missing}}": {}
+              }
+            }
+            """;
+
+        var result = (await FamilyTools.ReadFamilyAsync("fam-h", extended: true, CreateClient(new FamilyHandler(json))))
+            .Replace("\r\n", "\n");
+
+        Assert.Contains($"{label}: Sasha [I0001] [handle: parent-h]\n", result);
+        Assert.DoesNotContain($"{missingLabel}:", result);
+    }
+
+    [Fact]
+    public async Task ReadFamily_Extended_Shows_The_Handle_Of_A_Parent_That_Is_Gone()
+    {
+        const string json = """
+            { "handle": "fam-h", "gramps_id": "F0001", "mother_handle": "gone-h", "extended": { "father": {}, "mother": {} } }
+            """;
+
+        var result = await FamilyTools.ReadFamilyAsync("fam-h", extended: true, CreateClient(new FamilyHandler(json)));
+
+        Assert.Contains("Mother: [handle: gone-h]", result);
+        Assert.DoesNotContain("Father:", result);
+    }
+
     [Fact]
     public async Task ReadFamily_Shows_The_Attributes_Of_Its_Event_Links()
     {

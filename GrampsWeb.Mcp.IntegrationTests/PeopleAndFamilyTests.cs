@@ -79,6 +79,20 @@ public sealed class PeopleAndFamilyTests(GrampsWebFixture gramps)
     }
 
     [IntegrationFact]
+    public async Task FamilyWithOneParent_SaysNothingAboutTheOther()
+    {
+        var father = await CreatePersonAsync("Ivan", TestNames.Surname(), "male");
+        var family = await Session.CreateAsync("families", new { fatherHandle = father.Handle });
+
+        foreach (var extended in new[] { false, true })
+        {
+            var stored = await Session.CallAsync("get_records", new { identifiers = new[] { family.GrampsId }, extended });
+            Assert.Contains("Father: Ivan ", stored);
+            Assert.DoesNotContain("Mother:", stored);
+        }
+    }
+
+    [IntegrationFact]
     public async Task ChildLink_CarriesCitationsAndNotes()
     {
         var child = await CreatePersonAsync("Petr", TestNames.Surname(), "male");

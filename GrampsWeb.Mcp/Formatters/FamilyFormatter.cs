@@ -146,8 +146,8 @@ public static class FamilyFormatter
         sb.AppendLine($"Family (extended) [handle: {family.Handle}] (gramps_id: {family.GrampsId})");
         sb.AppendLine(new string('=', 60));
 
-        var father = family.Extended?.Father;
-        if (father != null)
+        // Gramps Web sends an empty object for a parent the family does not have.
+        if (family.Extended?.Father is { Handle.Length: > 0 } father)
         {
             var summary = await PersonFormatter.FormatPersonSummary(father, client);
             sb.AppendLine($"Father: {summary} [handle: {father.Handle}]");
@@ -157,8 +157,7 @@ public static class FamilyFormatter
             sb.AppendLine($"Father: [handle: {family.FatherHandle}]");
         }
 
-        var mother = family.Extended?.Mother;
-        if (mother != null)
+        if (family.Extended?.Mother is { Handle.Length: > 0 } mother)
         {
             var summary = await PersonFormatter.FormatPersonSummary(mother, client);
             sb.AppendLine($"Mother: {summary} [handle: {mother.Handle}]");
